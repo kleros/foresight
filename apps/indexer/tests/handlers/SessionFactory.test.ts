@@ -1,8 +1,8 @@
-import { createTestIndexer } from "envio";
+import { createTestIndexer, type Session } from "envio";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo } from "node:net";
 import { decodeFunctionData, encodeFunctionResult, getAddress, type Address, type Hex } from "viem";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 import { EXAMPLE_METADATA, EXAMPLE_METADATA_CID, EXAMPLE_METADATA_URI } from "@foresight/session-metadata";
 
@@ -100,13 +100,27 @@ const answer = (call: RpcCall) => {
   }
 };
 
+/** Documents served by path besides the example, called with the request count for that path. */
+const served = new Map<string, (request: number) => unknown>();
+const requests = new Map<string, number>();
+/** A 200 the parser refuses, so the fetch fails without falling through to the public gateways. */
+const UNUSABLE = { schemaVersion: 1 };
+
 let server: Server;
 
 // creates a server to mock the ENVIO RPC URL AND IPFS GATEWAY
 beforeAll(async () => {
   server = createServer((request, response) => {
     if (request.method === "GET") {
-      const cid = request.url?.replace("/ipfs/", "");
+      const cid = request.url?.replace("/ipfs/", "") ?? "";
+      const serve = served.get(cid);
+      if (serve) {
+        const count = (requests.get(cid) ?? 0) + 1;
+        requests.set(cid, count);
+        response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(serve(count)));
+
+        return;
+      }
       if (cid !== EXAMPLE_METADATA_CID) {
         response.writeHead(404).end();
 
@@ -500,46 +514,51 @@ describe("a condition resolved before a session's market names it", () => {
   });
 });
 
-describe("a session whose metadata is unresolved", () => {
-  /** Session 5, as the deploy handler leaves it when its document did not resolve; every child already deployed. */
-  const seedPending = (indexer: ReturnType<typeof createTestIndexer>, metadataRetryAt: bigint) =>
-    indexer.Session.set({
-      id: "5",
-      sessionId: 5n,
-      deployer: DEPLOYER,
-      parentMarket: "0x0000000000000000000000000000000000000b05",
-      outcomeCount: 2n,
-      deployedChildCount: 2n,
-      openedAt: BigInt(BLOCK),
-      completedAt: BigInt(BLOCK),
-      marketName: MARKET_NAME,
-      outcomes: OUTCOMES,
-      outcomeTokens: [],
-      invalidToken: undefined,
-      collateralToken: COLLATERAL,
-      collateralDecimals: 18,
-      collateralSymbol: "sDAI",
-      openingTime: undefined,
-      chainId: 31337,
-      factory: SESSION_FACTORY,
-      metadataUri: EXAMPLE_METADATA_URI,
-      metadataResolved: false,
-      metadataAttempts: 0,
-      metadataRetryAt,
-      group_id: undefined,
-      groupIndex: undefined,
-      groupStatus: "pending",
-      title: undefined,
-      description: undefined,
-      heroImage: undefined,
-      icon: undefined,
-      itemName: undefined,
-      itemNamePlural: undefined,
-      blocks: [],
-      keyword: MARKET_NAME,
-      transactionHash: "0x",
-    });
+/** Session 5, as the deploy handler leaves it when its document did not resolve; every child already deployed. */
+const seedPending = (
+  indexer: ReturnType<typeof createTestIndexer>,
+  metadataRetryAt: bigint,
+  overrides: Partial<Session> = {},
+) =>
+  indexer.Session.set({
+    id: "5",
+    sessionId: 5n,
+    deployer: DEPLOYER,
+    parentMarket: "0x0000000000000000000000000000000000000b05",
+    outcomeCount: 2n,
+    deployedChildCount: 2n,
+    openedAt: BigInt(BLOCK),
+    completedAt: BigInt(BLOCK),
+    marketName: MARKET_NAME,
+    outcomes: OUTCOMES,
+    outcomeTokens: [],
+    invalidToken: undefined,
+    collateralToken: COLLATERAL,
+    collateralDecimals: 18,
+    collateralSymbol: "sDAI",
+    openingTime: undefined,
+    chainId: 31337,
+    factory: SESSION_FACTORY,
+    metadataUri: EXAMPLE_METADATA_URI,
+    metadataResolved: false,
+    metadataAttempts: 0,
+    metadataRetryAt,
+    group_id: undefined,
+    groupIndex: undefined,
+    groupStatus: "pending",
+    title: undefined,
+    description: undefined,
+    heroImage: undefined,
+    icon: undefined,
+    itemName: undefined,
+    itemNamePlural: undefined,
+    blocks: [],
+    keyword: MARKET_NAME,
+    transactionHash: "0x",
+    ...overrides,
+  });
 
+describe("a session whose metadata is unresolved", () => {
   it("is refetched when another session deploys after its retry is due", async (t) => {
     const indexer = createTestIndexer();
     await seedPending(indexer, BigInt(BLOCK + 1));
@@ -576,5 +595,78 @@ describe("a session whose metadata is unresolved", () => {
     t.expect(session.metadataResolved).toBe(false);
     t.expect(session.metadataAttempts).toBe(0);
     t.expect(session.groupStatus).toBe("pending");
+  });
+});
+
+describe("a refetch of unresolved metadata", () => {
+  beforeEach(() => {
+    served.clear();
+    requests.clear();
+  });
+
+  it("bypasses the cached failure on its first retry, within the deploy's batch", async (t) => {
+    const indexer = createTestIndexer();
+    served.set("flaky", (request) => (request === 1 ? UNUSABLE : EXAMPLE_METADATA));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK, "ipfs://flaky"), childDeployed(BLOCK + 600, 0, CHILD_MARKET_0)]);
+
+    const session = await indexer.Session.getOrThrow("0");
+    t.expect(session.metadataResolved).toBe(true);
+    t.expect(session.metadataAttempts).toBe(1);
+    t.expect(requests.get("flaky")).toBe(2);
+  });
+
+  it("doubles the wait after each failed retry", async (t) => {
+    const indexer = createTestIndexer();
+    served.set("never", () => UNUSABLE);
+
+    await indexEvents(indexer, [
+      parentDeployed(BLOCK, "ipfs://never"),
+      // due 600 after the deploy's fetch; a failed retry is next due 1200 after it
+      childDeployed(BLOCK + 600, 0, CHILD_MARKET_0),
+      childDeployed(BLOCK + 1_799, 1, CHILD_MARKET_1),
+    ]);
+
+    const session = await indexer.Session.getOrThrow("0");
+    t.expect(session.metadataResolved).toBe(false);
+    t.expect(session.metadataAttempts).toBe(1);
+    t.expect(session.metadataRetryAt).toBe(BigInt(BLOCK + 1_800));
+    t.expect(requests.get("never")).toBe(2);
+  });
+
+  it("leaves a curated member in its group when its document resolves later", async (t) => {
+    const indexer = createTestIndexer();
+    const groupId = `${DEPLOYER}-devcon-8`;
+    served.set("grouped", () => ({
+      ...EXAMPLE_METADATA,
+      group: { key: "own-key", title: "Own", index: 0, count: 1 },
+    }));
+    await indexer.SessionGroup.set({
+      id: groupId,
+      deployer: DEPLOYER,
+      key: "devcon-8",
+      title: "Devcon 8 events",
+      count: 3,
+      found: 1,
+      chainId: 31337,
+      factory: SESSION_FACTORY,
+      collateralToken: COLLATERAL,
+    });
+    await seedPending(indexer, BigInt(BLOCK + 1), {
+      parentMarket: "0x6d7b44c1904f261538d8bf36e27909c2ab420b2c",
+      metadataUri: "ipfs://grouped",
+      group_id: groupId,
+      groupIndex: 0,
+      groupStatus: "member",
+    });
+
+    await indexEvents(indexer, [parentDeployed(BLOCK + 1)]);
+
+    const session = await indexer.Session.getOrThrow("5");
+    t.expect(session.metadataResolved).toBe(true);
+    t.expect(session.group_id).toBe(groupId);
+    t.expect(session.groupStatus).toBe("member");
+    t.expect((await indexer.SessionGroup.getOrThrow(groupId)).found).toBe(1);
+    t.expect(await indexer.SessionGroup.get(`${DEPLOYER}-own-key`)).toBeUndefined();
   });
 });
