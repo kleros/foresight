@@ -13,3 +13,5 @@ export const ipfsPath = (uri: string) => {
 
   return trimmed;
 };
+
+export const keywordOf = (parts: (string | null | undefined)[]): string => parts.filter(Boolean).join(" ");

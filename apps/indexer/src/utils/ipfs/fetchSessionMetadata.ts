@@ -34,24 +34,37 @@ const sessionOutput = S.schema({
   blocks,
 });
 
+const groupOutput = S.schema({
+  key: S.string,
+  title: S.string,
+  index: S.int32,
+  count: S.int32,
+});
+
 const documentOutput = S.schema({
   schemaVersion: 1 as const,
   session: sessionOutput,
   children: S.array(childOutput),
+  group: S.optional(groupOutput),
 });
 
 const parseDocument = (document: unknown) => S.parseOrThrow(document, documentOutput);
 
 /**
  * Compile-time drift guard: it fails if the schema's output stops satisfying
- * the shared document type.
+ * the shared document type. `S.optional` keeps an absent group as an own `undefined` key, dropped here.
  */
-export const parseSessionMetadata: (document: unknown) => SessionMetadataDocument = parseDocument;
+export const parseSessionMetadata = (document: unknown): SessionMetadataDocument => {
+  const { group, ...parsed } = parseDocument(document);
+
+  return group === undefined ? parsed : { ...parsed, group };
+};
 
 export const fetchSessionMetadata = createEffect(
   {
     name: "fetchSessionMetadata",
-    input: { path: S.string },
+    /** `attempt` gives each refetch its own cache entry, since a failed fetch is cached as null. */
+    input: { path: S.string, attempt: S.int32 },
     output: S.union([documentOutput, null]),
     cache: true,
     rateLimit: false,

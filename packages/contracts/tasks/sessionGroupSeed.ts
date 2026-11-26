@@ -1,6 +1,6 @@
-import type { SessionMetadataDocument } from "@foresight/session-metadata";
+import type { SessionGroupRef, SessionMetadataDocument } from "@foresight/session-metadata";
 
-export type GroupMemberDocument = SessionMetadataDocument & { group: { key: string; index: number } };
+export type GroupMemberDocument = SessionMetadataDocument & { group: SessionGroupRef };
 
 const COLORS = ["#7e1bd4", "#009aff", "#00c42b", "#ff9900"] as const;
 
@@ -38,6 +38,6 @@ export function buildGroupDocuments(
       color: COLORS[outcomeIndex % COLORS.length] ?? COLORS[0],
       blocks: [],
     })),
-    group: { key, index },
+    group: { key, title: `Group ${key}`, index, count: sizes.length },
   }));
 }

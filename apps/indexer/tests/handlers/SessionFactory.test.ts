@@ -499,3 +499,71 @@ describe("a condition resolved before a session's market names it", () => {
     ]);
   });
 });
+
+describe("a session whose metadata is unresolved", () => {
+  /** Session 5, as the deploy handler leaves it when its document did not resolve; every child already deployed. */
+  const seedPending = (indexer: ReturnType<typeof createTestIndexer>, metadataRetryAt: bigint) =>
+    indexer.Session.set({
+      id: "5",
+      sessionId: 5n,
+      deployer: DEPLOYER,
+      parentMarket: "0x0000000000000000000000000000000000000b05",
+      outcomeCount: 2n,
+      deployedChildCount: 2n,
+      openedAt: BigInt(BLOCK),
+      completedAt: BigInt(BLOCK),
+      marketName: MARKET_NAME,
+      outcomes: OUTCOMES,
+      outcomeTokens: [],
+      invalidToken: undefined,
+      collateralToken: COLLATERAL,
+      collateralDecimals: 18,
+      collateralSymbol: "sDAI",
+      openingTime: undefined,
+      chainId: 31337,
+      factory: SESSION_FACTORY,
+      metadataUri: EXAMPLE_METADATA_URI,
+      metadataResolved: false,
+      metadataAttempts: 0,
+      metadataRetryAt,
+      group_id: undefined,
+      groupIndex: undefined,
+      groupStatus: "pending",
+      title: undefined,
+      description: undefined,
+      heroImage: undefined,
+      icon: undefined,
+      itemName: undefined,
+      itemNamePlural: undefined,
+      blocks: [],
+      keyword: MARKET_NAME,
+      transactionHash: "0x",
+    });
+
+  it("is refetched when another session deploys after its retry is due", async (t) => {
+    const indexer = createTestIndexer();
+    await seedPending(indexer, BigInt(BLOCK + 1));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK + 1)]);
+
+    const session = await indexer.Session.getOrThrow("5");
+    t.expect(session.metadataResolved).toBe(true);
+    t.expect(session.title).toBe(EXAMPLE_METADATA.session.title);
+    t.expect(session.metadataAttempts).toBe(1);
+    t.expect(session.metadataRetryAt).toBeUndefined();
+    // the example document has no group
+    t.expect(session.groupStatus).toBeUndefined();
+  });
+
+  it("waits for its retry to be due", async (t) => {
+    const indexer = createTestIndexer();
+    await seedPending(indexer, BigInt(BLOCK + 2));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK + 1)]);
+
+    const session = await indexer.Session.getOrThrow("5");
+    t.expect(session.metadataResolved).toBe(false);
+    t.expect(session.metadataAttempts).toBe(0);
+    t.expect(session.groupStatus).toBe("pending");
+  });
+});

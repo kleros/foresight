@@ -33,11 +33,26 @@ type Session {
   "the Reality question's opening time, when answers can be submitted"
   openingTime: BigInt
 
+  "the chain and SessionFactory that emitted the session, lowercase"
+  chainId: Int!
+  factory: String!
+
   "emitted by SessionFactory, fixed at deploy"
   metadataUri: String! @index
 
   "false when the document is unreachable or malformed, which is when every field below is null"
-  metadataResolved: Boolean!
+  metadataResolved: Boolean! @index
+
+  "the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block timestamp"
+  metadataAttempts: Int!
+  metadataRetryAt: BigInt
+
+  "set while the session is a member of its group, conflicting or not"
+  group: SessionGroup @index
+  "the place the session claims in its group"
+  groupIndex: Int
+  "null for a session with no group"
+  groupStatus: GroupStatus
 
   "resolved from metadataUri"
   title: String
@@ -54,6 +69,39 @@ type Session {
 
   children: [ChildMarket!]! @derivedFrom(field: "session")
   transactionHash: String!
+}
+
+"""
+Sessions shown as one market, from their metadata's group key or the curated table (src/utils/curatedGroups.ts).
+Every member shares the first member's chain, factory and collateral.
+"""
+type SessionGroup {
+  "deployer-key"
+  id: ID!
+  deployer: String! @index
+  key: String!
+  title: String!
+
+  "the first member's claim of the group's size, information only"
+  count: Int!
+  "sessions linked to the group, conflicting ones included"
+  found: Int!
+
+  chainId: Int!
+  factory: String!
+  collateralToken: String!
+
+  sessions: [Session!]! @derivedFrom(field: "group")
+}
+
+enum GroupStatus {
+  member
+  "another member claims the same groupIndex"
+  conflicting
+  "its chain, factory or collateral differs from the group's, or its collateral is unknown"
+  refused
+  "its metadata is unresolved, so its group is not known yet"
+  pending
 }
 
 type ChildMarket {
