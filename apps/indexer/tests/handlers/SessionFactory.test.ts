@@ -782,6 +782,38 @@ describe("a session group's membership", () => {
     t.expect(other.groupStatus).toBe("member");
   });
 
+  it("groups two members resolving in one sweep, conflicting on a shared index", async (t) => {
+    for (const [first, second, status] of [
+      [0, 1, "member"],
+      [1, 1, "conflicting"],
+    ] as const) {
+      const indexer = createTestIndexer();
+      let available = false;
+      for (const [id, index] of [
+        [0n, first],
+        [1n, second],
+      ] as const) {
+        served.set(`late-${id}`, () =>
+          available ? { ...EXAMPLE_METADATA, group: { key: KEY, title: "Late", index, count: 2 } } : UNUSABLE,
+        );
+      }
+
+      await indexEvents(indexer, [
+        parentDeployed(BLOCK, "ipfs://late-0", 0n),
+        parentDeployed(BLOCK, "ipfs://late-1", 1n),
+      ]);
+      available = true;
+      await indexer.process({ chains: { 31337: { simulate: [executorDeployed(DEPLOYER, EXECUTOR, BLOCK + 1_000)] } } });
+
+      for (const id of ["0", "1"]) {
+        const session = await indexer.Session.getOrThrow(id);
+        t.expect(session.group_id, `${status}, session ${id}`).toBe(GROUP_ID);
+        t.expect(session.groupStatus, `${status}, session ${id}`).toBe(status);
+      }
+      t.expect((await indexer.SessionGroup.getOrThrow(GROUP_ID)).found, status).toBe(2);
+    }
+  });
+
   it("keeps a rival marked conflicting by an earlier retry in the same sweep", async (t) => {
     const indexer = createTestIndexer();
     served.set("claims-0", () => ({ ...EXAMPLE_METADATA, group: { key: KEY, title: "Claimed", index: 0, count: 2 } }));
@@ -824,6 +856,21 @@ describe("a refetch of unresolved metadata, by block", () => {
     ]);
 
     t.expect((await indexer.Session.getOrThrow("0")).metadataRetryAt).toBe(BigInt(BLOCK + 600));
+  });
+
+  it("is not run early by a SessionFactory event whose timestamp is past the due block", async (t) => {
+    const indexer = createTestIndexer();
+    await seedPending(indexer, BigInt(BLOCK + 600));
+    const at = { number: BLOCK + 1, timestamp: 1_700_000_000 };
+
+    await indexEvents(indexer, [
+      { ...parentDeployed(BLOCK + 1, EXAMPLE_METADATA_URI, 0n), block: at },
+      { ...childDeployed(BLOCK + 1, 0, CHILD_MARKET_0), block: at },
+    ]);
+
+    const session = await indexer.Session.getOrThrow("5");
+    t.expect(session.metadataAttempts).toBe(0);
+    t.expect(session.metadataResolved).toBe(false);
   });
 
   it("runs on a quiet chain, with no SessionFactory event after the deploy", async (t) => {
