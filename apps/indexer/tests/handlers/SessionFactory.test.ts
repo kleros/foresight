@@ -636,7 +636,7 @@ describe("a refetch of unresolved metadata", () => {
 
   it("leaves a curated member in its group when its document resolves later", async (t) => {
     const indexer = createTestIndexer();
-    const groupId = `${DEPLOYER}-devcon-8`;
+    const groupId = `${DEPLOYER}-c-devcon-8`;
     served.set("grouped", () => ({
       ...EXAMPLE_METADATA,
       group: { key: "own-key", title: "Own", index: 0, count: 1 },
@@ -667,6 +667,212 @@ describe("a refetch of unresolved metadata", () => {
     t.expect(session.group_id).toBe(groupId);
     t.expect(session.groupStatus).toBe("member");
     t.expect((await indexer.SessionGroup.getOrThrow(groupId)).found).toBe(1);
-    t.expect(await indexer.SessionGroup.get(`${DEPLOYER}-own-key`)).toBeUndefined();
+    t.expect(await indexer.SessionGroup.get(`${DEPLOYER}-m-own-key`)).toBeUndefined();
+  });
+});
+
+describe("a session group's membership", () => {
+  beforeEach(() => {
+    served.clear();
+    requests.clear();
+  });
+
+  const KEY = "k7Qz3vXp";
+  const GROUP_ID = `${DEPLOYER}-m-${KEY}`;
+
+  /** Session `sessionId`, serving a document that claims `index` in group KEY. */
+  const claimant = (block: number, sessionId: bigint, index: number, count = 3) => {
+    served.set(`claim-${sessionId}`, () => ({
+      ...EXAMPLE_METADATA,
+      group: { key: KEY, title: "Claimed", index, count },
+    }));
+
+    return parentDeployed(block, `ipfs://claim-${sessionId}`, sessionId);
+  };
+
+  const seedGroup = (indexer: ReturnType<typeof createTestIndexer>, seat: { chainId: number; factory: string }) =>
+    indexer.SessionGroup.set({
+      id: GROUP_ID,
+      deployer: DEPLOYER,
+      key: KEY,
+      title: "Seeded",
+      count: 2,
+      found: 0,
+      collateralToken: COLLATERAL,
+      ...seat,
+    });
+
+  it("records the session's chain and factory, and seats it in a group on the same ones", async (t) => {
+    const indexer = createTestIndexer();
+    await seedGroup(indexer, { chainId: 31337, factory: SESSION_FACTORY });
+
+    await indexEvents(indexer, [claimant(BLOCK, 0n, 0)]);
+
+    const session = await indexer.Session.getOrThrow("0");
+    t.expect(session.chainId).toBe(31337);
+    t.expect(session.factory).toBe(SESSION_FACTORY);
+    t.expect(session.group_id).toBe(GROUP_ID);
+    t.expect(session.groupStatus).toBe("member");
+  });
+
+  it("refuses a member whose chain or factory differs from the group's", async (t) => {
+    for (const seat of [
+      { chainId: 100, factory: SESSION_FACTORY },
+      { chainId: 31337, factory: "0x0000000000000000000000000000000000000fac" },
+      { chainId: 31337, factory: DEPLOYER },
+    ]) {
+      const indexer = createTestIndexer();
+      await seedGroup(indexer, seat);
+
+      await indexEvents(indexer, [claimant(BLOCK, 0n, 0)]);
+
+      const session = await indexer.Session.getOrThrow("0");
+      t.expect(session.groupStatus, JSON.stringify(seat)).toBe("refused");
+      t.expect(session.group_id, JSON.stringify(seat)).toBeUndefined();
+      t.expect((await indexer.SessionGroup.getOrThrow(GROUP_ID)).found, JSON.stringify(seat)).toBe(0);
+    }
+  });
+
+  it("marks every claimant of a repeated index conflicting, a third one too", async (t) => {
+    const indexer = createTestIndexer();
+
+    await indexEvents(indexer, [claimant(BLOCK, 0n, 1), claimant(BLOCK + 1, 1n, 1), claimant(BLOCK + 2, 2n, 1)]);
+
+    for (const id of ["0", "1", "2"]) {
+      t.expect((await indexer.Session.getOrThrow(id)).groupStatus, `session ${id}`).toBe("conflicting");
+    }
+    t.expect((await indexer.SessionGroup.getOrThrow(GROUP_ID)).found).toBe(3);
+  });
+
+  it("counts conflicting members among those found", async (t) => {
+    const indexer = createTestIndexer();
+
+    await indexEvents(indexer, [
+      claimant(BLOCK, 0n, 0, 2),
+      claimant(BLOCK + 1, 1n, 1, 2),
+      claimant(BLOCK + 2, 2n, 1, 2),
+    ]);
+
+    const row = await indexer.SessionGroup.getOrThrow(GROUP_ID);
+    t.expect(row.count).toBe(2);
+    t.expect(row.found).toBe(3);
+  });
+
+  it("keeps a curated group apart from a document claiming the same key", async (t) => {
+    const indexer = createTestIndexer();
+    const curated = "0x6d7b44c1904f261538d8bf36e27909c2ab420b2c" as const;
+    served.set("same-key", () => ({
+      ...EXAMPLE_METADATA,
+      group: { key: "devcon-8", title: "Same key", index: 0, count: 9 },
+    }));
+    marketReads[curated] = marketReads[PARENT_MARKET]!;
+
+    await indexEvents(indexer, [
+      parentDeployed(BLOCK, EXAMPLE_METADATA_URI, 13n, curated),
+      parentDeployed(BLOCK + 1, "ipfs://same-key", 20n),
+    ]);
+
+    const devcon = await indexer.Session.getOrThrow("13");
+    t.expect(devcon.group_id).toBe(`${DEPLOYER}-c-devcon-8`);
+    t.expect(devcon.groupStatus).toBe("member");
+    t.expect((await indexer.SessionGroup.getOrThrow(`${DEPLOYER}-c-devcon-8`)).found).toBe(1);
+
+    const other = await indexer.Session.getOrThrow("20");
+    t.expect(other.group_id).toBe(`${DEPLOYER}-m-devcon-8`);
+    t.expect(other.groupStatus).toBe("member");
+  });
+
+  it("keeps a rival marked conflicting by an earlier retry in the same sweep", async (t) => {
+    const indexer = createTestIndexer();
+    served.set("claims-0", () => ({ ...EXAMPLE_METADATA, group: { key: KEY, title: "Claimed", index: 0, count: 2 } }));
+    served.set("never", () => UNUSABLE);
+    await seedGroup(indexer, { chainId: 31337, factory: SESSION_FACTORY });
+    await indexer.SessionGroup.set({ ...(await indexer.SessionGroup.getOrThrow(GROUP_ID)), found: 1 });
+    await seedPending(indexer, BigInt(BLOCK + 1), { metadataUri: "ipfs://claims-0" });
+    await seedPending(indexer, BigInt(BLOCK + 1), {
+      id: "6",
+      sessionId: 6n,
+      metadataUri: "ipfs://never",
+      group_id: GROUP_ID,
+      groupIndex: 0,
+      groupStatus: "member",
+    });
+
+    await indexEvents(indexer, [parentDeployed(BLOCK + 1)]);
+
+    t.expect((await indexer.Session.getOrThrow("5")).groupStatus).toBe("conflicting");
+    t.expect((await indexer.Session.getOrThrow("6")).groupStatus).toBe("conflicting");
+    t.expect((await indexer.SessionGroup.getOrThrow(GROUP_ID)).found).toBe(2);
+  });
+});
+
+describe("a refetch of unresolved metadata, by block", () => {
+  beforeEach(() => {
+    served.clear();
+    requests.clear();
+  });
+
+  /** An event outside SessionFactory, so only the block sweep can run a retry. */
+  const unrelated = (block: number) => executorDeployed(DEPLOYER, EXECUTOR, block);
+
+  it("falls due on block numbers, not timestamps", async (t) => {
+    const indexer = createTestIndexer();
+    served.set("never", () => UNUSABLE);
+
+    await indexEvents(indexer, [
+      { ...parentDeployed(BLOCK, "ipfs://never"), block: { number: BLOCK, timestamp: 1_700_000_000 } },
+    ]);
+
+    t.expect((await indexer.Session.getOrThrow("0")).metadataRetryAt).toBe(BigInt(BLOCK + 600));
+  });
+
+  it("runs on a quiet chain, with no SessionFactory event after the deploy", async (t) => {
+    const indexer = createTestIndexer();
+    let available = false;
+    served.set("late", () => (available ? EXAMPLE_METADATA : UNUSABLE));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK, "ipfs://late")]);
+    available = true;
+    await indexer.process({ chains: { 31337: { simulate: [unrelated(BLOCK + 30_000)] } } });
+
+    const session = await indexer.Session.getOrThrow("0");
+    t.expect(session.metadataResolved).toBe(true);
+    t.expect(session.metadataRetryAt).toBeUndefined();
+  });
+
+  it("is due within 4800 blocks of a gateway recovering, after a long outage", async (t) => {
+    const indexer = createTestIndexer();
+    let available = false;
+    served.set("outage", () => (available ? EXAMPLE_METADATA : UNUSABLE));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK, "ipfs://outage")]);
+    await indexer.process({ chains: { 31337: { simulate: [unrelated(BLOCK + 100_000)] } } });
+    const stuck = await indexer.Session.getOrThrow("0");
+    t.expect(stuck.metadataResolved).toBe(false);
+    t.expect(stuck.metadataAttempts).toBeGreaterThan(10);
+
+    available = true;
+    await indexer.process({ chains: { 31337: { simulate: [unrelated(BLOCK + 100_000 + 4_800 + 600)] } } });
+
+    t.expect((await indexer.Session.getOrThrow("0")).metadataResolved).toBe(true);
+  });
+
+  it("does not reuse another session's cached failure for the same document", async (t) => {
+    const indexer = createTestIndexer();
+    // the first two requests fail, one per session's deploy
+    served.set("shared", (request) => (request <= 2 ? UNUSABLE : EXAMPLE_METADATA));
+
+    await indexEvents(indexer, [
+      parentDeployed(BLOCK, "ipfs://shared", 0n),
+      parentDeployed(BLOCK + 1, "ipfs://shared", 1n),
+    ]);
+    await indexer.process({ chains: { 31337: { simulate: [unrelated(BLOCK + 1_000)] } } });
+
+    t.expect(requests.get("shared")).toBe(4);
+    for (const id of ["0", "1"]) {
+      const session = await indexer.Session.getOrThrow(id);
+      t.expect(session.metadataResolved, `session ${id}`).toBe(true);
+      t.expect(session.metadataAttempts, `session ${id}`).toBe(1);
+    }
   });
 });

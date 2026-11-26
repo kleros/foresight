@@ -63,8 +63,8 @@ export const parseSessionMetadata = (document: unknown): SessionMetadataDocument
 export const fetchSessionMetadata = createEffect(
   {
     name: "fetchSessionMetadata",
-    /** `attempt` gives each refetch its own cache entry, since a failed fetch is cached as null. */
-    input: { path: S.string, attempt: S.int32 },
+    /** `session` and `attempt` give each session's refetch its own cache entry, since a failed fetch is cached as null. */
+    input: { path: S.string, session: S.string, attempt: S.int32 },
     output: S.union([documentOutput, null]),
     cache: true,
     rateLimit: false,

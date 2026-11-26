@@ -15,16 +15,34 @@ export const sameSeat = (group: Seat | undefined, session: Seat): boolean =>
       group.factory === session.factory &&
       group.collateralToken === session.collateralToken));
 
-/** The curated table wins over the document, so a curated session is grouped whatever its metadata says. */
-export const groupRefOf = (parentMarket: string, metadata: SessionMetadataDocument | null) =>
-  CURATED_GROUPS[parentMarket.toLowerCase()] ?? metadata?.group;
+/** A group a session claims, and the id of that group's row. */
+export type GroupClaim = { id: string; ref: SessionGroupRef };
+
+/**
+ * The curated table wins over the document, so a curated session is grouped whatever its metadata says.
+ * `-c-` and `-m-` keep curated and metadata ids apart, since a metadata key is any string.
+ */
+export const groupClaimOf = (
+  session: Pick<Session, "deployer" | "parentMarket">,
+  metadata: SessionMetadataDocument | null,
+): GroupClaim | undefined => {
+  const curated = CURATED_GROUPS[session.parentMarket.toLowerCase()];
+  if (curated) return { id: `${session.deployer}-c-${curated.key}`, ref: curated };
+
+  const own = metadata?.group;
+
+  return own && { id: `${session.deployer}-m-${own.key}`, ref: own };
+};
 
 /**
  * Links `session` to its group, creating the group from it when it is the first member.
  * @returns the session with its group fields set, for the caller to write.
  */
-export async function joinGroup(context: EvmOnEventContext, session: Session, ref: SessionGroupRef): Promise<Session> {
-  const id = `${session.deployer}-${ref.key}`;
+export async function joinGroup(
+  context: EvmOnEventContext,
+  session: Session,
+  { id, ref }: GroupClaim,
+): Promise<Session> {
   const group = await context.SessionGroup.get(id);
 
   if (!sameSeat(group, session)) {
@@ -80,31 +98,44 @@ export const metadataFields = (
   ]),
 });
 
-const RETRY_BASE_SECONDS = 600n;
+const RETRY_BASE_BLOCKS = 600n;
+const RETRY_CAP_BLOCKS = 4_800n;
 
-/** Backoff doubles per attempt: 10 minutes after the deploy's fetch, then 20, 40 … */
-export const retryAt = (timestamp: bigint, attempt: number): bigint =>
-  timestamp + (RETRY_BASE_SECONDS << BigInt(attempt));
+/** Blocks between the block handler's sweeps for due retries. */
+export const RETRY_SWEEP_BLOCKS = 600;
 
-/** Refetches every unresolved session whose retry is due, and groups the ones that resolve. */
-export async function retryPendingMetadata(context: EvmOnEventContext, timestamp: bigint): Promise<void> {
+/** Backoff in blocks: 600 after the deploy's fetch, doubling per attempt up to 4800. */
+export const retryAt = (block: bigint, attempt: number): bigint => {
+  const wait = RETRY_BASE_BLOCKS << BigInt(attempt);
+
+  return block + (wait < RETRY_CAP_BLOCKS ? wait : RETRY_CAP_BLOCKS);
+};
+
+/** Refetches every unresolved session whose retry is due at `block`, and groups the ones that resolve. */
+export async function retryPendingMetadata(context: EvmOnEventContext, block: bigint): Promise<void> {
   const unresolved = await context.Session.getWhere({ metadataResolved: { _eq: false } });
-  const due = unresolved.filter(
-    (session) => session.metadataRetryAt !== undefined && session.metadataRetryAt <= timestamp,
-  );
+  const isDue = (session: Session) =>
+    !session.metadataResolved && session.metadataRetryAt !== undefined && session.metadataRetryAt <= block;
 
-  // one at a time, since two sessions resolving into one group both update its count
-  for (const session of due) {
+  // one at a time, re-read each time, since resolving one session can mark another conflicting
+  for (const { id } of unresolved.filter(isDue)) {
+    const session = await context.Session.get(id);
+    if (!session || !isDue(session)) continue;
+
     const attempt = session.metadataAttempts + 1;
-    const metadata = await context.effect(fetchSessionMetadata, { path: ipfsPath(session.metadataUri), attempt });
+    const metadata = await context.effect(fetchSessionMetadata, {
+      path: ipfsPath(session.metadataUri),
+      session: session.id,
+      attempt,
+    });
     const retried: Session = {
       ...session,
       ...metadataFields(session, metadata),
       metadataAttempts: attempt,
-      metadataRetryAt: metadata === null ? retryAt(timestamp, attempt) : undefined,
+      metadataRetryAt: metadata === null ? retryAt(block, attempt) : undefined,
     };
-    const ref = metadata?.group;
+    const claim = groupClaimOf(retried, metadata);
     if (metadata === null || retried.groupStatus !== "pending") context.Session.set(retried);
-    else context.Session.set(ref ? await joinGroup(context, retried, ref) : { ...retried, groupStatus: undefined });
+    else context.Session.set(claim ? await joinGroup(context, retried, claim) : { ...retried, groupStatus: undefined });
   }
 }

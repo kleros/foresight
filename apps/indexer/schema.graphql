@@ -43,7 +43,7 @@ type Session {
   "false when the document is unreachable or malformed, which is when every field below is null"
   metadataResolved: Boolean! @index
 
-  "the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block timestamp"
+  "the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number"
   metadataAttempts: Int!
   metadataRetryAt: BigInt
 
@@ -76,7 +76,7 @@ Sessions shown as one market, from their metadata's group key or the curated tab
 Every member shares the first member's chain, factory and collateral.
 """
 type SessionGroup {
-  "deployer-key"
+  "deployer-c-key for a curated group, deployer-m-key for one from metadata"
   id: ID!
   deployer: String! @index
   key: String!

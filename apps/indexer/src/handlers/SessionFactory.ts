@@ -8,19 +8,37 @@ import { fetchOpeningTime } from "../utils/contracts/fetchOpeningTime";
 import { fetchParentMarket } from "../utils/contracts/fetchParentMarket";
 import { fetchToken } from "../utils/contracts/fetchToken";
 import { fetchSessionMetadata } from "../utils/ipfs/fetchSessionMetadata";
-import { groupRefOf, joinGroup, metadataFields, retryAt, retryPendingMetadata } from "../utils/sessionGroups";
+import {
+  groupClaimOf,
+  joinGroup,
+  metadataFields,
+  RETRY_SWEEP_BLOCKS,
+  retryAt,
+  retryPendingMetadata,
+} from "../utils/sessionGroups";
 import { isAvailable, UNAVAILABLE } from "../utils/unavailable";
 
 const SESSION_COUNTER_ID = "global";
 
+// retries fall due on a quiet chain too, with no SessionFactory event to run them
+indexer.onBlock(
+  { name: "retryPendingMetadata", where: () => ({ block: { number: { _every: RETRY_SWEEP_BLOCKS } } }) },
+  async ({ block, context }) => retryPendingMetadata(context, BigInt(block.number)),
+);
+
 indexer.onEvent({ contract: "SessionFactory", event: "ParentMarketDeployed" }, async ({ event, context }) => {
   const outcomeCount = Number(event.params.outcomeCount);
   const timestamp = BigInt(event.block.timestamp);
-  await retryPendingMetadata(context, timestamp);
+  const block = BigInt(event.block.number);
+  await retryPendingMetadata(context, block);
 
   const [market, metadata, openingTime, collateral] = await Promise.all([
     context.effect(fetchParentMarket, { chainId: event.chainId, address: event.params.parentMarket, outcomeCount }),
-    context.effect(fetchSessionMetadata, { path: ipfsPath(event.params.metadataUri), attempt: 0 }),
+    context.effect(fetchSessionMetadata, {
+      path: ipfsPath(event.params.metadataUri),
+      session: event.params.sessionId.toString(),
+      attempt: 0,
+    }),
     context.effect(fetchOpeningTime, { chainId: event.chainId, address: event.params.parentMarket }),
     context.effect(fetchCollateral, { chainId: event.chainId, factory: event.srcAddress }),
   ]);
@@ -63,14 +81,14 @@ indexer.onEvent({ contract: "SessionFactory", event: "ParentMarketDeployed" }, a
     metadataUri: event.params.metadataUri,
     ...metadataFields(market, metadata),
     metadataAttempts: 0,
-    metadataRetryAt: metadata === null ? retryAt(timestamp, 0) : undefined,
+    metadataRetryAt: metadata === null ? retryAt(block, 0) : undefined,
     group_id: undefined,
     groupIndex: undefined,
     groupStatus: metadata === null ? "pending" : undefined,
     transactionHash: event.transaction.hash,
   };
-  const ref = groupRefOf(event.params.parentMarket, metadata);
-  context.Session.set(ref ? await joinGroup(context, session, ref) : session);
+  const claim = groupClaimOf(session, metadata);
+  context.Session.set(claim ? await joinGroup(context, session, claim) : session);
 
   const sessionId = event.params.sessionId.toString();
   [...market.outcomeTokens, market.invalidToken ?? UNAVAILABLE].forEach((token, index) => {
@@ -94,7 +112,7 @@ indexer.onEvent({ contract: "SessionFactory", event: "ParentMarketDeployed" }, a
 });
 
 indexer.onEvent({ contract: "SessionFactory", event: "ChildMarketDeployed" }, async ({ event, context }) => {
-  await retryPendingMetadata(context, BigInt(event.block.timestamp));
+  await retryPendingMetadata(context, BigInt(event.block.number));
 
   const sessionId = event.params.sessionId.toString();
   const session = await context.Session.get(sessionId);
@@ -111,7 +129,11 @@ indexer.onEvent({ contract: "SessionFactory", event: "ChildMarketDeployed" }, as
   const childMarket = event.params.childMarket.toLowerCase();
 
   const [metadata, market] = await Promise.all([
-    context.effect(fetchSessionMetadata, { path: ipfsPath(session.metadataUri), attempt: session.metadataAttempts }),
+    context.effect(fetchSessionMetadata, {
+      path: ipfsPath(session.metadataUri),
+      session: sessionId,
+      attempt: session.metadataAttempts,
+    }),
     context.effect(fetchChildMarket, { chainId: event.chainId, address: event.params.childMarket }),
   ]);
 
