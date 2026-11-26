@@ -38,6 +38,7 @@ type SessionOverrides = {
   openingTime?: number;
   /** Appended to market names, so repeated deploys (e.g. simulate-session runs) stay distinguishable. */
   sessionLabel?: string;
+  outcomeLabels?: string[];
 };
 
 export function buildTwoOutcomeSession(overrides?: SessionOverrides): DeploySessionParams {
@@ -54,7 +55,7 @@ export function buildOutcomeSession(outcomeCount: number, overrides?: SessionOve
   const openingTime = overrides?.openingTime ?? 1_700_000_000;
   const label = overrides?.sessionLabel ? ` (${overrides.sessionLabel})` : "";
 
-  const outcomes = OUTCOME_LABELS.slice(0, outcomeCount);
+  const outcomes = overrides?.outcomeLabels ?? OUTCOME_LABELS.slice(0, outcomeCount);
   const tokenNames = outcomes.map((outcomeLabel) => outcomeLabel.replace(/\s+/g, "_").toUpperCase());
 
   return {
