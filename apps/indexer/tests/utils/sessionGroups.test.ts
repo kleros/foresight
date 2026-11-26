@@ -49,31 +49,23 @@ describe("groupClaimOf", () => {
 
   it("finds a curated parent whatever its address case, ahead of the document's group", (t) => {
     t.expect(claim(curatedParent, document)).toEqual({
-      id: `${DEPLOYER}-c-devcon-8`,
+      id: `${DEPLOYER}-devcon-8`,
       ref: { key: "devcon-8", title: "Devcon 8 events", index: 0, count: 3 },
     });
     t.expect(claim("0x2156d7c5ff280c87f0c9690c0f20a9a8f984a9e9", null)?.ref.index).toBe(2);
   });
 
   it("falls back to the document's group, and to none", (t) => {
-    t.expect(claim(OTHER, document)).toEqual({ id: `${DEPLOYER}-m-own`, ref: metadataGroup });
+    t.expect(claim(OTHER, document)).toEqual({ id: `${DEPLOYER}-own`, ref: metadataGroup });
     t.expect(claim(OTHER, null)).toBeUndefined();
   });
 
-  it("never gives a document's group the id of a curated group, whatever its key", () => {
+  it("gives a curated group and a document's group with the same deployer and key one id", (t) => {
     const curatedId = claim(curatedParent, null)!.id;
-    fc.assert(
-      fc.property(fc.string(), (key) => {
-        const forged = { ...document, group: { ...metadataGroup, key } };
+    const sameKey = { ...document, group: { ...metadataGroup, key: "devcon-8" } };
 
-        return claim(OTHER, forged)!.id !== curatedId;
-      }),
-    );
-    fc.assert(
-      fc.property(fc.constantFrom("devcon-8", "c-devcon-8", "-c-devcon-8"), (key) => {
-        return claim(OTHER, { ...document, group: { ...metadataGroup, key } })!.id !== curatedId;
-      }),
-    );
+    t.expect(claim(OTHER, sameKey)!.id).toBe(curatedId);
+    t.expect(groupClaimOf({ deployer: OTHER, parentMarket: OTHER }, sameKey)!.id).not.toBe(curatedId);
   });
 });
 

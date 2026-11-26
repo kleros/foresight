@@ -76,7 +76,7 @@ Sessions shown as one market, from their metadata's group key or the curated tab
 Every member shares the first member's chain, factory and collateral.
 """
 type SessionGroup {
-  "deployer-c-key for a curated group, deployer-m-key for one from metadata"
+  "deployer-key, shared by curated and metadata members with the same key"
   id: ID!
   deployer: String! @index
   key: String!

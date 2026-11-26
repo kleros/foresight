@@ -34,8 +34,15 @@ const sessionOutput = S.schema({
   blocks,
 });
 
+/** A group key is part of the indexed ids of SessionGroup and Session.group, which PostgreSQL bounds in bytes. */
+export const GROUP_KEY_MAX_BYTES = 64;
+
+const groupKey = S.refine(S.string, (key, s) => {
+  if (Buffer.byteLength(key, "utf8") > GROUP_KEY_MAX_BYTES) s.fail(`group key is over ${GROUP_KEY_MAX_BYTES} bytes`);
+});
+
 const groupOutput = S.schema({
-  key: S.string,
+  key: groupKey,
   title: S.string,
   index: S.int32,
   count: S.int32,

@@ -4,7 +4,7 @@ import { afterEach, describe, it, vi } from "vitest";
 
 import { ipfsPath } from "../../src/utils";
 import { tryFetchIpfsFile } from "../../src/utils/ipfs";
-import { parseSessionMetadata } from "../../src/utils/ipfs/fetchSessionMetadata";
+import { GROUP_KEY_MAX_BYTES, parseSessionMetadata } from "../../src/utils/ipfs/fetchSessionMetadata";
 
 const FIRST_CHILD = EXAMPLE_METADATA.children[0]!;
 
@@ -124,5 +124,17 @@ describe("parseSessionMetadata", () => {
 
     t.expect(() => parseSessionMetadata(withBlocks({ type: "image", url: "ipfs://QmPoster" }))).toThrow();
     t.expect(() => parseSessionMetadata(withBlocks({ type: "image", label: "The poster" }))).toThrow();
+  });
+
+  it("rejects a group key over GROUP_KEY_MAX_BYTES of UTF-8, since the key is part of indexed ids", (t) => {
+    const withKey = (key: string) => valid({ group: { key, title: "Bounded", index: 0, count: 1 } });
+
+    t.expect(parseSessionMetadata(withKey("k".repeat(GROUP_KEY_MAX_BYTES))).group?.key).toHaveLength(
+      GROUP_KEY_MAX_BYTES,
+    );
+    t.expect(() => parseSessionMetadata(withKey("k".repeat(GROUP_KEY_MAX_BYTES + 1)))).toThrow();
+    // "€" is one code unit and three bytes, so this key is under the bound in length and over it in bytes
+    t.expect(() => parseSessionMetadata(withKey("€".repeat(Math.ceil((GROUP_KEY_MAX_BYTES + 1) / 3))))).toThrow();
+    t.expect(() => parseSessionMetadata(withKey("k".repeat(8_192)))).toThrow();
   });
 });

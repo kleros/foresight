@@ -18,20 +18,14 @@ export const sameSeat = (group: Seat | undefined, session: Seat): boolean =>
 /** A group a session claims, and the id of that group's row. */
 export type GroupClaim = { id: string; ref: SessionGroupRef };
 
-/**
- * The curated table wins over the document, so a curated session is grouped whatever its metadata says.
- * `-c-` and `-m-` keep curated and metadata ids apart, since a metadata key is any string.
- */
+/** The curated table wins over the document, so a curated session is grouped whatever its metadata says. */
 export const groupClaimOf = (
   session: Pick<Session, "deployer" | "parentMarket">,
   metadata: SessionMetadataDocument | null,
 ): GroupClaim | undefined => {
-  const curated = CURATED_GROUPS[session.parentMarket.toLowerCase()];
-  if (curated) return { id: `${session.deployer}-c-${curated.key}`, ref: curated };
+  const ref = CURATED_GROUPS[session.parentMarket.toLowerCase()] ?? metadata?.group;
 
-  const own = metadata?.group;
-
-  return own && { id: `${session.deployer}-m-${own.key}`, ref: own };
+  return ref && { id: `${session.deployer}-${ref.key}`, ref };
 };
 
 /**
