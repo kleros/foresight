@@ -555,6 +555,17 @@ describe("a session whose metadata is unresolved", () => {
     t.expect(session.groupStatus).toBeUndefined();
   });
 
+  it("is refetched when any session's child deploys after its retry is due", async (t) => {
+    const indexer = createTestIndexer();
+    await seedPending(indexer, BigInt(BLOCK + 2));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK), childDeployed(BLOCK + 2, 0, CHILD_MARKET_0)]);
+
+    const session = await indexer.Session.getOrThrow("5");
+    t.expect(session.metadataResolved).toBe(true);
+    t.expect(session.metadataAttempts).toBe(1);
+  });
+
   it("waits for its retry to be due", async (t) => {
     const indexer = createTestIndexer();
     await seedPending(indexer, BigInt(BLOCK + 2));
