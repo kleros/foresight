@@ -129,6 +129,7 @@ describe("parseSessionMetadata", () => {
   it("rejects a group key over GROUP_KEY_MAX_BYTES of UTF-8, since the key is part of indexed ids", (t) => {
     const withKey = (key: string) => valid({ group: { key, title: "Bounded", index: 0, count: 1 } });
 
+    t.expect(GROUP_KEY_MAX_BYTES, "the bound SessionGroupRef.key documents").toBe(64);
     t.expect(parseSessionMetadata(withKey("k".repeat(GROUP_KEY_MAX_BYTES))).group?.key).toHaveLength(
       GROUP_KEY_MAX_BYTES,
     );

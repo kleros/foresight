@@ -789,6 +789,22 @@ describe("a session group's membership", () => {
     }
   });
 
+  it("indexes a session whose group key is over the bound as pending, with no group", async (t) => {
+    const indexer = createTestIndexer();
+    served.set("long-key", () => ({
+      ...EXAMPLE_METADATA,
+      group: { key: "k".repeat(8_192), title: "Long key", index: 0, count: 1 },
+    }));
+
+    await indexEvents(indexer, [parentDeployed(BLOCK, "ipfs://long-key")]);
+
+    const session = await indexer.Session.getOrThrow("0");
+    t.expect(session.metadataResolved).toBe(false);
+    t.expect(session.groupStatus).toBe("pending");
+    t.expect(session.group_id).toBeUndefined();
+    t.expect(await indexer.SessionGroup.getAll()).toHaveLength(0);
+  });
+
   it("keeps the first member's count, whatever later members claim", async (t) => {
     const indexer = createTestIndexer();
 
