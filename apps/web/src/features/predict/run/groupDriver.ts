@@ -334,8 +334,11 @@ export function createGroupPredictRun(args: {
     pinning = true;
     notify();
     const draw = tradeWalletDraw(subs.slice(subs.indexOf(sub)));
-    void Promise.all([args.reader.collateralBalance(sub.ctx.executor), args.reader.creditsBalance(sub.ctx.executor)])
-      .then(([collateral, credits]) => {
+    void Promise.all([
+      args.reader.collateralBalance(sub.ctx.executor),
+      args.reader.creditsBalance(sub.ctx.executor),
+    ]).then(
+      ([collateral, credits]) => {
         pinning = false;
         if (disposed || !record) return;
         if (collateral < draw.collateral || credits < draw.credits) {
@@ -346,12 +349,13 @@ export function createGroupPredictRun(args: {
         }
         open(sub).start(held?.[sub.sessionId]);
         notify();
-      })
-      .catch((error: unknown) => {
+      },
+      (error: unknown) => {
         pinning = false;
         if (disposed) return;
         fail(classifyTxError(error), advance);
-      });
+      },
+    );
   }
 
   /** Starts the first sub-run that has not ended, or finishes the run. */

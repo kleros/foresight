@@ -129,9 +129,8 @@ function assertDistinct(members: readonly GroupMember[]): void {
 }
 
 /**
- * `planGroup`, with the deposit and the credits transfer carried by the first session not in `skipped`: sessions that
- * ended before signing anything. Every later sub-run draws on what that one deposited. Each sub-run's credits are its
- * share's fill, whether or not an earlier one ran, so a skipped session's credits are spent by no other.
+ * `planGroup`, with the deposit and the credits transfer carried by the first session not in `skipped`, the sessions
+ * that ended before signing anything. Each share keeps its own credits, so no session takes a skipped one's.
  */
 export function sliceGroup(
   members: readonly GroupMember[],
