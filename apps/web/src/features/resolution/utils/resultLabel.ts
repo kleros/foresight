@@ -1,4 +1,4 @@
-import type { OptionResult } from "./sessionResults";
+import type { OptionResult } from "@/utils/sessionResults";
 
 export interface ResultLabel {
   text: string;

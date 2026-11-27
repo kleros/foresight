@@ -1,5 +1,6 @@
-import type { ParentResolution, SessionResolution } from "@/features/resolution/api/getSessionResolution";
-import { sessionResults, type OptionResult } from "@/features/resolution/utils/sessionResults";
+import { sessionResults, type OptionResult } from "@/utils/sessionResults";
+
+import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import type { SessionChartData, SessionDetail, SessionOption, SessionStatus } from "../types";
 import { buildChartSeries, chartEndTime } from "./chartSeries";
