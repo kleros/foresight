@@ -78,6 +78,14 @@ describe("a group member's ledger, read on its own session and trade wallet", ()
     expect(result.current[1]?.balances["0xaa"]).toBeUndefined();
   });
 
+  it("charges no cost where more collateral merged out than split in", async () => {
+    serve({ "55": { [WALLET]: [move("0xaa", 2n * WAD, 3n * WAD), move("0xaa", -2n * WAD, -5n * WAD)] } });
+    const { result } = renderHook(() => useSessionLedger("55", WALLET), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toBeDefined());
+    expect(result.current.data).toEqual({ splitCost: 0n, balances: { "0xaa": 0n } });
+  });
+
   it("fails the visitor's figures when the ledger cannot be read, rather than showing none", async () => {
     serve("failing");
     const detail = memberDetail("53", 2);
