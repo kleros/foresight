@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isBatch, isDeposit, sessionsOf } from "./support/groupChain";
+import { isBatch, isDeposit, namesAny, sessionsOf } from "./support/groupChain";
 import {
   entryOf,
   entryStates,
@@ -11,7 +11,11 @@ import {
   type GroupHarness,
   type HarnessOptions,
 } from "./support/groupHarness";
-import { WAD } from "../../flow/__tests__/support/fakes";
+import { addresses, fakeQuoter, WAD } from "../../flow/__tests__/support/fakes";
+import { members, parentOf } from "../../flow/__tests__/support/group";
+import { readJournal } from "../groupJournal";
+
+const ATTACKER = parentOf(0xee);
 
 const harnesses: GroupHarness[] = [];
 afterEach(() => {
@@ -216,5 +220,81 @@ describe("createGroupPredictRun's one lock (A4, T2, T3)", () => {
     again.recover();
     await vi.waitFor(() => expect(again.getProgress().failure?.reason).toBe("prompt-open"));
     expect(h.signed).toHaveLength(3);
+  });
+});
+
+describe("createGroupPredictRun's group writes (contract a, f)", () => {
+  it("recreates no group record that went away before a sub-run's end", async () => {
+    const own = members([1, 1])[1]!.options;
+    let vanish = () => {};
+    const h = harness({
+      moved: [1, 1],
+      quoter: fakeQuoter({
+        refuse: (request) => {
+          if (!namesAny([request.tokenIn, request.tokenOut], own)) return false;
+          vanish();
+          return true;
+        },
+      }),
+    });
+    vanish = () => h.store.clear(GROUP_ID);
+    const driver = h.open();
+    driver.start();
+    await toRest(driver);
+
+    expect(driver.getProgress().failure?.reason).toBe("storage");
+    expect(readJournal(h.base, GROUP_ID)).toBeNull();
+    expect(splitsAt(h, "session-1")).toEqual([]);
+  });
+
+  it("leaves a sub-run stopped at unlisted where it is on retry, signing nothing", async () => {
+    const own = members([1, 1])[1]!.options;
+    const honest = fakeQuoter();
+    const h = harness({
+      moved: [1, 1],
+      quoter: {
+        quote: async (request) => {
+          const quote = await honest.quote(request);
+          return namesAny([request.tokenIn, request.tokenOut], own) ? { ...quote, router: ATTACKER } : quote;
+        },
+      },
+    });
+    const driver = h.open();
+    driver.start();
+    await toRest(driver);
+    expect(driver.getProgress().failure?.reason).toBe("unlisted");
+    expect(entryStates(h.store, GROUP_ID)["session-1"]).toBe("open");
+    const signed = h.signed.length;
+
+    driver.retry();
+    await toRest(driver);
+
+    expect(driver.getProgress()).toMatchObject({ stage: "halted", failure: { reason: "unlisted" } });
+    expect(h.signed).toHaveLength(signed);
+  });
+});
+
+describe("createGroupPredictRun's live reads after the freeze (A3, A8, T5)", () => {
+  it("takes only the account from members(), so a lie told after the check changes nothing signed", async () => {
+    const h = harness({ moved: [1, 1] });
+    h.onSend((tx) => {
+      if (!ofSession(h, "session-0")(tx)) return;
+      let reads = 0;
+      // read honestly by the check before session B opens, then naming another parent
+      h.readMembers(() =>
+        (reads += 1) === 1
+          ? h.live()
+          : h.live().map((member, index) =>
+              index === 1 ? { ...member, ctx: { ...member.ctx, parentMarket: ATTACKER, router: addresses.owner } } : member,
+            ),
+      );
+    });
+    const driver = h.open();
+    driver.start();
+    await toRest(driver);
+
+    expect(driver.getProgress().stage).toBe("complete");
+    expect(splitsAt(h, "session-1").map((split) => split.amount)).toEqual([WAD]);
+    expect(h.violations()).toEqual([]);
   });
 });

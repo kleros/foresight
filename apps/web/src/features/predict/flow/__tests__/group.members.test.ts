@@ -8,6 +8,7 @@ import { UnlistedTxError } from "../allowed";
 import {
   assertSubRunListed,
   GroupPlanError,
+  GroupSharesError,
   planGroup,
   sameMember,
   splitShares,
@@ -55,6 +56,13 @@ describe("planGroup's members (A3, P17)", () => {
     expect(() =>
       planGroup(members([1, 1]), groupRequest({ ...cash(2n * WAD), depositNative: true }, [WAD, WAD])),
     ).toThrow(GroupPlanError);
+  });
+
+  it.each([
+    ["less", [WAD, WAD - 1n]],
+    ["more", [WAD, WAD + 1n]],
+  ])("refuses shares that sum to %s than T", (_, shares) => {
+    expect(() => planGroup(members([1, 1]), groupRequest(cash(2n * WAD), shares))).toThrow(GroupSharesError);
   });
 
   it("refuses a run whose deposit and trade wallet hold less than T", () => {

@@ -238,6 +238,16 @@ describe("subRunStore clears (contract d, f)", () => {
     expect(readJournal(h.store, GROUP)).toBeNull();
   });
 
+  it("refuses a group write once the record is gone", () => {
+    const h = harness();
+    h.store.clear(GROUP);
+
+    expect(() => updateJournal(h.store, GROUP, (journal) => closeEntry(journal, A, { state: "idle" }))).toThrow(
+      JournalWriteError,
+    );
+    expect(readJournal(h.store, GROUP)).toBeNull();
+  });
+
   it("refuses a write under another flow id", () => {
     const h = harness();
     expect(() => h.view(A).save(subRun(B, [step(ids.deposit, pending)]))).toThrow(JournalWriteError);
