@@ -200,11 +200,15 @@ describe("planGroup's funding slices (A4, P18)", () => {
           try {
             subs = planGroup(members(moved), request(funding, splitShares(collateralIn + credits, moved)));
           } catch (error) {
-            // credits larger than any one share may be refused; nothing else may throw
+            // only a GroupSharesError refusal may throw
             expect(error).toBeInstanceOf(GroupSharesError);
             return;
           }
-          expect(subs.filter((sub) => sub.request.creditsToSpend > 0n).length).toBeLessThanOrEqual(1);
+          expect(subs.filter((sub) => sub.request.creditsFromEoa > 0n).length).toBeLessThanOrEqual(1);
+          for (const [index, sub] of subs.entries()) {
+            if (sub.request.creditsToSpend === 0n) continue;
+            expect(subs.slice(0, index).every((each) => each.request.creditsToSpend === each.share)).toBe(true);
+          }
           expect(sum(subs.map((sub) => sub.request.creditsToSpend))).toBeLessThanOrEqual(credits);
           expect(sum(subs.map((sub) => sub.request.creditsFromEoa))).toBeLessThanOrEqual(credits);
           expect(sum(subs.map((sub) => sub.request.collateralIn))).toBeLessThanOrEqual(collateralIn);

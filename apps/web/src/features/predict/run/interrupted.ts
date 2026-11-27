@@ -35,7 +35,8 @@ export const unsettledRun = (run: PersistedFlowRun<unknown, unknown>): boolean =
 /** This browser's store of prediction runs. */
 export const predictRunStore = (): FlowRunStore => createRunStore(unsettledRun);
 
-const awaitsReceipt = (run: PersistedFlowRun<PredictSnapshot, PredictCtx>) =>
+/** True while `run` holds a broadcast hash with no receipt read, or a send with no answer read. */
+export const awaitsReceipt = (run: PersistedFlowRun<PredictSnapshot, PredictCtx>) =>
   run.steps.some((step) => step.outcome.status === "submitted") || hasUnanswered(run.snapshot);
 
 /** True while `owner`'s stored run holds a broadcast hash with no receipt, or a send with no answer; only resuming reconciles it. */
