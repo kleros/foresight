@@ -278,6 +278,8 @@ export function createGroupPredictRun(args: {
         release = letGo;
         owned = true;
         then();
+        // the claim showed quoting; a `then` that finds nothing to do leaves the phase it came from
+        notify();
       });
   }
 

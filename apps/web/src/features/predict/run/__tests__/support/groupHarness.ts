@@ -96,7 +96,11 @@ export function groupHarness(opts: HarnessOptions = {}) {
   let readMembers: () => readonly GroupMember[] = () => live;
   let request: GroupRequest = groupRequest(funding, shares);
   let sendsAllowed = true;
-  const quoter = opts.quoter ?? fakeQuoter();
+  /** A wallet prompt left open: the send waits on the gate before the chain sees it. */
+  let gate: (tx: FlowTx) => Promise<void> | undefined = () => undefined;
+  let afterSend: (tx: FlowTx) => void = () => {};
+  let quotesRefused = false;
+  const quoter = opts.quoter ?? fakeQuoter({ refuse: () => quotesRefused });
   const locks = origin();
   const signed: Signed[] = [];
   const drivers: GroupPredictDriver[] = [];
@@ -113,7 +117,13 @@ export function groupHarness(opts: HarnessOptions = {}) {
             locked: tab.ownership ? tab.ownership.heldHere(GROUP_ID) : true,
             reviewing: state.reviewing,
           });
-          return chain.gateway.sendTransaction(tx, options);
+          const send = async () => {
+            const hash = await chain.gateway.sendTransaction(tx, options);
+            afterSend(tx);
+            return hash;
+          };
+          const waiting = gate(tx);
+          return waiting ? waiting.then(send) : send();
         },
       },
       reader,
@@ -127,16 +137,12 @@ export function groupHarness(opts: HarnessOptions = {}) {
       maySend: () => Promise.resolve(sendsAllowed),
       now: () => now,
     });
+    // a review shown stays shown until resume is pressed
+    driver.subscribe(() => {
+      if (driver.getProgress().stage === "review") state.reviewing = true;
+    });
     const watched: GroupPredictDriver = {
       ...driver,
-      recover: () => {
-        state.reviewing = true;
-        driver.recover();
-      },
-      start: (held) => {
-        if (base.load(GROUP_ID) !== null) state.reviewing = true;
-        driver.start(held);
-      },
       resume: (held) => {
         state.reviewing = false;
         driver.resume(held);
@@ -203,7 +209,20 @@ export function groupHarness(opts: HarnessOptions = {}) {
     now: () => now,
     reject: (when: (tx: FlowTx) => boolean) => (rejecting = when),
     refuseWrites: (when: () => boolean) => (refusing = when),
+    refuseQuotes: (refused: boolean) => (quotesRefused = refused),
     allowSends: (allowed: boolean) => (sendsAllowed = allowed),
+    /** Runs `then` after each send the chain takes. */
+    onSend: (then: (tx: FlowTx) => void) => (afterSend = then),
+    /** Holds each send `when` matches at its wallet prompt until the returned release is called. */
+    holdPrompt: (when: (tx: FlowTx) => boolean) => {
+      let release: () => void = () => {};
+      const answered = new Promise<void>((resolve) => (release = resolve));
+      gate = (tx) => (when(tx) ? answered : undefined);
+      return () => {
+        gate = () => undefined;
+        release();
+      };
+    },
     /** What `members()` answers from now; the frozen record is not touched. */
     readMembers: (read: () => readonly GroupMember[]) => (readMembers = read),
     live: () => live,
@@ -221,13 +240,13 @@ export type GroupHarness = ReturnType<typeof groupHarness>;
 const RESTING = ["complete", "halted", "review", "moved", "idle"];
 
 /** Waits until `driver`'s progress stops changing at a resting stage. */
-export async function toRest(driver: GroupPredictDriver, { quietMs = 15, timeoutMs = 4000 } = {}) {
+export async function toRest(driver: GroupPredictDriver, { quietMs = 5, timeoutMs = 4000 } = {}) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const before = driver.getProgress();
     await new Promise((resolve) => setTimeout(resolve, quietMs));
     if (driver.getProgress() === before && RESTING.includes(before.stage)) return before;
-    if (Date.now() > deadline) throw new Error(`no rest: ${before.stage}`);
+    if (Date.now() > deadline) throw new Error(`no rest: ${JSON.stringify(before, (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
   }
 }
 
