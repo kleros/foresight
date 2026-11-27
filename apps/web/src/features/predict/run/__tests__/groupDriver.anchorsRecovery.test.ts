@@ -2,11 +2,13 @@ import { createFlowRunStore, createMemoryStorage, type FlowRunStore } from "@for
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { groupChain, isBatch, isDeposit, namesAny, parentSplits, sessionsOf } from "./support/groupChain";
+import { entryOf } from "./support/groupHarness";
 import { addresses, fakeCreditsQuoter, fakeQuoter, WAD } from "../../flow/__tests__/support/fakes";
 import { cash, groupRequest, members } from "../../flow/__tests__/support/group";
 import type { GroupMember, GroupRequest } from "../../flow/group";
-import type { PredictCtx, PredictSnapshot } from "../../flow/types";
+import type { PredictCtx } from "../../flow/types";
 import { createGroupPredictRun, type GroupPredictDriver } from "../groupDriver";
+import type { JournalEntry } from "../groupJournal";
 
 const GROUP_ID = "group-run";
 const drivers: GroupPredictDriver[] = [];
@@ -96,7 +98,9 @@ describe("group recovery within one session", () => {
     first.start();
     await vi.waitFor(() => expect(first.getProgress().failure?.reason).toBe("rejected"));
 
-    const stored = store.list<PredictSnapshot, PredictCtx>().find((row) => row.flowId.endsWith("/session-0"))!;
+    const entry = entryOf(store, GROUP_ID, "session-0");
+    expect(entry?.state).toBe("open");
+    const stored = (entry as Extract<JournalEntry, { state: "open" }>).run;
     expect(stored.steps.map(({ stepId, outcome }) => [stepId, outcome.status])).toEqual([
       ["session-0/create-wallet", "skipped"],
       ["session-0/deposit", "confirmed"],

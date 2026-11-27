@@ -3,17 +3,30 @@ import type { Hash } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { groupChain, isBatch, isDeposit, sessionsOf } from "./support/groupChain";
+import {
+  entryStates,
+  GROUP_ID as HARNESS_ID,
+  groupHarness,
+  HOUR,
+  nthBatchOf,
+  splitsAt,
+  toRest,
+  type GroupHarness,
+} from "./support/groupHarness";
 import { fakeQuoter, WAD } from "../../flow/__tests__/support/fakes";
 import { cash, groupRequest, members } from "../../flow/__tests__/support/group";
 import { createGroupPredictRun, type GroupPredictDriver } from "../groupDriver";
+import { readJournal } from "../groupJournal";
 import { unsettledRun } from "../interrupted";
 
 const GROUP_ID = "group-retention";
-const HOUR = 60 * 60 * 1000;
 const drivers: GroupPredictDriver[] = [];
+
+const harnesses: GroupHarness[] = [];
 
 afterEach(() => {
   for (const driver of drivers.splice(0)) driver.dispose();
+  for (const h of harnesses.splice(0)) h.disposeAll();
 });
 
 function pendingSecondSession(optionCounts = [1, 1]) {
@@ -21,13 +34,13 @@ function pendingSecondSession(optionCounts = [1, 1]) {
   const chain = groupChain(group);
   let now = 1_700_000_000_000;
   let receiptAvailable = false;
-  let refuseGroupWrites = false;
+  let refuseWrites = false;
   let pendingHash: Hash | undefined;
   const baseStore = createFlowRunStore({ storage: createMemoryStorage(), now: () => now, unsettled: unsettledRun });
   const store: FlowRunStore = {
     ...baseStore,
     save: (record) => {
-      if (refuseGroupWrites && record.flowId === GROUP_ID) throw new Error("Storage quota exceeded");
+      if (refuseWrites) throw new Error("Storage quota exceeded");
       baseStore.save(record);
     },
   };
@@ -68,13 +81,18 @@ function pendingSecondSession(optionCounts = [1, 1]) {
     pendingHash: () => pendingHash,
     age: () => (now += 73 * HOUR),
     revealReceipt: () => (receiptAvailable = true),
-    refuseGroupWrites: () => (refuseGroupWrites = true),
+    refuseWrites: () => (refuseWrites = true),
   };
 }
 
-describe("group recovery after the record TTL", () => {
+const submittedSteps = (store: FlowRunStore) => {
+  const stored = readJournal(store, GROUP_ID);
+  return stored && stored !== "invalid" ? stored.steps.filter(({ outcome }) => outcome.status === "submitted") : [];
+};
+
+describe("a group record with a hash in flight past its TTL", () => {
   it.each(["recover", "start"] as const)(
-    "%s retains the group while session B has a pending hash and reconciles without another send",
+    "%s keeps the group while session B has a pending hash and reconciles without another send",
     async (action) => {
       const h = pendingSecondSession();
       const first = h.open();
@@ -87,8 +105,8 @@ describe("group recovery after the record TTL", () => {
       first.dispose();
       h.age();
 
-      expect(h.store.load(GROUP_ID)).not.toBeNull();
-      expect(h.store.list()).toHaveLength(2);
+      expect(entryStates(h.store, GROUP_ID)).toEqual({ "session-0": "closed", "session-1": "open" });
+      expect(submittedSteps(h.store)).toHaveLength(1);
       const sent = h.chain.sent.length;
       h.revealReceipt();
       const second = h.open();
@@ -107,7 +125,7 @@ describe("group recovery after the record TTL", () => {
     },
   );
 
-  it("keeps the recovered group after its pending child receipt settles with more batches left", async () => {
+  it("keeps the recovered group once its pending receipt settles with more batches left", async () => {
     const h = pendingSecondSession([1, 10]);
     const first = h.open();
     first.start();
@@ -125,12 +143,7 @@ describe("group recovery after the record TTL", () => {
     second.recover();
     await vi.waitFor(() => expect(second.getProgress().stage).toBe("review"));
     expect(h.store.load(GROUP_ID)).not.toBeNull();
-    expect(
-      h.store
-        .list()
-        .flatMap(({ steps }) => steps)
-        .some(({ outcome }) => outcome.status === "submitted"),
-    ).toBe(false);
+    expect(submittedSteps(h.store)).toEqual([]);
     expect(h.chain.sent).toHaveLength(sent);
     second.dispose();
 
@@ -149,69 +162,117 @@ describe("group recovery after the record TTL", () => {
     expect(h.store.list()).toEqual([]);
   });
 
-  it("preserves the group and pending child when refreshing the group before recovery fails", async () => {
+  it("signs nothing more when the store refuses every write during recovery", async () => {
     const h = pendingSecondSession();
     const first = h.open();
     first.start();
     await vi.waitFor(() => {
       expect(first.getProgress().stage).toBe("confirming");
-      expect(first.getProgress().subRuns[0]?.state).toBe("settled");
       expect(h.pendingHash()).toBeDefined();
     });
     first.dispose();
     h.age();
-    const records = h.store.list();
     const sent = h.chain.sent.length;
-    h.refuseGroupWrites();
+    h.revealReceipt();
+    h.refuseWrites();
 
     const second = h.open();
     second.recover();
+    await vi.waitFor(() => expect(second.getProgress().stage).toBe("review"));
+    second.resume();
     await vi.waitFor(() => expect(second.getProgress().failure?.reason).toBe("storage"));
 
-    expect(h.store.list()).toEqual(records);
-    expect(h.store.load(GROUP_ID)).not.toBeNull();
-    expect(h.getReceipt).not.toHaveBeenCalled();
     expect(h.chain.sent).toHaveLength(sent);
+    expect(entryStates(h.store, GROUP_ID)).toEqual({ "session-0": "closed", "session-1": "open" });
+  });
+});
+
+describe("a group record with nothing in flight past its TTL (the default expiry)", () => {
+  /** Session-1 has two batches; its first lands, splitting its whole share, and its second is rejected. */
+  async function pausedInSessionOne() {
+    const h = groupHarness({ moved: [1, 6, 1] });
+    harnesses.push(h);
+    let reject = true;
+    const second = nthBatchOf(h, "session-1", 2);
+    h.reject((tx) => reject && second(tx));
+    const first = h.open();
+    first.start();
+    await vi.waitFor(() => expect(first.getProgress().failure?.reason).toBe("rejected"));
+    first.dispose();
+    reject = false;
+    expect(splitsAt(h, "session-1")).toHaveLength(1);
+    expect(entryStates(h.store, HARNESS_ID)).toEqual({
+      "session-0": "closed",
+      "session-1": "open",
+      "session-2": "pending",
+    });
+    return h;
+  }
+
+  it("lets a paused group expire whole at 72h, so recover signs nothing and nothing re-splits session-1", async () => {
+    const h = await pausedInSessionOne();
+    h.age(71 * HOUR);
+    h.readMembers(() => {
+      throw new Error("rpc hiccup");
+    });
+    const second = h.open();
+    second.recover();
+    await vi.waitFor(() => expect(second.getProgress().failure?.reason).toBe("sessions-changed"));
+    second.dispose();
+
+    h.age(9 * HOUR);
+    h.readMembers(() => h.live());
+    expect(h.store.list()).toEqual([]);
+    const third = h.open();
+    third.recover();
+    await toRest(third);
+
+    expect(third.getProgress().stage).toBe("idle");
+    expect(splitsAt(h, "session-1")).toHaveLength(1);
+    expect(h.violations()).toEqual([]);
   });
 
-  it.each([
-    ["recover", "missing"],
-    ["start", "missing"],
-    ["recover", "legacy-expired"],
-    ["start", "legacy-expired"],
-  ] as const)(
-    "%s refuses a new group with a %s parent while its child still has a pending hash",
-    async (action, parent) => {
-      const h = pendingSecondSession();
-      const first = h.open();
-      first.start();
-      await vi.waitFor(() => {
-        expect(first.getProgress().stage).toBe("confirming");
-        expect(first.getProgress().subRuns[0]?.state).toBe("settled");
-        expect(h.pendingHash()).toBeDefined();
-      });
-      first.dispose();
-      if (parent === "missing") h.store.clear(GROUP_ID);
-      else {
-        const { retainWhileUnsettled: _retention, ...legacy } = h.store.load(GROUP_ID)!;
-        h.store.save(legacy);
-      }
-      h.age();
-      const orphan = h.store.list()[0]!;
-      const sent = h.chain.sent.length;
+  it("refreshes nothing on a review that is only looked at", async () => {
+    const h = await pausedInSessionOne();
+    h.age(71 * HOUR);
+    const second = h.open();
+    second.recover();
+    await toRest(second);
+    expect(second.getProgress().stage).toBe("review");
+    second.dispose();
 
-      const second = h.open();
-      second.reset();
-      second[action]();
-      await vi.waitFor(() => expect(second.getProgress().failure?.reason).toBe("pending"));
-      second.reset();
-      second.start();
+    h.age(2 * HOUR);
+    expect(h.store.list()).toEqual([]);
+  });
 
-      expect(second.getProgress().stage).toBe("halted");
-      expect(h.store.load(orphan.flowId)).toEqual(orphan);
-      expect(h.store.load(GROUP_ID)).toBeNull();
-      expect(h.chain.sent).toHaveLength(sent);
-      expect(h.chain.sent.filter(isDeposit)).toHaveLength(1);
-    },
-  );
+  it("keeps the record on from a resume, which writes, and finishes without splitting session-1 again", async () => {
+    const h = await pausedInSessionOne();
+    h.age(71 * HOUR);
+    const second = h.open();
+    second.recover();
+    await toRest(second);
+    second.resume();
+    await toRest(second);
+
+    expect(second.getProgress().stage).toBe("complete");
+    expect(splitsAt(h, "session-1")).toHaveLength(1);
+    expect(splitsAt(h, "session-2")).toHaveLength(1);
+    expect(h.violations()).toEqual([]);
+  });
+
+  it("plans from the form under a new start once the record has expired", async () => {
+    const h = await pausedInSessionOne();
+    h.age(80 * HOUR);
+    const next = h.open();
+    next.start();
+    await toRest(next);
+
+    expect(h.epochs).toHaveLength(2);
+    expect(next.getProgress().subRuns.map(({ sessionId }) => sessionId)).toEqual([
+      "session-0",
+      "session-1",
+      "session-2",
+    ]);
+    expect(h.violations()).toEqual([]);
+  });
 });

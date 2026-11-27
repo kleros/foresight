@@ -1,11 +1,26 @@
 "use client";
 
-import type { FlowRunStore, TxGateway } from "@foresight/tx-orchestrator";
+import { createFlowRunStore, createMemoryStorage, type FlowRunStore, type TxGateway } from "@foresight/tx-orchestrator";
 
 import type { ExactInputQuoter, SwapQuoter } from "@/lib/swap/types";
 
 import { createPredictRun } from "./driver";
-import { awaitsReceipt } from "./interrupted";
+import {
+  closeEntry,
+  endOf,
+  funded,
+  readJournal,
+  subRunFlowId,
+  subRunStore,
+  updateJournal,
+  writeJournal,
+  type GroupJournal,
+  type JournalEntry,
+  type StoredJournal,
+  type SubRunEnd,
+  type SubRunStopReason,
+} from "./groupJournal";
+import { unsettledRun } from "./interrupted";
 import type { RunOwnership } from "./ownership";
 import type { PredictDriver, PredictFailureReason, PredictProgress, PredictStage } from "./types";
 import {
@@ -18,12 +33,10 @@ import {
   type GroupRequest,
   type SubRun,
 } from "../flow/group";
-import type { HeldTo, MovedPlans, PredictCtx, PredictReader, PredictSnapshot } from "../flow/types";
+import type { HeldTo, MovedPlans, PredictCtx, PredictReader } from "../flow/types";
 
 /** What became of one session's sub-run. `idle`: it ended with its share unspent, for `idle`'s reason. */
 export type SubRunState = "pending" | "running" | "settled" | "partial" | "idle" | "moved" | "halted";
-
-type SubRunStopReason = "no-route" | "at-estimates";
 
 export interface SubRunProgress {
   sessionId: string;
@@ -65,8 +78,8 @@ export interface GroupPredictDriver {
   /** Goes on from a stop: the group's own, its sub-run's when that can be retried, or a sub-run that stored nothing. */
   retry(held?: GroupHeldTo): void;
   /**
-   * Throws the group run away, its sub-runs' stored records included, so the next start plans from the form. Refused
-   * while a sub-run reads the chain or the wallet is open, and while any sub-run holds a send whose outcome is unread.
+   * Throws the group run away, so the next start plans from the form. Refused while a sub-run reads the chain or the
+   * wallet is open, and while any sub-run holds a send whose outcome is unread.
    */
   reset(): void;
   dispose(): void;
@@ -74,27 +87,13 @@ export interface GroupPredictDriver {
   subscribe(listener: () => void): () => void;
 }
 
-/** How a sub-run ended, as the group's stored record keeps it. */
-type SubRunEnd =
-  | { state: "settled"; batches: number }
-  | { state: "idle"; idle: SubRunStopReason }
-  | { state: "partial"; stopped: SubRunStopReason; batches: number; batchesDone: number };
-
-/** The group's stored record: the members and shares frozen at start, and how each sub-run ended. */
-interface GroupRecord {
-  /** Names this run's sub-run records, so a later run of the same group never restores one of them. */
-  runId: string;
-  request: GroupRequest;
-  /** As read when the run started, in the order the shares follow; every sub-run signs against these. */
-  members: GroupMember[];
-  ended: Record<string, SubRunEnd>;
-  /** Sessions that ended before signing anything, whose deposit and credits transfer pass to the next. */
-  skipped: string[];
-}
-
-const GROUP_ADAPTER_ID = "predict-group";
-
 type Phase = "idle" | "claiming" | "review" | "pinning" | "running" | "stopped" | "complete";
+
+/** What a group run froze at start; every sub-run plans and signs against it. */
+interface Frozen {
+  members: GroupMember[];
+  request: GroupRequest;
+}
 
 const freeze = ({ sessionId, ctx, options, sessionOptions }: GroupMember): GroupMember => ({
   sessionId,
@@ -109,27 +108,27 @@ const freeze = ({ sessionId, ctx, options, sessionOptions }: GroupMember): Group
   })),
 });
 
-function isRecord(value: unknown): value is GroupRecord {
-  if (typeof value !== "object" || value === null) return false;
-  const record = value as Partial<GroupRecord>;
-  return (
-    typeof record.runId === "string" &&
-    Array.isArray(record.members) &&
-    Array.isArray(record.request?.shares) &&
-    typeof record.ended === "object" &&
-    record.ended !== null &&
-    Array.isArray(record.skipped)
-  );
-}
-
 function stopReason(progress: PredictProgress): SubRunStopReason | undefined {
   if (progress.stage !== "halted" || progress.pendingHash || progress.unanswered) return undefined;
   const reason = progress.failure?.reason;
   return reason === "no-route" || reason === "at-estimates" ? reason : undefined;
 }
 
-let runSerial = 0;
-const newRunId = () => `${Date.now().toString(36)}-${(runSerial += 1).toString(36)}`;
+/** True while a stored step has a wallet prompt or a hash with no receipt read, or a held send has no answer read. */
+const inFlight = (stored: StoredJournal) =>
+  Object.keys(stored.snapshot.unanswered ?? {}).length > 0 ||
+  stored.steps.some((step) => step.outcome.status === "submitted" || step.outcome.status === "awaiting-signature");
+
+const isClosed = (entry: JournalEntry | undefined): entry is Extract<JournalEntry, { state: "closed" }> =>
+  entry?.state === "closed";
+
+/** Sessions that ended idle with no funding landed, whose deposit and credits transfer pass to the next. */
+const skippedOf = (journal: GroupJournal): string[] =>
+  Object.entries(journal.entries).flatMap(([sessionId, entry]) => {
+    if (!isClosed(entry)) return [];
+    const ids = subRunStepIds({ sessionId });
+    return endOf(entry, ids).state === "idle" && !funded(entry.steps, ids) ? [sessionId] : [];
+  });
 
 /** Drives one grouped prediction: one deposit, then one sub-run per session in sequence. */
 export function createGroupPredictRun(args: {
@@ -146,10 +145,15 @@ export function createGroupPredictRun(args: {
   ownership?: RunOwnership;
   /** Asked right before each send of `sessionId`'s sub-run; false refuses it. */
   maySend?: (sessionId: string) => Promise<boolean>;
+  /** The clock of every sub-run and of the times its records keep. */
+  now?: () => number;
 }): GroupPredictDriver {
+  const store =
+    args.store ?? createFlowRunStore({ storage: createMemoryStorage(), unsettled: unsettledRun, now: args.now });
+  const now = args.now ?? Date.now;
   const listeners = new Set<() => void>();
   let phase: Phase = "idle";
-  let record: GroupRecord | undefined;
+  let frozen: Frozen | undefined;
   let subs: SubRun[] = [];
   let current: { sub: SubRun; driver: PredictDriver; ending?: true } | undefined;
   let held: GroupHeldTo | undefined;
@@ -158,11 +162,20 @@ export function createGroupPredictRun(args: {
   let retryFailed: (() => void) | undefined;
   let owned = !args.ownership;
   let release: (() => void) | undefined;
+  /** Sub-run claims on this tab's hold of the group not yet let go; the group lets go only after the last. */
+  let leases = 0;
   let disposed = false;
   let cached: GroupPredictProgress = { stage: "idle", subRuns: [] };
+  /** The entries as last read or written, for the progress shown once the record is gone; nothing decides on them. */
+  let shownEntries: GroupJournal["entries"] = {};
 
-  const subFlowId = (runId: string, sessionId: string) => `${args.groupId}/${runId}/${sessionId}`;
-  const flowOf = (sub: Pick<SubRun, "sessionId">) => subFlowId(record!.runId, sub.sessionId);
+  /** The stored record, or undefined when it is absent, expired or not a group run. */
+  function journal(): GroupJournal | undefined {
+    const stored = readJournal(store, args.groupId);
+    if (!stored || stored === "invalid") return undefined;
+    shownEntries = stored.snapshot.entries;
+    return stored.snapshot;
+  }
 
   function stage(): PredictStage {
     if (failure) return "halted";
@@ -182,12 +195,15 @@ export function createGroupPredictRun(args: {
     }
   }
 
-  function subRunProgress(sub: SubRun): SubRunProgress {
+  function subRunProgress(sub: SubRun, entries: GroupJournal["entries"]): SubRunProgress {
     const base = { sessionId: sub.sessionId, share: sub.share };
-    const end = record?.ended[sub.sessionId];
-    if (end?.state === "settled") return { ...base, state: "settled", batches: end.batches, batchesDone: end.batches };
-    if (end?.state === "idle") return { ...base, state: "idle", idle: end.idle, batches: 0, batchesDone: 0 };
-    if (end?.state === "partial") return { ...base, ...end };
+    const entry = entries[sub.sessionId];
+    if (isClosed(entry)) {
+      const end = endOf(entry, subRunStepIds(sub));
+      if (end.state === "settled") return { ...base, state: "settled", batches: end.batches, batchesDone: end.batches };
+      if (end.state === "idle") return { ...base, state: "idle", idle: end.idle, batches: 0, batchesDone: 0 };
+      return { ...base, ...end };
+    }
     if (current?.sub.sessionId !== sub.sessionId) return { ...base, state: "pending", batches: 0, batchesDone: 0 };
     const progress = current.driver.getProgress();
     const counts = { batches: progress.batches, batchesDone: progress.batchesDone };
@@ -197,11 +213,12 @@ export function createGroupPredictRun(args: {
 
   function notify() {
     const shown = failure ?? (phase === "running" ? current?.driver.getProgress().failure : undefined);
+    const entries = (subs.length > 0 ? journal()?.entries : undefined) ?? shownEntries;
     cached = {
       stage: stage(),
-      subRuns: subs.map(subRunProgress),
+      subRuns: subs.map((sub) => subRunProgress(sub, entries)),
       ...(shown ? { failure: shown } : {}),
-      ...(recovered && record ? { recovered: record.request } : {}),
+      ...(recovered && frozen ? { recovered: frozen.request } : {}),
     };
     for (const listener of listeners) listener();
   }
@@ -212,7 +229,31 @@ export function createGroupPredictRun(args: {
     notify();
   }
 
-  /** Runs `then` once this tab holds the group, or reports it held by another tab. */
+  function letGoOnceFree() {
+    if (!disposed || leases > 0) return;
+    const letGo = release;
+    release = undefined;
+    letGo?.();
+  }
+
+  /** Each sub-run's claim on its tab, which this tab's hold of the group answers. */
+  const delegated: RunOwnership = {
+    claim() {
+      if (disposed || !owned) return Promise.resolve(null);
+      leases += 1;
+      let holding = true;
+      return Promise.resolve(() => {
+        if (!holding) return;
+        holding = false;
+        leases -= 1;
+        letGoOnceFree();
+      });
+    },
+    heldElsewhere: () => Promise.resolve(false),
+    heldHere: () => true,
+  };
+
+  /** Runs `then` once this tab holds the group, or reports it held by another tab or by this tab's open prompt. */
   function claimed(then: () => void) {
     if (owned) {
       then();
@@ -231,7 +272,7 @@ export function createGroupPredictRun(args: {
         }
         phase = before;
         if (!letGo) {
-          fail("elsewhere", () => claimed(then));
+          fail(args.ownership!.heldHere(args.groupId) ? "prompt-open" : "elsewhere", () => claimed(then));
           return;
         }
         release = letGo;
@@ -240,134 +281,88 @@ export function createGroupPredictRun(args: {
       });
   }
 
-  const storedRun = (flowId: string) => args.store?.load<PredictSnapshot, PredictCtx>(flowId) ?? null;
-
-  /** A stale record cannot restart spent shares, but an unresolved send still needs its group's recovery data. */
-  function save(): boolean {
-    if (!args.store || !record) return true;
-    try {
-      args.store.save({
-        flowId: args.groupId,
-        adapterId: GROUP_ADAPTER_ID,
-        snapshot: record,
-        ctx: {},
-        steps: [],
-        status: "running",
-        retainWhileUnsettled: record.members.map(({ sessionId }) => subFlowId(record!.runId, sessionId)),
-      });
-      return true;
-    } catch {
-      try {
-        if (!hasPendingSubRun()) args.store.clear(args.groupId);
-      } catch {
-        // the record stays as last written, which a later visit reviews before anything is signed
-      }
-      return false;
-    }
-  }
-
-  /** Clears each stored sub-run record of `runId` but those still waiting on a send. */
-  function clearSubRuns(runId: string, members: readonly Pick<GroupMember, "sessionId">[]) {
-    for (const { sessionId } of members) {
-      const flowId = subFlowId(runId, sessionId);
-      const stored = storedRun(flowId);
-      if (stored && !awaitsReceipt(stored)) args.store?.clear(flowId);
-    }
-  }
-
-  /** Clears sub-run records an earlier run of this group left, but those still waiting on a send. */
-  function clearEarlierRuns() {
-    const prefix = `${args.groupId}/`;
-    for (const stored of args.store?.list<PredictSnapshot, PredictCtx>() ?? []) {
-      if (stored.flowId.startsWith(prefix) && !awaitsReceipt(stored)) args.store?.clear(stored.flowId);
-    }
-  }
-
-  function hasPendingSubRun(): boolean {
-    return (args.store?.list<PredictSnapshot, PredictCtx>() ?? []).some(
-      (run) =>
-        run.flowId.startsWith(`${args.groupId}/`) &&
-        (awaitsReceipt(run) || run.steps.some((step) => step.outcome.status === "awaiting-signature")),
-    );
-  }
-
-  function loadRecord(): GroupRecord | "invalid" | undefined {
-    const stored = args.store?.load<unknown, unknown>(args.groupId);
-    if (!stored) return undefined;
-    if (stored.adapterId !== GROUP_ADAPTER_ID || !isRecord(stored.snapshot)) return "invalid";
-    return stored.snapshot;
-  }
-
   /** Why a session still to run cannot be signed against what the run froze, if it cannot. */
-  function changed(): GroupFailureReason | undefined {
-    if (!record) return "unknown";
+  function changed(stored: GroupJournal): GroupFailureReason | undefined {
+    if (!frozen) return "unknown";
     let live: readonly GroupMember[];
     try {
       live = args.members();
     } catch {
       return "sessions-changed";
     }
-    for (const [index, frozen] of record.members.entries()) {
-      if ((record.request.shares[index] ?? 0n) === 0n || record.ended[frozen.sessionId]) continue;
-      const now = live.find((each) => each.sessionId === frozen.sessionId);
-      if (!now) return "sessions-changed";
-      if (now.ctx.owner.toLowerCase() !== frozen.ctx.owner.toLowerCase()) return "wrong-wallet";
-      if (now.ctx.chainId !== frozen.ctx.chainId) return "wrong-chain";
-      if (!sameMember(frozen, now)) return "sessions-changed";
+    for (const [index, member] of frozen.members.entries()) {
+      if ((frozen.request.shares[index] ?? 0n) === 0n || isClosed(stored.entries[member.sessionId])) continue;
+      const read = live.find((each) => each.sessionId === member.sessionId);
+      if (!read) return "sessions-changed";
+      if (read.ctx.owner.toLowerCase() !== member.ctx.owner.toLowerCase()) return "wrong-wallet";
+      if (read.ctx.chainId !== member.ctx.chainId) return "wrong-chain";
+      if (!sameMember(member, read)) return "sessions-changed";
     }
     return undefined;
   }
 
-  /** The sub-runs from the frozen record, once each session still to run reads as it was frozen. */
-  function replan(): boolean {
-    const why = changed();
+  /**
+   * The stored record and the sub-runs planned from what was frozen, once each session still to run reads as frozen.
+   * A session read otherwise stops the run, and `again` is its retry.
+   */
+  function replan(again: () => void): GroupJournal | undefined {
+    const stored = journal();
+    if (!stored) {
+      phase = "stopped";
+      fail("storage");
+      return undefined;
+    }
+    const why = changed(stored);
     if (why) {
       phase = "stopped";
-      fail(why, advance);
-      return false;
+      fail(why, again);
+      return undefined;
     }
     try {
-      subs = planGroup(record!.members, record!.request, record!.skipped);
-      return true;
+      subs = planGroup(frozen!.members, frozen!.request, skippedOf(stored));
+      return stored;
     } catch {
       phase = "stopped";
       fail("unknown");
-      return false;
+      return undefined;
     }
   }
 
   /** The sub-run's context as frozen, under the account connected now, which every send is checked against. */
-  function liveCtx(sub: SubRun): PredictCtx {
+  function liveAccount(sub: SubRun): PredictCtx {
     try {
-      const now = args.members().find((each) => each.sessionId === sub.sessionId)?.ctx;
-      return now ? { ...sub.ctx, chainId: now.chainId, owner: now.owner } : sub.ctx;
+      const live = args.members().find((each) => each.sessionId === sub.sessionId)?.ctx;
+      return live ? { ...sub.ctx, chainId: live.chainId, owner: live.owner } : sub.ctx;
     } catch {
       return sub.ctx;
     }
   }
 
   function finish() {
-    if (record) {
-      clearSubRuns(record.runId, record.members);
-      args.store?.clear(args.groupId);
+    try {
+      store.clear(args.groupId);
+    } catch {
+      // a record left behind holds only closed entries, which a later visit finishes again
     }
     current = undefined;
     phase = "complete";
     notify();
   }
 
-  /** Records how `sub` ended, then goes on to the next sub-run once the sub-run's own events are done. */
-  function end(sub: SubRun, outcome: SubRunEnd, funded: boolean) {
-    if (!record || current?.sub.sessionId !== sub.sessionId || current.ending) return;
+  /** Closes `sub`'s entry with how it ended, then goes on to the next sub-run once the sub-run's own events are done. */
+  function end(sub: SubRun, outcome: SubRunEnd) {
+    if (current?.sub.sessionId !== sub.sessionId || current.ending) return;
     current.ending = true;
-    record.ended[sub.sessionId] = outcome;
-    if (outcome.state === "idle" && !funded) record.skipped.push(sub.sessionId);
-    const saved = save();
+    let saved = true;
+    try {
+      shownEntries = updateJournal(store, args.groupId, (stored) => closeEntry(stored, sub.sessionId, outcome)).entries;
+    } catch {
+      saved = false;
+    }
     const ending = current.driver;
     queueMicrotask(() => {
       if (disposed || current?.driver !== ending) return;
       current = undefined;
-      if (outcome.state !== "settled") ending.reset();
       ending.dispose();
       if (!saved) {
         phase = "stopped";
@@ -381,23 +376,23 @@ export function createGroupPredictRun(args: {
   function open(sub: SubRun): PredictDriver {
     const ids = subRunStepIds(sub);
     const maySend = args.maySend;
-    const frozen = record!.members.find((each) => each.sessionId === sub.sessionId)!;
+    const member = frozen!.members.find((each) => each.sessionId === sub.sessionId)!;
     const driver = createPredictRun({
       gateway: args.gateway,
       reader: args.reader,
       quoter: args.quoter,
       creditsQuoter: args.creditsQuoter,
-      flowId: flowOf(sub),
-      ctx: () => liveCtx(sub),
+      flowId: subRunFlowId(args.groupId, sub.sessionId),
+      ctx: () => liveAccount(sub),
       snapshot: () => sub.request,
-      store: args.store,
-      ownership: args.ownership,
+      store: subRunStore(store, args.groupId, sub.sessionId, now),
+      ...(args.now ? { now: args.now } : {}),
+      ...(args.ownership ? { ownership: delegated } : {}),
       ...(maySend ? { maySend: () => maySend(sub.sessionId) } : {}),
-      sessionOptions: () => frozen.sessionOptions,
+      sessionOptions: () => member.sessionOptions,
       stepIds: ids,
       assertListed: (tx, from) => assertSubRunListed({ sub, tx, from }),
-      // in the task the orchestrator clears the sub-run's own record in
-      onComplete: () => end(sub, { state: "settled", batches: driver.getProgress().batches }, true),
+      onComplete: () => end(sub, { state: "settled", batches: driver.getProgress().batches }),
     });
     current = { sub, driver };
     phase = "running";
@@ -406,15 +401,12 @@ export function createGroupPredictRun(args: {
       const progress = driver.getProgress();
       const stopped = stopReason(progress);
       if (stopped) {
-        // read from the steps, which a recovered run restores settled, not from what this tab sent
-        const funded = progress.steps.some(
-          (row) => (row.id === ids.deposit || row.id === ids.addCredits) && row.state === "success",
-        );
-        const outcome: SubRunEnd =
+        end(
+          sub,
           progress.batchesDone > 0
             ? { state: "partial", stopped, batches: progress.batches, batchesDone: progress.batchesDone }
-            : { state: "idle", idle: stopped };
-        end(sub, outcome, funded);
+            : { state: "idle", idle: stopped },
+        );
       }
       notify();
     });
@@ -436,8 +428,12 @@ export function createGroupPredictRun(args: {
       ([collateral, credits]) => {
         if (disposed || phase !== "pinning") return;
         if (collateral < draw.collateral || credits < draw.credits) {
-          args.store?.clear(args.groupId);
-          record = undefined;
+          try {
+            store.clear(args.groupId);
+          } catch {
+            // the record holds no entry that signed anything, so a later visit plans it again
+          }
+          frozen = undefined;
           subs = [];
           phase = "idle";
           fail("balance");
@@ -454,94 +450,96 @@ export function createGroupPredictRun(args: {
     );
   }
 
-  /** Starts the first sub-run that has not ended, or finishes the run. */
+  /** Goes on with the first sub-run whose entry is not closed: a pending one starts from its slice, an open one recovers. */
   function advance() {
-    if (!record || !replan()) return;
-    const sub = subs.find((each) => !record!.ended[each.sessionId]);
+    const stored = replan(advance);
+    if (!stored) return;
+    const sub = subs.find((each) => !isClosed(stored.entries[each.sessionId]));
     if (!sub) {
       finish();
       return;
     }
-    const payer = subs.find((each) => !record!.skipped.includes(each.sessionId));
-    if (sub === payer && !storedRun(flowOf(sub))) {
+    const entry = stored.entries[sub.sessionId];
+    if (entry?.state !== "open" && entry?.state !== "pending") {
+      phase = "stopped";
+      fail("unknown");
+      return;
+    }
+    const skipped = skippedOf(stored);
+    if (entry.state === "pending" && subs.find((each) => !skipped.includes(each.sessionId)) === sub) {
       pinThenOpen(sub);
       return;
     }
-    open(sub).start(held?.[sub.sessionId]);
+    if (entry.state === "open") open(sub).recover();
+    else open(sub).start(held?.[sub.sessionId]);
     notify();
   }
 
-  /** Loads the stored group run and holds it for review: nothing is signed until `resume`. */
+  /** Holds the stored group run for review: nothing is signed until `resume`. */
   function recoverGroup() {
-    if (!record || !replan()) return;
+    const stored = replan(recoverGroup);
+    if (!stored) return;
     recovered = true;
-    const sub = subs.find((each) => !record!.ended[each.sessionId]);
+    const sub = subs.find((each) => !isClosed(stored.entries[each.sessionId]));
     if (!sub) {
       finish();
       return;
     }
-    if (storedRun(flowOf(sub))) open(sub).recover();
+    if (stored.entries[sub.sessionId]?.state === "open") open(sub).recover();
     else phase = "review";
     notify();
   }
 
   /** Takes up the stored group run, if there is one; false when there is none to take up. */
   function takeUpStored(): boolean {
-    const stored = loadRecord();
-    if (stored === undefined) {
-      if (!hasPendingSubRun()) return false;
-      phase = "stopped";
-      fail("pending");
-      return true;
-    }
+    const stored = readJournal(store, args.groupId);
+    if (stored === null) return false;
     if (stored === "invalid") {
       phase = "stopped";
       fail("unknown");
       return true;
     }
-    record = stored;
-    // Reconciliation can settle the child that kept an expired group readable.
-    if (!save()) {
-      phase = "stopped";
-      fail("storage");
-      return true;
-    }
+    frozen = { members: stored.snapshot.members, request: stored.snapshot.request };
     recoverGroup();
     return true;
   }
 
   function startFresh() {
-    let request: GroupRequest;
-    let members: GroupMember[];
+    let next: Frozen;
     try {
       const shown = args.request();
-      request = { ...shown, shares: [...shown.shares], slippage: { ...shown.slippage } };
-      members = args.members().map(freeze);
-      subs = planGroup(members, request);
+      next = {
+        request: { ...shown, shares: [...shown.shares], slippage: { ...shown.slippage } },
+        members: args.members().map(freeze),
+      };
+      subs = planGroup(next.members, next.request);
     } catch {
       subs = [];
       fail("unknown");
       return;
     }
-    clearEarlierRuns();
-    record = { runId: newRunId(), request, members, ended: {}, skipped: [] };
     recovered = false;
-    // saved before any sub-run can sign, so a resume finds the shares frozen here
-    if (!save()) {
-      record = undefined;
+    shownEntries = {};
+    // written before any sub-run can sign, so a resume finds the shares frozen here
+    try {
+      writeJournal(store, args.groupId, {
+        ...next,
+        entries: Object.fromEntries(subs.map((sub) => [sub.sessionId, { state: "pending" }])),
+      });
+    } catch {
       subs = [];
       fail("storage");
       return;
     }
+    frozen = next;
     advance();
   }
 
   const loaded = () => phase === "idle" || phase === "complete";
 
-  /** True while nothing of the current sub-run is in flight and no send of any sub-run awaits its outcome. */
+  /** True while nothing of the current sub-run is in flight and no stored send of any sub-run awaits its outcome. */
   function mayReset(): boolean {
     if (phase === "claiming" || phase === "pinning") return false;
-    if (hasPendingSubRun()) return false;
     if (current) {
       const progress = current.driver.getProgress();
       if (!["halted", "moved", "review", "idle"].includes(progress.stage)) return false;
@@ -549,24 +547,22 @@ export function createGroupPredictRun(args: {
       const reason = progress.failure?.reason;
       if (reason === "pending" || reason === "deposit-unconfirmed") return false;
     }
-    const stored = record ?? loadRecord();
-    if (!stored || stored === "invalid") return true;
-    return stored.members.every(({ sessionId }) => {
-      const run = storedRun(subFlowId(stored.runId, sessionId));
-      return !run || !awaitsReceipt(run);
-    });
+    const stored = readJournal(store, args.groupId);
+    return !stored || stored === "invalid" || !inFlight(stored);
   }
 
   function throwAway() {
-    const stored = record ?? loadRecord();
     const ending = current?.driver;
     current = undefined;
-    ending?.reset();
     ending?.dispose();
-    if (stored && stored !== "invalid") clearSubRuns(stored.runId, stored.members);
-    args.store?.clear(args.groupId);
-    record = undefined;
+    try {
+      store.clear(args.groupId);
+    } catch {
+      // the record stays as last written, which a later visit reviews before anything is signed
+    }
+    frozen = undefined;
     subs = [];
+    shownEntries = {};
     held = undefined;
     recovered = false;
     failure = undefined;
@@ -592,7 +588,7 @@ export function createGroupPredictRun(args: {
     },
 
     recover() {
-      if (disposed || !loaded() || (loadRecord() === undefined && !hasPendingSubRun())) return;
+      if (disposed || !loaded() || readJournal(store, args.groupId) === null) return;
       claimed(() => {
         if (disposed || !loaded()) return;
         failure = undefined;
@@ -632,8 +628,8 @@ export function createGroupPredictRun(args: {
         current.driver.retry(held?.[current.sub.sessionId]);
         return;
       }
-      // a sub-run that stopped before its run was stored signed nothing, so it starts again from its slice
-      if (args.store && !storedRun(flowOf(current.sub))) {
+      // a sub-run whose entry is still pending signed nothing, so it starts again from its slice
+      if (journal()?.entries[current.sub.sessionId]?.state === "pending") {
         const stopped = current.driver;
         current = undefined;
         stopped.dispose();
@@ -655,10 +651,7 @@ export function createGroupPredictRun(args: {
     dispose() {
       disposed = true;
       current?.driver.dispose();
-      const letGo = release;
-      release = undefined;
-      owned = !args.ownership;
-      letGo?.();
+      letGoOnceFree();
     },
 
     getProgress: () => cached,

@@ -20,6 +20,7 @@ import {
   parentSplits,
   sessionsOf,
 } from "./support/groupChain";
+import { entryStates, origin } from "./support/groupHarness";
 import {
   addresses,
   chainState,
@@ -35,7 +36,7 @@ import { SLIPPAGE_BPS } from "../../oracle/tolerances";
 import { previewTrades } from "../../utils/plan";
 import { sqrtPriceX96FromPrice } from "../../utils/poolMath";
 import { createGroupPredictRun, type GroupHeldTo, type GroupPredictDriver } from "../groupDriver";
-import { createRunOwnership, type RunLocks, type RunOwnership } from "../ownership";
+import type { RunOwnership } from "../ownership";
 
 const TRANSFER = parseAbi(["function transfer(address to, uint256 amount)"]);
 const transferred = (tx: FlowTx) => decodeFunctionData({ abi: TRANSFER, data: tx.data! }).args[1];
@@ -372,24 +373,6 @@ describe("createGroupPredictRun's credits (A4, P18, T3)", () => {
   });
 });
 
-/** One origin's Web Locks, shared by its tabs: a lock is held until its callback's promise settles. */
-function origin() {
-  const held = new Set<string>();
-  const locks: RunLocks = {
-    request: (async (name: string, _options: LockOptions, callback: (lock: Lock | null) => unknown) => {
-      if (held.has(name)) return callback(null);
-      held.add(name);
-      try {
-        return await callback({ name, mode: "exclusive" } as Lock);
-      } finally {
-        held.delete(name);
-      }
-    }) as RunLocks["request"],
-    query: () => Promise.resolve({ held: [...held].map((name) => ({ name, mode: "exclusive", clientId: "" })) }),
-  };
-  return { tab: (): RunOwnership => createRunOwnership(locks) };
-}
-
 describe("createGroupPredictRun across tabs and send checks (A4, T2, T3)", () => {
   it("lets a second tab neither start nor recover the group while the first drives it", async () => {
     const group = members([1, 1]);
@@ -641,8 +624,7 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
 
     const second = run({ chain: { ...chain, gateway }, group: () => group, store, request });
     second.reset();
-    expect(store.load(GROUP_ID)).not.toBeNull();
-    expect(store.list().length).toBe(2);
+    expect(entryStates(store, GROUP_ID)).toEqual({ "session-0": "closed", "session-1": "open" });
   });
 
   it("leaves no record behind once the group completes, an idle sub-run's included", async () => {
@@ -655,8 +637,8 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
         if (sessionsOf(tx, group).includes("session-0")) afterA = true;
       },
     });
-    // session-1's route goes once its run is stored, so it ends idle with a record to clear
-    const stored = () => store.list().some((each) => each.flowId.endsWith("/session-1"));
+    // session-1's route goes once its entry is open, so it ends idle with an entry to close
+    const stored = () => entryStates(store, GROUP_ID)["session-1"] === "open";
     const quoter = fakeQuoter({
       refuse: (request) => afterA && stored() && namesAny([request.tokenIn, request.tokenOut], [b!]),
     });
@@ -678,7 +660,7 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
     expect(store.list()).toEqual([]);
   });
 
-  it("takes up no sub-run record an earlier run of the group left", async () => {
+  it("plans from the form again once the group record is gone, leaving no sub-run record behind", async () => {
     const group = members([1, 1]);
     const store = newStore();
     let rejectB = true;
@@ -688,9 +670,9 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
     first.start();
     await vi.waitFor(() => expect(first.getProgress().failure?.reason).toBe("rejected"));
     first.dispose();
-    // the group's record is gone, as when it expires, and session-1's stays
+    // the group's record is gone, as when it expires, and with it session-1's entry
     store.clear(GROUP_ID);
-    expect(store.list()).toHaveLength(1);
+    expect(store.list()).toEqual([]);
 
     rejectB = false;
     request = groupRequest(cash(6n * WAD), [4n * WAD, 2n * WAD]);
@@ -709,11 +691,11 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
     expect(store.list()).toEqual([]);
   });
 
-  it("clears an idle sub-run's record when it ends, while the group goes on", async () => {
+  it("closes an idle sub-run's entry when it ends, while the group goes on", async () => {
     const group = members([1, 1, 1]);
     const store = newStore();
     const [b] = group[1]!.options;
-    const stored = () => store.list().some((each) => each.flowId.endsWith("/session-1"));
+    const stored = () => entryStates(store, GROUP_ID)["session-1"] === "open";
     const quoter = fakeQuoter({
       refuse: (request) => stored() && namesAny([request.tokenIn, request.tokenOut], [b!]),
     });
@@ -734,14 +716,14 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
       ["session-1", "idle"],
       ["session-2", "halted"],
     ]);
-    expect(store.list().map((each) => each.flowId.split("/").at(-1))).toEqual([GROUP_ID, "session-2"]);
+    expect(entryStates(store, GROUP_ID)).toEqual({ "session-0": "closed", "session-1": "closed", "session-2": "open" });
   });
 
-  it("clears a sub-run record the tab left as it closed, once a later visit finishes the group", async () => {
+  it("finishes a group whose last sub-run the tab closed on as it ended idle", async () => {
     const group = members([1, 1]);
     const store = newStore();
     const [b] = group[1]!.options;
-    const stored = () => store.list().some((each) => each.flowId.endsWith("/session-1"));
+    const stored = () => entryStates(store, GROUP_ID)["session-1"] === "open";
     const quoter = fakeQuoter({
       refuse: (request) => stored() && namesAny([request.tokenIn, request.tokenOut], [b!]),
     });
@@ -754,7 +736,7 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
     });
     first.start();
     await vi.waitFor(() => expect(first.getProgress().subRuns[1]?.state).toBe("idle"));
-    expect(store.list()).toHaveLength(2);
+    expect(entryStates(store, GROUP_ID)).toEqual({ "session-0": "closed", "session-1": "closed" });
 
     const second = run({ chain, group: () => group, store, request });
     second.recover();
@@ -871,20 +853,20 @@ describe("createGroupPredictRun's holds, owner and stored record mid-run (A7, A8
     expect(chain.sent).toEqual([]);
   });
 
-  it("stops, leaving no group record to take up, when the record cannot be written after a sub-run", async () => {
+  it("stops when the record cannot be written after a sub-run, and a later visit signs nothing again", async () => {
     const group = members([1, 1]);
     const base = newStore();
-    let settled = false;
+    let refusing = false;
     const store: FlowRunStore = {
       ...base,
       save: (record) => {
-        if (settled && record.flowId === GROUP_ID) throw new Error("The quota has been exceeded.");
+        if (refusing && record.flowId === GROUP_ID) throw new Error("The quota has been exceeded.");
         base.save(record);
       },
     };
     const chain = groupChain(group, {
       onSend: (tx) => {
-        if (sessionsOf(tx, group).includes("session-0")) settled = true;
+        if (sessionsOf(tx, group).includes("session-0")) refusing = true;
       },
     });
     const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
@@ -892,12 +874,24 @@ describe("createGroupPredictRun's holds, owner and stored record mid-run (A7, A8
 
     driver.start();
     await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("storage"));
-
     expect(sentFor(chain.sent, group, "session-1")).toEqual([]);
-    expect(store.load(GROUP_ID)).toBeNull();
+    expect(entryStates(store, GROUP_ID)).toEqual({ "session-0": "open", "session-1": "pending" });
+    driver.dispose();
+
+    refusing = false;
     const later = run({ chain, group: () => group, store, request });
     later.recover();
-    expect(later.getProgress().stage).toBe("idle");
+    await vi.waitFor(() => expect(later.getProgress().stage).toBe("review"));
+    const signed = chain.sent.length;
+    later.resume();
+    // the batch's send is held from before its wallet call; this chain's nonce reads unused, so it is not signed again
+    await vi.waitFor(() => expect(later.getProgress().failure?.reason).toBe("held"));
+
+    expect(chain.sent).toHaveLength(signed);
+    expect(chain.sent.filter(isDeposit)).toHaveLength(1);
+    expect(chain.sent.flatMap((tx) => parentSplits(tx, group))).toEqual([
+      { market: group[0]!.ctx.parentMarket, amount: WAD },
+    ]);
   });
 
   it("holds the next sub-run to what resume was given when it had stored nothing at the stop", async () => {

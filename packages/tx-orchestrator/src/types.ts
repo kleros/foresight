@@ -176,8 +176,6 @@ export type PersistedFlowRunInput<TSnapshot, TCtx> = {
   snapshot: TSnapshot;
   ctx: TCtx;
   steps: StepSummary[];
-  /** Child flow IDs whose in-flight steps or adapter-held sends keep this record past its expiry. */
-  retainWhileUnsettled?: string[];
 } & PersistedPhase;
 
 export type PersistedFlowRun<TSnapshot, TCtx> = PersistedFlowRunInput<TSnapshot, TCtx> & {

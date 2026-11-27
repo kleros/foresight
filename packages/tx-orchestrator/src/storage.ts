@@ -72,13 +72,6 @@ function isUsableRecord(value: unknown): value is PersistedFlowRun<unknown, unkn
   // Present rather than shaped: their shape belongs to the adapter, not here.
   if (!("snapshot" in value) || !("ctx" in value)) return false;
   if (!Array.isArray(value.steps) || !value.steps.every(isStepSummary)) return false;
-  if (
-    value.retainWhileUnsettled !== undefined &&
-    (!Array.isArray(value.retainWhileUnsettled) ||
-      !value.retainWhileUnsettled.every((flowId) => typeof flowId === "string"))
-  ) {
-    return false;
-  }
 
   if (value.status === "running") return true;
   if (value.status === "paused") return typeof value.reason === "string";
@@ -125,7 +118,8 @@ export function createFlowRunStore(opts: {
   const keyFor = (flowId: string) => `${namespace}.${flowId}`;
   const ownKeys = () => storage.keys().filter((k) => k.startsWith(`${namespace}.`));
 
-  function readRecord(key: string): PersistedFlowRun<unknown, unknown> | null {
+  /** Reads one key without deleting data another tab may have replaced. */
+  function read<TSnapshot, TCtx>(key: string): PersistedFlowRun<TSnapshot, TCtx> | null {
     const raw = storage.getItem(key);
     if (raw === null) return null;
 
@@ -137,32 +131,14 @@ export function createFlowRunStore(opts: {
       return null;
     }
 
-    if (!isUsableRecord(parsed) || parsed.version !== FLOW_RUN_SCHEMA_VERSION) {
+    const expired = isUsableRecord(parsed) && now() > parsed.expiresAt && !inFlight(parsed) && !unsettled?.(parsed);
+    if (!isUsableRecord(parsed) || parsed.version !== FLOW_RUN_SCHEMA_VERSION || expired) {
       return null;
     }
     if (keyFor(parsed.flowId) !== key) {
       return null;
     }
-    return parsed;
-  }
-
-  const isUnsettled = (run: PersistedFlowRun<unknown, unknown>) => inFlight(run) || Boolean(unsettled?.(run));
-
-  /** Reads one key without deleting data another tab may have replaced. */
-  function read<TSnapshot, TCtx>(key: string): PersistedFlowRun<TSnapshot, TCtx> | null {
-    const run = readRecord(key);
-    if (!run) return null;
-    if (
-      now() > run.expiresAt &&
-      !isUnsettled(run) &&
-      !run.retainWhileUnsettled?.some((flowId) => {
-        const child = readRecord(keyFor(flowId));
-        return child !== null && isUnsettled(child);
-      })
-    ) {
-      return null;
-    }
-    return run as PersistedFlowRun<TSnapshot, TCtx>;
+    return parsed as PersistedFlowRun<TSnapshot, TCtx>;
   }
 
   return {
