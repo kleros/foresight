@@ -165,7 +165,10 @@ export async function fetchLiquidityPools(
  * `[i]` is parent outcome `i`'s pool against the session's sDAI, found through the allow list's factory (L5); null
  * where the pair has no priced pool.
  */
-export async function fetchParentPrices(client: PublicClient, session: LiquiditySession): Promise<(ParentPrice | null)[]> {
+export async function fetchParentPrices(
+  client: PublicClient,
+  session: LiquiditySession,
+): Promise<(ParentPrice | null)[]> {
   const list = LIQUIDITY_ALLOW_LIST[session.chainId];
   if (!list) throw new Error(`No liquidity allow list for chain ${session.chainId}.`);
   const outcomes = session.branches.map((branch) => branch.outcome);

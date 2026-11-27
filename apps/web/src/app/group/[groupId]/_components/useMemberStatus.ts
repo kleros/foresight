@@ -30,9 +30,8 @@ export function useMemberStatus(detail: SessionDetail, now: Date) {
     resolution.parent,
   );
   // past its resolution date a session trades only while a pool holds liquidity, which a failed read cannot tell
-  const shown: SessionStatus = status === "trading" && poolsFailed && resolutionOpened(detail.closesAt, now)
-    ? "unknown"
-    : status;
+  const shown: SessionStatus =
+    status === "trading" && poolsFailed && resolutionOpened(detail.closesAt, now) ? "unknown" : status;
 
   const prices: DecisionPrice[] | undefined = parentPrices.data?.flatMap((read, outcomeIndex) =>
     read ? [{ outcomeIndex, price: Number(formatEther(read.priceWad)), liquidity: read.liquidity }] : [],

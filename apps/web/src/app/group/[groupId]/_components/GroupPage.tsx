@@ -80,7 +80,10 @@ export function GroupPage({ groupId }: { groupId: string }) {
     return (
       <PageColumn>
         {group.isError ? (
-          <PageMessage title="Could not load this group" hint="Something went wrong on our side. Try again in a moment." />
+          <PageMessage
+            title="Could not load this group"
+            hint="Something went wrong on our side. Try again in a moment."
+          />
         ) : (
           <div className="flex flex-col gap-4" aria-busy>
             <div className="fs-skeleton h-9 w-3/5 max-w-120" />

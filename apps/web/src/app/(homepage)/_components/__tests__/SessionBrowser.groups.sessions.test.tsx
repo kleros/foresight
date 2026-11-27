@@ -10,7 +10,6 @@ import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing"
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
-
 import { paths } from "@/config/paths";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
@@ -40,7 +39,14 @@ const GROUP_ID = `${sessionColumns.deployer}-devcon-8`;
 const PAST = "1700000000";
 const FUTURE = "4100000000";
 
-const row = (id: string, parentMarket: string, title: string, outcomeCount: number, openingTime: string, group: boolean) => ({
+const row = (
+  id: string,
+  parentMarket: string,
+  title: string,
+  outcomeCount: number,
+  openingTime: string,
+  group: boolean,
+) => ({
   ...sessionColumns,
   id,
   parentMarket,
