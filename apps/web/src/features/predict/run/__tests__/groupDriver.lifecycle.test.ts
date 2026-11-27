@@ -898,4 +898,40 @@ describe("createGroupPredictRun's holds, owner and stored record mid-run (A7, A8
     later.recover();
     expect(later.getProgress().stage).toBe("idle");
   });
+
+  it("holds the next sub-run to what resume was given when it had stored nothing at the stop", async () => {
+    const group = members([1, 1]);
+    const store = newStore();
+    let live: readonly GroupMember[] = group;
+    let moved = false;
+    const state = () => (moved ? DEEPER : AS_SHOWN);
+    const chain = groupChain(group, {
+      state,
+      onSend: (tx) => {
+        if (sessionsOf(tx, group).includes("session-0")) {
+          moved = true;
+          live = [group[0]!];
+        }
+      },
+    });
+    const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
+    const quoter = () => poolQuoter(optionsOf(group), state);
+    const first = run({ chain, group: () => live, store, request, quoter: quoter() });
+    first.start();
+    await vi.waitFor(() => expect(first.getProgress().failure?.reason).toBe("sessions-changed"));
+    first.dispose();
+
+    live = group;
+    const second = run({ chain, group: () => live, store, request, quoter: quoter() });
+    second.recover();
+    await vi.waitFor(() => expect(second.getProgress().stage).toBe("review"));
+    second.resume(heldTo(group));
+    await vi.waitFor(() => expect(second.getProgress().stage).toBe("moved"));
+
+    expect(stateOf(second)).toEqual([
+      ["session-0", "settled"],
+      ["session-1", "moved"],
+    ]);
+    expect(sentFor(chain.sent, group, "session-1")).toEqual([]);
+  });
 });
