@@ -6,6 +6,7 @@ import {
   entryStates,
   GROUP_ID,
   groupHarness,
+  nthBatchOf,
   splitsAt,
   toRest,
   type GroupHarness,
@@ -13,7 +14,7 @@ import {
 } from "./support/groupHarness";
 import { addresses, fakeQuoter, WAD } from "../../flow/__tests__/support/fakes";
 import { members, parentOf } from "../../flow/__tests__/support/group";
-import { readJournal } from "../groupJournal";
+import { readJournal, writeJournal } from "../groupJournal";
 
 const ATTACKER = parentOf(0xee);
 
@@ -296,5 +297,34 @@ describe("createGroupPredictRun's live reads after the freeze (A3, A8, T5)", () 
     expect(driver.getProgress().stage).toBe("complete");
     expect(splitsAt(h, "session-1").map((split) => split.amount)).toEqual([WAD]);
     expect(h.violations()).toEqual([]);
+  });
+});
+
+describe("createGroupPredictRun's recovery of an entry altered in storage (A8, T5)", () => {
+  it("restores no sub-run whose stored options name a token its frozen session does not have", async () => {
+    const h = harness({ moved: [1, 6, 1] });
+    const second = nthBatchOf(h, "session-1", 2);
+    let reject = true;
+    h.reject((tx) => reject && second(tx));
+    const first = h.open();
+    first.start();
+    await vi.waitFor(() => expect(first.getProgress().failure?.reason).toBe("rejected"));
+    first.dispose();
+    reject = false;
+    const stored = readJournal(h.base, GROUP_ID);
+    if (!stored || stored === "invalid") throw new Error("no group record");
+    const entry = stored.snapshot.entries["session-1"];
+    if (entry?.state !== "open") throw new Error("session-1 is not open");
+    const [option, ...rest] = entry.run.snapshot.options;
+    entry.run.snapshot = { ...entry.run.snapshot, options: [{ ...option!, upToken: ATTACKER }, ...rest] };
+    writeJournal(h.base, GROUP_ID, stored.snapshot);
+    const signed = h.signed.length;
+
+    const again = h.open();
+    again.recover();
+    await toRest(again);
+
+    expect(again.getProgress().failure?.reason).toBe("unknown");
+    expect(h.signed).toHaveLength(signed);
   });
 });

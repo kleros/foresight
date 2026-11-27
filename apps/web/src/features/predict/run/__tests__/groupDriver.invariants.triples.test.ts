@@ -1,11 +1,8 @@
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { disposePlayed, endings, play } from "./support/groupMatrix";
+import { disposePlayed, play } from "./support/groupMatrix";
 
 afterEach(disposePlayed);
-afterAll(() => {
-  if (process.env.MATRIX_ENDINGS) process.stdout.write(`ENDINGS ${JSON.stringify(endings)}\n`);
-});
 
 describe("createGroupPredictRun's money rules over chosen triples (A4, A5, T1-T3)", () => {
   const triples: [string, string, string, string][] = [

@@ -156,9 +156,8 @@ export function endOf(entry: Extract<JournalEntry, { state: "closed" }>, ids: St
 }
 
 /**
- * One sub-run's store: its record lives in `sessionId`'s entry of the group's record, which every write reads and
- * writes whole. A clear closes the entry. Only an open entry loads, and a write to a closed entry or to no record
- * throws, so a driver whose sub-run ended cannot store it again.
+ * One sub-run's store over `sessionId`'s entry of the group record, read and written whole on every write. A clear
+ * closes the entry; only an open entry loads; a write to a closed entry or to no record throws.
  */
 export function subRunStore(
   store: FlowRunStore,

@@ -22,6 +22,7 @@ import {
   updateJournal,
   writeJournal,
   type GroupJournal,
+  type StoredJournal,
 } from "../groupJournal";
 import { unsettledRun } from "../interrupted";
 
@@ -60,6 +61,13 @@ function harness(opts: { refuse?: () => boolean } = {}) {
   };
 }
 
+/** The group record `h` holds; throws when there is none. */
+function stored(h: ReturnType<typeof harness>): StoredJournal {
+  const record = readJournal(h.store, GROUP);
+  if (!record || record === "invalid") throw new Error("no group record");
+  return record;
+}
+
 const step = (stepId: string, outcome: StepOutcome): StepSummary => ({ stepId, label: stepId, outcome });
 const pending = { status: "pending" } as const;
 const confirmed = { status: "confirmed", hash: "0x01", blockNumber: 1n } as const;
@@ -77,13 +85,12 @@ function subRun(
   steps: StepSummary[],
   snapshot: Partial<PredictSnapshot> = {},
 ): PersistedFlowRunInput<PredictSnapshot, PredictCtx> {
-  const s = subRunStepIds({ sessionId });
   return {
     flowId: `${GROUP}/${sessionId}`,
     adapterId: "predict-flow",
     snapshot: { options: [], ...snapshot } as unknown as PredictSnapshot,
     ctx: ctx(),
-    steps: steps.map((each) => ({ ...each, stepId: each.stepId.replace(ids.deposit, s.deposit) })),
+    steps,
     status: "running",
   };
 }
@@ -127,9 +134,7 @@ describe("subRunStore expiry (contract b)", () => {
     h.view(A).save(subRun(A, [step(ids.deposit, pending)], { unanswered: { [ids.deposit]: send } }));
     h.age(80 * HOUR);
 
-    const stored = readJournal(h.store, GROUP);
-    expect(stored).not.toBeNull();
-    expect(stored !== "invalid" && stored?.snapshot.unanswered).toEqual({ [A]: { [ids.deposit]: send } });
+    expect(stored(h).snapshot.unanswered).toEqual({ [A]: { [ids.deposit]: send } });
   });
 
   it("lets the whole record expire at 72h with nothing in flight, an empty held map included", () => {
@@ -173,9 +178,8 @@ describe("subRunStore loads (contract c, g)", () => {
     h.view(B).save(subRun(B, [step(ids.deposit, pending)]));
 
     const loaded = h.view(A).load(`${GROUP}/${A}`)!;
-    const group = readJournal(h.store, GROUP);
     expect(loaded).toMatchObject({ flowId: `${GROUP}/${A}`, adapterId: "predict-flow", persistedAt: written });
-    expect(group !== "invalid" && loaded.expiresAt).toBe(group !== "invalid" ? group?.expiresAt : 0);
+    expect(loaded.expiresAt).toBe(stored(h).expiresAt);
     expect(h.view(A).load(`${GROUP}/${B}`)).toBeNull();
   });
 

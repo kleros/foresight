@@ -125,8 +125,6 @@ export const FUNDINGS: Record<string, HarnessOptions> = {
   },
 };
 
-/** How the played sequences ended, by final stage or failure, and how many froze a second record. */
-export const endings: Record<string, number> = {};
 
 const harnesses: GroupHarness[] = [];
 /** Disposes every harness `play` opened; a test file calls it after each case. */
@@ -168,9 +166,6 @@ export async function play(funding: string, rejection: string, actions: readonly
     await settle(world);
     check(`final press ${press + 1}`);
   }
-  const end = world.driver.getProgress();
-  const key = `${end.failure?.reason ?? end.stage}${h.epochs.length > 1 ? " (second record)" : ""}`;
-  endings[key] = (endings[key] ?? 0) + 1;
   return [...new Set(found)];
 }
 

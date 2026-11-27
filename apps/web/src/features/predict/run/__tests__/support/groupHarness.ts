@@ -92,9 +92,9 @@ export function groupHarness(opts: HarnessOptions = {}) {
     },
   };
 
-  let live: GroupMember[] = structuredClone(pristine);
+  const live: GroupMember[] = structuredClone(pristine);
   let readMembers: () => readonly GroupMember[] = () => live;
-  let request: GroupRequest = groupRequest(funding, shares);
+  const request: GroupRequest = groupRequest(funding, shares);
   let sendsAllowed = true;
   /** A wallet prompt left open: the send waits on the gate before the chain sees it. */
   let gate: (tx: FlowTx) => Promise<void> | undefined = () => undefined;
@@ -195,10 +195,8 @@ export function groupHarness(opts: HarnessOptions = {}) {
   return {
     group: pristine,
     chain,
-    reader,
     store,
     base,
-    quoter,
     signed,
     epochs,
     open,
@@ -227,9 +225,7 @@ export function groupHarness(opts: HarnessOptions = {}) {
     /** What `members()` answers from now; the frozen record is not touched. */
     readMembers: (read: () => readonly GroupMember[]) => (readMembers = read),
     live: () => live,
-    setLive: (next: GroupMember[]) => (live = next),
     request: () => request,
-    setRequest: (next: GroupRequest) => (request = next),
     disposeAll: () => {
       for (const driver of drivers.splice(0)) driver.dispose();
     },
@@ -250,15 +246,6 @@ export async function toRest(driver: GroupPredictDriver, { quietMs = 5, timeoutM
     if (Date.now() > deadline) throw new Error(`no rest: ${JSON.stringify(before, (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
   }
 }
-
-/** The batches each session sent, by session id, in the pristine group's terms. */
-export const batchesBySession = (h: GroupHarness) =>
-  Object.fromEntries(
-    h.group.map((member) => [
-      member.sessionId,
-      h.chain.sent.filter((tx) => isBatch(tx) && sessionsOf(tx, h.group).includes(member.sessionId)).length,
-    ]),
-  );
 
 /** The sends that split at `sessionId`'s parent. */
 export const splitsAt = (h: GroupHarness, sessionId: string) => {
