@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution, type ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
+import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
@@ -111,4 +112,24 @@ describe("a group card's resolution", () => {
     const group = await screen.findByRole("link", { name: /Grouped talks/ });
     await waitFor(() => expect(group.textContent).toMatch(/unknown/i), { timeout: 8_000 });
   }, 10_000);
+});
+
+describe("the listing count", () => {
+  it("counts a group's members on the page as its one card", async () => {
+    const [satisfaction, attendance, ...devcon] = LISTED_PARENT_MARKETS;
+    graphqlMock.mockResolvedValue({
+      SessionCounter: [{ count: 5 }],
+      Session: [
+        ...devcon.map((parentMarket, index) => ({ ...row(String(13 + index), `Day ${index}`, GROUP), parentMarket })),
+        { ...row("9", "Attendance", null), parentMarket: attendance },
+        { ...row("8", "Satisfaction", null), parentMarket: satisfaction },
+      ],
+    });
+    answerResolution({});
+    renderHomepage();
+
+    await screen.findByRole("link", { name: /Grouped talks/ });
+    // three indexed cards and the three legacy Movies sessions
+    expect(screen.getByText("1–6 of 6 sessions")).toBeInTheDocument();
+  });
 });

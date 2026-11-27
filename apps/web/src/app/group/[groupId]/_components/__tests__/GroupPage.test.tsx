@@ -144,7 +144,7 @@ describe("GroupPage", () => {
     expect(within(evening).getByText("Trading")).toBeInTheDocument();
   });
 
-  it("starts each member's chart at its own opening", async () => {
+  it("starts each member's chart at its own opening and ends it at its own close", async () => {
     indexerHolds(true);
     renderPage();
 
@@ -155,6 +155,8 @@ describe("GroupPage", () => {
     });
     expect(charts.map((chart) => chart.dataset.start)).toEqual(["1756000000", "1756086400"]);
     expect(charts[0]!.dataset.end).toBe("1756900800");
+    // the trading member still has liquidity past its resolution date, so its line runs to now
+    expect(Number(charts[1]!.dataset.end)).toBeGreaterThan(1756900800);
   });
 
   it("says so where the indexer holds no such group", async () => {
