@@ -4,8 +4,9 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
-import { sessionResults } from "@/features/resolution/utils/sessionResults";
+import { sessionResults } from "@/utils/sessionResults";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 import { groupRows, type GroupRow, type GroupRowsMember, type GroupSession } from "../sessionGroup";
 import { groupOption, groupSession } from "./groupFixtures";
