@@ -15,10 +15,12 @@ import { memberDetail, WAD } from "./support/groupPage";
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
 vi.mock("@/features/sessions/api/getSession", () => ({ useSession: vi.fn() }));
-vi.mock("wagmi", () => ({ useAccount: () => ({ address: "0x00000000000000000000000000000000000000c1" }) }));
-vi.mock("@/features/trade-executor/api/getExecutor", () => ({
-  useExecutor: () => ({ data: { deployed: "0x00000000000000000000000000000000000000c2" }, isError: false }),
+const visitor = vi.hoisted(() => ({
+  address: undefined as string | undefined,
+  executor: { data: undefined as { deployed: string | null } | undefined, isError: false },
 }));
+vi.mock("wagmi", () => ({ useAccount: () => ({ address: visitor.address }) }));
+vi.mock("@/features/trade-executor/api/getExecutor", () => ({ useExecutor: () => visitor.executor }));
 vi.mock("@/features/sessions/api/getSessionStats", () => ({
   useSessionStats: () => ({
     data: { traders: 0, volumeUnderlying: 0n, volumeOutcome: 0n, pools: [] },
@@ -29,8 +31,11 @@ vi.mock("@/app/market/[parentMarket]/_components/useRealisedPnl", () => ({
   useRealisedPortfolio: () => ({ data: undefined, isError: false }),
 }));
 
-const WALLET = "0x00000000000000000000000000000000000000c2" as Address;
-const OTHER_WALLET = "0x00000000000000000000000000000000000000c3" as Address;
+// mixed case, as a checksummed address arrives; the indexer stores accounts lowercase
+const WALLET = "0x00000000000000000000000000000000000000C2" as Address;
+const OTHER_WALLET = "0x00000000000000000000000000000000000000C3" as Address;
+const wallet = WALLET.toLowerCase();
+const otherWallet = OTHER_WALLET.toLowerCase();
 
 type Move = { token: string; amount: string; cost: string; transactionHash: string };
 
@@ -56,6 +61,9 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  visitor.address = "0x00000000000000000000000000000000000000c1";
+  visitor.executor = { data: { deployed: WALLET }, isError: false };
+  vi.mocked(fetchGraphql).mockClear();
 });
 
 describe("a group member's ledger, read on its own session and trade wallet", () => {
@@ -64,8 +72,8 @@ describe("a group member's ledger, read on its own session and trade wallet", ()
     { name: "two trade wallets", first: ["51", WALLET], second: ["51", OTHER_WALLET] },
   ] as const)("keeps separate ledgers for $name sharing one query client", async ({ first, second }) => {
     serve({
-      "51": { [WALLET]: [move("0xaa", 3n * WAD, 3n * WAD)], [OTHER_WALLET]: [move("0xbb", 7n * WAD, 7n * WAD)] },
-      "52": { [WALLET]: [move("0xbb", 5n * WAD, 5n * WAD)] },
+      "51": { [wallet]: [move("0xaa", 3n * WAD, 3n * WAD)], [otherWallet]: [move("0xbb", 7n * WAD, 7n * WAD)] },
+      "52": { [wallet]: [move("0xbb", 5n * WAD, 5n * WAD)] },
     });
     const { result } = renderHook(
       () => [useSessionLedger(first[0], first[1]).data, useSessionLedger(second[0], second[1]).data],
@@ -79,7 +87,7 @@ describe("a group member's ledger, read on its own session and trade wallet", ()
   });
 
   it("charges no cost where more collateral merged out than split in", async () => {
-    serve({ "55": { [WALLET]: [move("0xaa", 2n * WAD, 3n * WAD), move("0xaa", -2n * WAD, -5n * WAD)] } });
+    serve({ "55": { [wallet]: [move("0xaa", 2n * WAD, 3n * WAD), move("0xaa", -2n * WAD, -5n * WAD)] } });
     const { result } = renderHook(() => useSessionLedger("55", WALLET), { wrapper });
 
     await waitFor(() => expect(result.current.data).toBeDefined());
@@ -98,7 +106,7 @@ describe("a group member's ledger, read on its own session and trade wallet", ()
     const detail = memberDetail("54", 2);
     serve({
       "54": {
-        [WALLET]: detail.options.map((option, index) =>
+        [wallet]: detail.options.map((option, index) =>
           move(option.underlyingToken!, 10n * WAD, index === 0 ? 10n * WAD : 0n),
         ),
       },
@@ -107,5 +115,25 @@ describe("a group member's ledger, read on its own session and trade wallet", ()
 
     await waitFor(() => expect(typeof result.current.visitor).toBe("object"));
     expect(result.current.visitor).toEqual({ cost: 20n * WAD, positions: 20n * WAD, pnl: 0n, partial: false });
+  });
+
+  it.each([
+    { name: "no connected account", address: undefined, executor: { data: { deployed: WALLET }, isError: false } },
+    { name: "no trade wallet deployed", executor: { data: { deployed: null }, isError: false } },
+  ])("shows no visitor figures and reads no ledger with $name", async ({ executor, ...rest }) => {
+    if ("address" in rest) visitor.address = rest.address;
+    visitor.executor = executor;
+    serve({});
+    const { result } = renderHook(() => useMemberFigures(memberDetail("56", 2), { resolved: false }), { wrapper });
+
+    await waitFor(() => expect(result.current.visitor).toBe("none"));
+    expect(fetchGraphql).not.toHaveBeenCalled();
+  });
+
+  it("fails the visitor's figures when the trade wallet cannot be read", async () => {
+    visitor.executor = { data: undefined, isError: true };
+    const { result } = renderHook(() => useMemberFigures(memberDetail("57", 2), { resolved: false }), { wrapper });
+
+    await waitFor(() => expect(result.current.visitor).toBe("failed"));
   });
 });
