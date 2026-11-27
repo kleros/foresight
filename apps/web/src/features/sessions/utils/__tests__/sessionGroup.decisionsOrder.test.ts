@@ -57,10 +57,11 @@ describe("decisionRows within one session", () => {
     ]);
   });
 
-  it("gives each price to the option with that outcome index, whatever the options' order", () => {
+  it("gives each price to the option with that outcome index, whatever the options' order or gaps", () => {
     const session = groupSession("64", 3);
     const member: DecisionMember = {
-      session: { ...session, options: [...session.options].reverse() },
+      // outcome 1's child is not listed, as while a session is still setting up
+      session: { ...session, options: [session.options[2]!, session.options[0]!] },
       status: "trading",
       prices: [
         { outcomeIndex: 0, price: 0.6, liquidity: WAD },
@@ -71,7 +72,6 @@ describe("decisionRows within one session", () => {
 
     expect(ranked(member)).toEqual([
       { outcomeIndex: 0, price: 0.6, leading: true, illiquid: false },
-      { outcomeIndex: 1, price: 0.3, leading: false, illiquid: true },
       { outcomeIndex: 2, price: 0.1, leading: false, illiquid: false },
     ]);
   });
