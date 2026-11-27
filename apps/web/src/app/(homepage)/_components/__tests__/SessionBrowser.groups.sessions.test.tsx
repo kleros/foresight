@@ -4,17 +4,17 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
-import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
+import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
-import type { ParentResolution } from "@/types/sessionResolution";
 
 import { paths } from "@/config/paths";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
+import type { ParentResolution } from "@/types/sessionResolution";
 
 /**
  * Acceptance A5 of issue 2026-11-26-foresight-session-groups-2-group-page, under the listing's filters: a group card

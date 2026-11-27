@@ -1,8 +1,9 @@
 import { formatEther, parseAbi, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
 
-import type { ChildResolution, ParentResolution, Payouts, SessionResolution } from "@/types/sessionResolution";
-
 import { sessionFactoryAbi } from "@/config/contracts";
+
+import type { ChildResolution, Payouts, SessionResolution } from "@/types/sessionResolution";
+
 
 const MARKET_ABI = parseAbi([
   "function conditionId() view returns (bytes32)",

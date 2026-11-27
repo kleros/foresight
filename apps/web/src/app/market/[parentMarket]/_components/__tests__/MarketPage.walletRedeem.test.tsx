@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionLiquidity } from "@/features/liquidity/hooks/useSessionLiquidity";
 import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
-import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 import { fetchWalletRedeemInput } from "@/features/resolution/api/getWalletRedeem";
 import { sharedLocks } from "@/features/resolution/redeem/__tests__/support/locks";
 import { plannerInput } from "@/features/resolution/redeem/__tests__/support/session";
@@ -19,6 +18,7 @@ import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
 import { addresses } from "@/testing/fixtures";
+import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 import { realisedPnlKeyPrefix } from "../useTradeWalletRedeem";

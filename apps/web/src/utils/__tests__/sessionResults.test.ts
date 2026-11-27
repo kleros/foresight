@@ -2,6 +2,7 @@ import type { Address } from "viem";
 import { describe, expect, it } from "vitest";
 
 import type { ChildResolution, ParentResolution } from "@/types/sessionResolution";
+
 import { finalValueText, sessionResults, type ResultOption } from "../sessionResults";
 
 const market = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as Address;

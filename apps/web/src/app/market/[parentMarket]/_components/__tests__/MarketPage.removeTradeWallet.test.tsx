@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { removeInput, SESSION } from "@/features/liquidity/run/__tests__/support/requests";
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
-import type { SessionResolution } from "@/types/sessionResolution";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
@@ -17,6 +16,7 @@ import { executorAddress } from "@/lib/trade-executor/executor";
 import { tradeExecutorFactoryAddress } from "@/config/contracts";
 
 import { addresses } from "@/testing/fixtures";
+import type { SessionResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 

@@ -3,13 +3,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
-import type { ParentResolution } from "@/types/sessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
+import type { ParentResolution } from "@/types/sessionResolution";
 
 /**
  * The homepage lists sessions from the indexer without waiting for resolution; each session's resolution loads

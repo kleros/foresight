@@ -4,13 +4,13 @@ import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
-import type { ParentResolution } from "@/types/sessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
+import type { ParentResolution } from "@/types/sessionResolution";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));

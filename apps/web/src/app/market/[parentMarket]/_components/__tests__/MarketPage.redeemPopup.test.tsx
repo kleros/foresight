@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchRealisedPnl } from "@/features/resolution/api/getRealisedPnl";
 import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
-import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 import { fetchTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import { fetchWalletRedeemInput } from "@/features/resolution/api/getWalletRedeem";
 import { sharedLocks } from "@/features/resolution/redeem/__tests__/support/locks";
@@ -24,6 +23,7 @@ import { executorAddress } from "@/lib/trade-executor/executor";
 import { tradeExecutorFactoryAddress } from "@/config/contracts";
 
 import { addresses } from "@/testing/fixtures";
+import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 

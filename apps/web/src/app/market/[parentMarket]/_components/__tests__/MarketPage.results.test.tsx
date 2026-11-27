@@ -8,12 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
 import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
-import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
 import { addresses } from "@/testing/fixtures";
+import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 

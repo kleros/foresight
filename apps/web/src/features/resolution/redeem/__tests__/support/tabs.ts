@@ -8,8 +8,9 @@ import {
 import { decodeFunctionData, getAddress, isAddressEqual, parseAbi, type Address, type Hash, type Hex } from "viem";
 import { expect, vi } from "vitest";
 
-import { chain, gateway, wallet, type Chain, type PromptScript, type SendCallsRequest } from "./world";
 import type { ChildResolution, ParentResolution } from "@/types/sessionResolution";
+
+import { chain, gateway, wallet, type Chain, type PromptScript, type SendCallsRequest } from "./world";
 import { planWalletRedeem, type WalletRedeemInput } from "../../plan";
 import { createRedeemRun, type RedeemProgress, type RedeemReader } from "../../run";
 

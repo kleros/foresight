@@ -8,10 +8,10 @@ import { executorAddress } from "@/lib/trade-executor/executor";
 import { tradeExecutorFactoryAddress } from "@/config/contracts";
 
 import { createFakeIndexer, type Tables } from "@/testing/fakeIndexer";
+import type { SessionResolution } from "@/types/sessionResolution";
 
 import { fetchRealisedPnl } from "../getRealisedPnl";
 import { fetchSessionResolution } from "../getSessionResolution";
-import type { SessionResolution } from "@/types/sessionResolution";
 import { fetchRedeemScope } from "../getTradeWalletRedeem";
 
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));

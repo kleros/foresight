@@ -6,7 +6,6 @@ import { sendTransaction } from "@wagmi/core";
 import type { Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ParentResolution } from "@/types/sessionResolution";
 import { fetchTradeWalletRedeem, readTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import {
   planFor,
@@ -25,6 +24,8 @@ import { UnlistedRedeemError } from "@/features/resolution/redeem/tradeWalletBat
 import { fundsKeyPrefix } from "@/features/trade-executor/api/getFunds";
 
 import { errorToast } from "@/utils/toast";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 import {
   NOT_SENT_COPY,

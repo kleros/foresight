@@ -15,6 +15,11 @@ import { batchExecuteTx, type ExecutorCall } from "@/lib/trade-executor/executor
 
 import { tradeExecutorAbi } from "@/config/contracts";
 
+import type { ChildResolution, SessionResolution } from "@/types/sessionResolution";
+
+import { ownerPayBatchDepartures, planTradeWalletRedeemToOwner } from "../payOwner";
+import { planTradeWalletRedeem, planWalletRedeem } from "../plan";
+import { redeemBatchDepartures, redeemCallsDepartures } from "../tradeWalletBatchAllowed";
 import {
   CHAIN_ID,
   CHILD_BALANCES,
@@ -34,10 +39,6 @@ import {
   valuedChild,
   WAD,
 } from "./support/session";
-import type { ChildResolution, SessionResolution } from "@/types/sessionResolution";
-import { ownerPayBatchDepartures, planTradeWalletRedeemToOwner } from "../payOwner";
-import { planTradeWalletRedeem, planWalletRedeem } from "../plan";
-import { redeemBatchDepartures, redeemCallsDepartures } from "../tradeWalletBatchAllowed";
 
 /**
  * Spec D12 and D15, oracle R3 and R5: ticked, the trade wallet batch ends, after its last redeem, with exactly one

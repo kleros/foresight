@@ -6,7 +6,6 @@ import { Button } from "@kleros/ui-components-library";
 import clsx from "clsx";
 import { isAddressEqual, type Address } from "viem";
 
-import type { ParentResolution } from "@/types/sessionResolution";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import { PnlFigure, PnlFlow, shownPnl, shownSdai } from "@/features/resolution/components/PnlFigure";
 import type { RedeemPart } from "@/features/resolution/redeem/plan";
@@ -21,6 +20,8 @@ import { StatusCallout } from "@/components/ui/StatusCallout";
 import type { PopupStatusLine } from "@/components/ui/StatusGlyph";
 import WithHelpTooltip from "@/components/ui/WithHelpTooltip";
 import EnsureChain from "@/components/wallet/EnsureChain";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 import {
   useRedeemFromTradeWallet,

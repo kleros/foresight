@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { tradeExecutorAbi } from "@/config/contracts";
 
+import type { SessionResolution } from "@/types/sessionResolution";
+
 import {
   CHAIN_ID,
   childMarket,
@@ -26,7 +28,6 @@ import {
 } from "../../redeem/__tests__/support/session";
 import { redeemBatchDepartures } from "../../redeem/tradeWalletBatchAllowed";
 import { fetchSessionResolution } from "../getSessionResolution";
-import type { SessionResolution } from "@/types/sessionResolution";
 import { fetchRedeemScope, fetchTradeWalletRedeem, readTradeWalletRedeem } from "../getTradeWalletRedeem";
 
 vi.mock("../getSessionResolution", async (importOriginal) => ({
