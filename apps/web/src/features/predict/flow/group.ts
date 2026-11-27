@@ -136,9 +136,7 @@ export function splitShares(total: bigint, moved: readonly number[]): bigint[] {
   if (touched === 0n) throw new GroupSharesError("No session has a moved event.");
   if (total < 0n) throw new GroupSharesError("The amount cannot be negative.");
   const first = moved.findIndex((count) => count > 0);
-  return moved.map((count, index) =>
-    count === 0 ? 0n : total / touched + (index === first ? total % touched : 0n),
-  );
+  return moved.map((count, index) => (count === 0 ? 0n : total / touched + (index === first ? total % touched : 0n)));
 }
 
 /** Every share but the last as edited, the last derived so they sum to T; a positive share on an untouched session is refused. */
