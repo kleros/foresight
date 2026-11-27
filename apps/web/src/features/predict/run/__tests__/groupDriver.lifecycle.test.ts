@@ -5,7 +5,7 @@ import {
   type FlowTx,
   type TxGateway,
 } from "@foresight/tx-orchestrator";
-import { decodeFunctionData, parseAbi, type Hash, type TransactionReceipt } from "viem";
+import { decodeFunctionData, parseAbi, UserRejectedRequestError, type Hash, type TransactionReceipt } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SwapQuoter } from "@/lib/swap/types";
@@ -167,6 +167,43 @@ describe("createGroupPredictRun across two tabs (A4, A5, T2, T3)", () => {
 
     expect(chain.sent.filter(isDeposit)).toHaveLength(1);
     expect(chain.sent.flatMap((tx) => parentSplits(tx, group)).map((split) => split.amount)).toEqual([WAD, WAD]);
+  });
+});
+
+describe("createGroupPredictRun's sub-runs across two tabs (T2)", () => {
+  it("lets no second tab sign a sub-run whose wallet prompt a closed tab left open", async () => {
+    const group = members([1, 1]);
+    const store = createFlowRunStore({ storage: createMemoryStorage() });
+    const site = origin();
+    const chain = groupChain(group);
+    const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
+    const prompts: Array<() => void> = [];
+    const gatewayA: TxGateway = {
+      ...chain.gateway,
+      sendTransaction: (tx) =>
+        isBatch(tx)
+          ? new Promise<Hash>((_, reject) =>
+              prompts.push(() => reject(new UserRejectedRequestError(new Error("rejected")))),
+            )
+          : chain.gateway.sendTransaction(tx),
+    };
+    const a = groupRun({ chain, group, store, request, gateway: gatewayA, ownership: site.tab() });
+    a.start();
+    await vi.waitFor(() => expect(prompts).toHaveLength(1));
+    a.dispose();
+    const tabB = site.tab();
+    // the group is let go at once; the sub-run only once its prompt is answered
+    await vi.waitFor(async () => expect(await tabB.heldElsewhere("group-run")).toBe(false));
+    expect(await tabB.heldElsewhere("group-run/session-0")).toBe(true);
+
+    const b = groupRun({ chain, group, store, request, ownership: tabB });
+    b.recover();
+    await vi.waitFor(() => expect(b.getProgress().failure?.reason).toBe("elsewhere"));
+    b.resume();
+    b.retry();
+
+    expect(chain.sent.filter(isBatch)).toEqual([]);
+    for (const decline of prompts) decline();
   });
 });
 
