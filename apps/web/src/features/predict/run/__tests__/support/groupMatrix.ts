@@ -103,21 +103,28 @@ export const REJECTIONS: Record<string, (h: GroupHarness) => (tx: FlowTx) => boo
   "session-2 batch 1": (h) => nthBatchOf(h, "session-2", 1),
 };
 
+/** Unequal shares, so a plan read in another order or from the form splits another amount. */
+const SHARES = [WAD, 2n * WAD, 3n * WAD];
+
 export const FUNDINGS: Record<string, HarnessOptions> = {
-  cash: { moved: [1, 6, 1] },
+  cash: { moved: [1, 6, 1], shares: SHARES },
   credits: {
     moved: [1, 6, 1],
+    shares: SHARES,
     credits: { owner: (3n * WAD) / 2n, executor: 0n },
     funding: {
-      deposit: (3n * WAD) / 2n,
+      deposit: (9n * WAD) / 2n,
       depositNative: false,
-      collateralIn: (3n * WAD) / 2n,
+      collateralIn: (9n * WAD) / 2n,
       collateralBefore: 0n,
       creditsFromEoa: (3n * WAD) / 2n,
       creditsToSpend: (3n * WAD) / 2n,
     },
   },
 };
+
+/** How the played sequences ended, by final stage or failure, and how many froze a second record. */
+export const endings: Record<string, number> = {};
 
 const harnesses: GroupHarness[] = [];
 /** Disposes every harness `play` opened; a test file calls it after each case. */
@@ -149,12 +156,19 @@ export async function play(funding: string, rejection: string, actions: readonly
     await settle(world);
     check(name);
   }
+  // one press while the last fault still acts
+  go(world);
+  await settle(world);
+  check("press with faults");
   heal(world);
   for (let press = 0; press < 6 && world.driver.getProgress().stage !== "complete"; press += 1) {
     go(world);
     await settle(world);
     check(`final press ${press + 1}`);
   }
+  const end = world.driver.getProgress();
+  const key = `${end.failure?.reason ?? end.stage}${h.epochs.length > 1 ? " (second record)" : ""}`;
+  endings[key] = (endings[key] ?? 0) + 1;
   return [...new Set(found)];
 }
 
