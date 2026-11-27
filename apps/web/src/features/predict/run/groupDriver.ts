@@ -21,14 +21,18 @@ import {
 import type { HeldTo, MovedPlans, PredictCtx, PredictReader, PredictSnapshot } from "../flow/types";
 
 /** What became of one session's sub-run. `idle`: it ended with its share unspent, for `idle`'s reason. */
-export type SubRunState = "pending" | "running" | "settled" | "idle" | "moved" | "halted";
+export type SubRunState = "pending" | "running" | "settled" | "partial" | "idle" | "moved" | "halted";
+
+type SubRunStopReason = "no-route" | "at-estimates";
 
 export interface SubRunProgress {
   sessionId: string;
   share: bigint;
   state: SubRunState;
   /** Why a sub-run left its share in the trade wallet. */
-  idle?: "no-route" | "at-estimates";
+  idle?: SubRunStopReason;
+  /** Why later batches stopped after some batches settled; the share has already been split. */
+  stopped?: SubRunStopReason;
   /** At `moved`: what changed in this session since the run was held to it. */
   moved?: MovedPlans;
   batches: number;
@@ -71,7 +75,10 @@ export interface GroupPredictDriver {
 }
 
 /** How a sub-run ended, as the group's stored record keeps it. */
-type SubRunEnd = { state: "settled"; batches: number } | { state: "idle"; idle: NonNullable<SubRunProgress["idle"]> };
+type SubRunEnd =
+  | { state: "settled"; batches: number }
+  | { state: "idle"; idle: SubRunStopReason }
+  | { state: "partial"; stopped: SubRunStopReason; batches: number; batchesDone: number };
 
 /** The group's stored record: the members and shares frozen at start, and how each sub-run ended. */
 interface GroupRecord {
@@ -115,9 +122,8 @@ function isRecord(value: unknown): value is GroupRecord {
   );
 }
 
-/** The reason a sub-run that halted ended with its share unspent; none when it spent some or halted otherwise. */
-function idleReason(progress: PredictProgress): SubRunProgress["idle"] {
-  if (progress.stage !== "halted" || progress.batchesDone > 0) return undefined;
+function stopReason(progress: PredictProgress): SubRunStopReason | undefined {
+  if (progress.stage !== "halted" || progress.pendingHash || progress.unanswered) return undefined;
   const reason = progress.failure?.reason;
   return reason === "no-route" || reason === "at-estimates" ? reason : undefined;
 }
@@ -181,6 +187,7 @@ export function createGroupPredictRun(args: {
     const end = record?.ended[sub.sessionId];
     if (end?.state === "settled") return { ...base, state: "settled", batches: end.batches, batchesDone: end.batches };
     if (end?.state === "idle") return { ...base, state: "idle", idle: end.idle, batches: 0, batchesDone: 0 };
+    if (end?.state === "partial") return { ...base, ...end };
     if (current?.sub.sessionId !== sub.sessionId) return { ...base, state: "pending", batches: 0, batchesDone: 0 };
     const progress = current.driver.getProgress();
     const counts = { batches: progress.batches, batchesDone: progress.batchesDone };
@@ -235,7 +242,7 @@ export function createGroupPredictRun(args: {
 
   const storedRun = (flowId: string) => args.store?.load<PredictSnapshot, PredictCtx>(flowId) ?? null;
 
-  /** Writes the group's record; a refused write drops it, so no later visit restarts a sub-run already spent. */
+  /** A stale record cannot restart spent shares, but an unresolved send still needs its group's recovery data. */
   function save(): boolean {
     if (!args.store || !record) return true;
     try {
@@ -246,11 +253,12 @@ export function createGroupPredictRun(args: {
         ctx: {},
         steps: [],
         status: "running",
+        retainWhileUnsettled: record.members.map(({ sessionId }) => subFlowId(record!.runId, sessionId)),
       });
       return true;
     } catch {
       try {
-        args.store.clear(args.groupId);
+        if (!hasPendingSubRun()) args.store.clear(args.groupId);
       } catch {
         // the record stays as last written, which a later visit reviews before anything is signed
       }
@@ -273,6 +281,14 @@ export function createGroupPredictRun(args: {
     for (const stored of args.store?.list<PredictSnapshot, PredictCtx>() ?? []) {
       if (stored.flowId.startsWith(prefix) && !awaitsReceipt(stored)) args.store?.clear(stored.flowId);
     }
+  }
+
+  function hasPendingSubRun(): boolean {
+    return (args.store?.list<PredictSnapshot, PredictCtx>() ?? []).some(
+      (run) =>
+        run.flowId.startsWith(`${args.groupId}/`) &&
+        (awaitsReceipt(run) || run.steps.some((step) => step.outcome.status === "awaiting-signature")),
+    );
   }
 
   function loadRecord(): GroupRecord | "invalid" | undefined {
@@ -351,7 +367,7 @@ export function createGroupPredictRun(args: {
     queueMicrotask(() => {
       if (disposed || current?.driver !== ending) return;
       current = undefined;
-      if (outcome.state === "idle") ending.reset();
+      if (outcome.state !== "settled") ending.reset();
       ending.dispose();
       if (!saved) {
         phase = "stopped";
@@ -388,13 +404,17 @@ export function createGroupPredictRun(args: {
     driver.subscribe(() => {
       if (current?.driver !== driver) return;
       const progress = driver.getProgress();
-      const idle = idleReason(progress);
-      if (idle) {
+      const stopped = stopReason(progress);
+      if (stopped) {
         // read from the steps, which a recovered run restores settled, not from what this tab sent
         const funded = progress.steps.some(
           (row) => (row.id === ids.deposit || row.id === ids.addCredits) && row.state === "success",
         );
-        end(sub, { state: "idle", idle }, funded);
+        const outcome: SubRunEnd =
+          progress.batchesDone > 0
+            ? { state: "partial", stopped, batches: progress.batches, batchesDone: progress.batchesDone }
+            : { state: "idle", idle: stopped };
+        end(sub, outcome, funded);
       }
       notify();
     });
@@ -468,13 +488,24 @@ export function createGroupPredictRun(args: {
   /** Takes up the stored group run, if there is one; false when there is none to take up. */
   function takeUpStored(): boolean {
     const stored = loadRecord();
-    if (stored === undefined) return false;
+    if (stored === undefined) {
+      if (!hasPendingSubRun()) return false;
+      phase = "stopped";
+      fail("pending");
+      return true;
+    }
     if (stored === "invalid") {
       phase = "stopped";
       fail("unknown");
       return true;
     }
     record = stored;
+    // Reconciliation can settle the child that kept an expired group readable.
+    if (!save()) {
+      phase = "stopped";
+      fail("storage");
+      return true;
+    }
     recoverGroup();
     return true;
   }
@@ -483,7 +514,8 @@ export function createGroupPredictRun(args: {
     let request: GroupRequest;
     let members: GroupMember[];
     try {
-      request = args.request();
+      const shown = args.request();
+      request = { ...shown, shares: [...shown.shares], slippage: { ...shown.slippage } };
       members = args.members().map(freeze);
       subs = planGroup(members, request);
     } catch {
@@ -509,6 +541,7 @@ export function createGroupPredictRun(args: {
   /** True while nothing of the current sub-run is in flight and no send of any sub-run awaits its outcome. */
   function mayReset(): boolean {
     if (phase === "claiming" || phase === "pinning") return false;
+    if (hasPendingSubRun()) return false;
     if (current) {
       const progress = current.driver.getProgress();
       if (!["halted", "moved", "review", "idle"].includes(progress.stage)) return false;
@@ -559,7 +592,7 @@ export function createGroupPredictRun(args: {
     },
 
     recover() {
-      if (disposed || !loaded() || loadRecord() === undefined) return;
+      if (disposed || !loaded() || (loadRecord() === undefined && !hasPendingSubRun())) return;
       claimed(() => {
         if (disposed || !loaded()) return;
         failure = undefined;
