@@ -8,13 +8,14 @@ import { createPredictRun } from "./driver";
 import type { PredictDriver, PredictProgress, PredictStage } from "./types";
 import {
   assertSubRunListed,
+  GroupSharesError,
   sliceGroup,
   subRunStepIds,
   type GroupMember,
   type GroupRequest,
   type SubRun,
 } from "../flow/group";
-import type { HeldTo, MovedPlans, PredictReader } from "../flow/types";
+import type { HeldTo, MovedPlans, PredictOption, PredictReader } from "../flow/types";
 
 /** What became of one session's sub-run. `idle`: it ended with its share unspent, for `idle`'s reason. */
 export type SubRunState = "pending" | "running" | "settled" | "idle" | "moved" | "halted";
@@ -57,9 +58,11 @@ export interface GroupPredictDriver {
 /** How a sub-run ended, as the group's stored record keeps it. */
 type SubRunEnd = { state: "settled"; batches: number } | { state: "idle"; idle: NonNullable<SubRunProgress["idle"]> };
 
-/** The group's stored record: the shares frozen at start, how each sub-run ended, and which ended before signing. */
+/** The group's stored record: the shares and estimates frozen at start, how each sub-run ended, and which ended before signing. */
 interface GroupRecord {
   request: GroupRequest;
+  /** The sessions in the order the shares follow, each with the options it moved. */
+  sessions: { sessionId: string; options: PredictOption[] }[];
   ended: Record<string, SubRunEnd>;
   /** Sessions that ended before signing anything, whose deposit and credits pass to the next. */
   skipped: string[];
@@ -141,7 +144,7 @@ export function createGroupPredictRun(args: {
         flowId: args.groupId,
         adapterId: GROUP_ADAPTER_ID,
         snapshot: record,
-        ctx: { sessionIds: args.members().map((member) => member.sessionId) },
+        ctx: {},
         steps: [],
         status: "running",
       });
@@ -184,11 +187,19 @@ export function createGroupPredictRun(args: {
     });
   }
 
-  /** Plans the sub-runs from the frozen request; false, with the run halted, when it cannot. */
+  /** Plans the sub-runs from the frozen request and estimates, on each session as read now; false, halted, when it cannot. */
   function replan(): boolean {
     if (!record) return false;
+    const live = args.members();
+    const members = record.sessions.flatMap(({ sessionId, options }) => {
+      const member = live.find((each) => each.sessionId === sessionId);
+      return member ? [{ ...member, options }] : [];
+    });
     try {
-      subs = sliceGroup(args.members(), record.request, record.skipped);
+      if (live.length !== record.sessions.length || members.length !== live.length) {
+        throw new GroupSharesError("The group's sessions changed since the shares were frozen.");
+      }
+      subs = sliceGroup(members, record.request, record.skipped);
       return true;
     } catch {
       failure = { reason: "unknown", retryable: false };
@@ -244,14 +255,8 @@ export function createGroupPredictRun(args: {
   }
 
   function recoverGroup(): boolean {
-    const stored = args.store?.load<GroupRecord, { sessionIds: string[] }>(args.groupId);
+    const stored = args.store?.load<GroupRecord, unknown>(args.groupId);
     if (!stored || stored.adapterId !== GROUP_ADAPTER_ID) return false;
-    const sessionIds = args.members().map((member) => member.sessionId);
-    if (stored.ctx.sessionIds.join("\n") !== sessionIds.join("\n")) {
-      failure = { reason: "unknown", retryable: false };
-      notify();
-      return true;
-    }
     record = stored.snapshot;
     if (!replan()) {
       notify();
@@ -278,7 +283,8 @@ export function createGroupPredictRun(args: {
       if (recoverGroup()) return;
       held = heldTo;
       done = false;
-      record = { request: args.request(), ended: {}, skipped: [] };
+      const sessions = args.members().map(({ sessionId, options }) => ({ sessionId, options: [...options] }));
+      record = { request: args.request(), sessions, ended: {}, skipped: [] };
       // saved before any sub-run can sign, so a resume finds the shares frozen here
       if (!replan() || !save()) {
         record = undefined;

@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SwapQuoter } from "@/lib/swap/types";
 
-import { groupChain, isBatch, isDeposit, namesAny, parentSplits, sessionsOf } from "./support/groupChain";
-import { chainState, fakeCreditsQuoter, fakeQuoter, WAD } from "../../flow/__tests__/support/fakes";
+import { batchCalls, groupChain, isBatch, isDeposit, namesAny, parentSplits, sessionsOf } from "./support/groupChain";
+import { chainState, fakeCreditsQuoter, fakeQuoter, option, WAD } from "../../flow/__tests__/support/fakes";
 import { cash, groupRequest, members } from "../../flow/__tests__/support/group";
 import type { GroupMember } from "../../flow/group";
 import type { PredictOption, PredictSnapshot } from "../../flow/types";
@@ -25,6 +25,7 @@ function run(
   group: readonly GroupMember[],
   store: FlowRunStore,
   quoter: SwapQuoter = fakeQuoter(),
+  live: () => readonly GroupMember[] = () => group,
 ) {
   const driver = createGroupPredictRun({
     gateway: chain.gateway,
@@ -33,7 +34,7 @@ function run(
     creditsQuoter: fakeCreditsQuoter(),
     groupId: "group-run",
     store,
-    members: () => group,
+    members: live,
     request: () => groupRequest(cash(2n * WAD), [WAD, WAD]),
   });
   drivers.push(driver);
@@ -184,5 +185,84 @@ describe("createGroupPredictRun's stored records", () => {
     expect(chain.sent.filter((tx) => sessionsOf(tx, group).includes("session-0"))).toHaveLength(1);
     expect(chain.sent.filter((tx) => sessionsOf(tx, group).includes("session-1"))).toEqual([]);
     expect(store.load("group-run")).toBeNull();
+  });
+});
+
+describe("createGroupPredictRun's estimates", () => {
+  /** Session 1 with option 32 moved in place of option 31, as a form changed after Predict would give it. */
+  const changed = (group: readonly GroupMember[]): GroupMember[] => [
+    group[0]!,
+    { ...group[1]!, options: [option(32)] },
+  ];
+  const optionsOfB = (sent: readonly FlowTx[], group: readonly GroupMember[]) =>
+    sent.filter((tx) => isBatch(tx) && sessionsOf(tx, group).includes("session-1")).map((tx) => batchCalls(tx));
+
+  it("signs a later sub-run's estimates as they were at start, whatever the form says by then", async () => {
+    const group = members([1, 1]);
+    let live: readonly GroupMember[] = group;
+    const chain = groupChain(group, {
+      onSend: (tx) => {
+        if (isDeposit(tx)) live = changed(group);
+      },
+    });
+    const driver = run(chain, group, createFlowRunStore({ storage: createMemoryStorage() }), fakeQuoter(), () => live);
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
+
+    const [calls] = optionsOfB(chain.sent, group);
+    expect(
+      namesAny(
+        calls!.map((call) => call.to),
+        group[1]!.options,
+      ),
+    ).toBe(true);
+    expect(
+      namesAny(
+        calls!.map((call) => call.to),
+        [option(32)],
+      ),
+    ).toBe(false);
+  });
+
+  it("resumes a sub-run not yet started with its estimates as stored, not the form's", async () => {
+    const group = members([1, 1]);
+    const store = createFlowRunStore({ storage: createMemoryStorage() });
+    let quotesFail = true;
+    const honest = fakeQuoter();
+    const quoter: SwapQuoter = {
+      quote: (request) =>
+        quotesFail && namesAny([request.tokenIn, request.tokenOut], group[1]!.options)
+          ? Promise.reject(new Error("timeout"))
+          : honest.quote(request),
+    };
+    const chain = groupChain(group);
+
+    const stopped = run(chain, group, store, quoter);
+    stopped.start();
+    await vi.waitFor(() => expect(stopped.getProgress().failure?.reason).toBe("quote"));
+    expect(store.load("group-run/session-1")).toBeNull();
+    stopped.dispose();
+
+    quotesFail = false;
+    const resumed = run(chain, group, store, quoter, () => changed(group));
+    resumed.recover();
+    await vi.waitFor(() => expect(resumed.getProgress().stage).toBe("review"));
+    resumed.resume();
+    await vi.waitFor(() => expect(resumed.getProgress().stage).toBe("complete"));
+
+    const [calls] = optionsOfB(chain.sent, group);
+    expect(
+      namesAny(
+        calls!.map((call) => call.to),
+        group[1]!.options,
+      ),
+    ).toBe(true);
+    expect(
+      namesAny(
+        calls!.map((call) => call.to),
+        [option(32)],
+      ),
+    ).toBe(false);
   });
 });

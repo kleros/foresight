@@ -6,7 +6,7 @@ import { parseUnits } from "viem";
 
 import LightButton from "@/components/ui/LightButton";
 
-import { formatAmount, formatDisplayAmount } from "@/utils/amount";
+import { formatAmount, ownedAmount } from "@/utils/amount";
 
 import { adjustShares, GroupSharesError } from "../flow/group";
 
@@ -54,7 +54,7 @@ export function GroupShareReview({
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [error, setError] = useState<string>();
   const { symbol, decimals } = collateral;
-  const amount = (value: bigint) => `${formatDisplayAmount(value, decimals)} ${symbol}`;
+  const amount = (value: bigint) => `${ownedAmount(value, decimals)} ${symbol}`;
 
   function commit() {
     const edits = sessions.slice(0, -1).map((_, index) => {
