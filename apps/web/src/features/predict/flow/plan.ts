@@ -30,7 +30,7 @@ import { optionTradeCalls, type QuotedSwap } from "@/lib/trade-executor/predict"
 
 import { creditsManagerAbi, gnosisRouterAbi, tradeExecutorAbi, wxdaiAbi } from "@/config/contracts";
 
-import { STEP_ID } from "./stepIds";
+import { STEP_ID, type StepIds } from "./stepIds";
 import type {
   CreditsSwapPreview,
   HeldTo,
@@ -740,7 +740,7 @@ export async function sizeBatches(
   return 1;
 }
 
-export function planPredict(snapshot: PlannedRequest, deps: PredictDeps): Step[] {
+export function planPredict(snapshot: PlannedRequest, deps: PredictDeps, ids: StepIds = STEP_ID): Step[] {
   if (snapshot.options.length === 0) {
     throw new PredictConfigError("There are no estimates to predict.");
   }
@@ -751,7 +751,7 @@ export function planPredict(snapshot: PlannedRequest, deps: PredictDeps): Step[]
 
   const steps: Step[] = [
     {
-      id: STEP_ID.createExecutor,
+      id: ids.createExecutor,
       label: "Set up your trade wallet",
       canSkip: (ctx) => deps.reader.isExecutorDeployed(ctx.executor),
       build: (ctx) => createExecutorTx(ctx.factory),
@@ -760,7 +760,7 @@ export function planPredict(snapshot: PlannedRequest, deps: PredictDeps): Step[]
 
   if (snapshot.creditsFromEoa > 0n) {
     steps.push({
-      id: STEP_ID.addCredits,
+      id: ids.addCredits,
       label: "Add credits to your trade wallet",
       canSkip: (ctx, snap) => landedOrPending(deps, ctx, snap, (landed) => isTx(landed, addCreditsTx(ctx, snap))),
       build: addCreditsTx,
@@ -769,7 +769,7 @@ export function planPredict(snapshot: PlannedRequest, deps: PredictDeps): Step[]
 
   if (snapshot.deposit > 0n) {
     steps.push({
-      id: STEP_ID.deposit,
+      id: ids.deposit,
       label: "Add money to your trade wallet",
       canSkip: (ctx, snap) => landedOrPending(deps, ctx, snap, (landed) => isTx(landed, depositStepTx(ctx, snap))),
       build: depositStepTx,
@@ -781,7 +781,7 @@ export function planPredict(snapshot: PlannedRequest, deps: PredictDeps): Step[]
   steps.push(
     ...batches.map((options, index): Step => {
       const optionIds = new Set(options.map((option) => option.childMarket));
-      const id = STEP_ID.predict(index + 1);
+      const id = ids.predict(index + 1);
 
       const spends = index === 0 && snapshot.creditsToSpend > 0n;
       return {
@@ -857,8 +857,10 @@ export function createPredictHooks(
   deps: Pick<PredictDeps, "reader"> & {
     /** The options a settled batch left out, handed over once so the snapshot keeps them. */
     takeLeftOut?: (stepId: string) => Address[];
+    ids?: StepIds;
   },
 ): FlowHooks<PredictSnapshot, PredictCtx> {
+  const ids = deps.ids ?? STEP_ID;
   return {
     async afterStep({ ctx, snapshot, completed, receipt }) {
       const left = deps.takeLeftOut?.(completed.stepId) ?? [];
@@ -866,7 +868,7 @@ export function createPredictHooks(
         const before = snapshot.leftOut ?? [];
         return { snapshotPatch: { leftOut: [...before, ...left.filter((market) => !before.includes(market))] } };
       }
-      if (completed.stepId !== STEP_ID.deposit || !snapshot.depositNative) return;
+      if (completed.stepId !== ids.deposit || !snapshot.depositNative) return;
 
       // The adapter mints whatever the xDAI was worth, which only the deposit's own logs show.
       if (receipt)
@@ -903,17 +905,18 @@ export async function heldMoves(
   snapshot: PredictSnapshot,
   deps: PredictDeps,
   settled: ReadonlySet<string>,
+  ids: StepIds = STEP_ID,
 ): Promise<MovedPlans | undefined> {
   const quiet = { ...deps, onLeftOut: undefined };
   const { tradeBps, creditsBps } = snapshot.slippage;
-  const firstPending = !settled.has(STEP_ID.predict(1));
+  const firstPending = !settled.has(ids.predict(1));
   const credits =
     firstPending && snapshot.creditsToSpend > 0n
       ? await creditsLeg(ctx, snapshot.creditsToSpend, creditsBps, quiet).catch(() => undefined)
       : undefined;
   let moved: MovedPlans | undefined;
   for (const [index, options] of batched(snapshot.options, snapshot.optionsPerBatch).entries()) {
-    const stepId = STEP_ID.predict(index + 1);
+    const stepId = ids.predict(index + 1);
     if (settled.has(stepId)) continue;
     try {
       await predictCalls({
