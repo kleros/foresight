@@ -32,6 +32,8 @@ let poolsRead: { data?: { branches: unknown[] }; isError: boolean } = {
 };
 /** Per parent market, by parent outcome index; a member missing here has its prices unread. */
 let pricesByMarket: Record<string, (ParentPrice | null)[] | Error> = {};
+/** Parent markets whose last price read failed after an earlier one succeeded. */
+let refetchFailed = new Set<string>();
 
 vi.mock("@/features/resolution/api/getSessionResolution", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/resolution/api/getSessionResolution")>()),
@@ -50,7 +52,8 @@ vi.mock("@/features/liquidity/api/getLiquidityPools", async (importOriginal) => 
       : { data: undefined, isError: false },
   useParentPrices: (session: { parentMarket: string } | undefined) => {
     const prices = session && pricesByMarket[session.parentMarket];
-    return prices instanceof Error ? { data: undefined, isError: true } : { data: prices, isError: false };
+    if (prices instanceof Error) return { data: undefined, isError: true };
+    return { data: prices, isError: session !== undefined && refetchFailed.has(session.parentMarket) };
   },
 }));
 vi.mock("@/features/sessions/api/getSessionStats", async (importOriginal) => ({
@@ -203,6 +206,7 @@ beforeEach(() => {
     isError: false,
   };
   pricesByMarket = {};
+  refetchFailed = new Set();
   readerMock.mockImplementation(async (_client, { sessionId }): Promise<SessionResolution> => ({
     parent: sessionId === 21n ? INVALID : { resolved: false },
     children: {},
@@ -312,6 +316,16 @@ describe("GroupPage", () => {
     expect(
       within(await section("Morning talks")).queryByText(/Could not read this session's decision prices/),
     ).toBeNull();
+  });
+
+  it("keeps a member's last read prices, with no failure note, where a later price read fails", async () => {
+    pricesByMarket = { [MEMBERS[1]!.parentMarket]: [priced(0.9, 0n)] };
+    refetchFailed = new Set([MEMBERS[1]!.parentMarket]);
+    indexerHolds(true);
+    renderPage();
+
+    await expectRows("Evening talks", ["WorkshopLeading in this sessionNo liquidity0.9 sDAI"]);
+    expect(screen.queryByText(/Could not read this session's decision prices/)).toBeNull();
   });
 
   it("shows a member as Status unknown, its chart ending at its close, where its pools cannot be read", async () => {

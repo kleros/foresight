@@ -229,7 +229,8 @@ function MemberSection({ detail, report }: { detail: SessionDetail; report: Repo
       : base;
   const events = new Map(groupRows([{ session: detail, resolution }]).map((row) => [row.outcomeIndex, row]));
   const decisions = decisionRows([{ session: detail, status, prices: decisionPrices(parentPrices.data) }]);
-  const pricesFailed = parentPrices.isError || (pools.isError && pools.data === undefined);
+  const pricesFailed =
+    (parentPrices.isError && parentPrices.data === undefined) || (pools.isError && pools.data === undefined);
   const window =
     chart.data && groupChart([{ session: detail, status, data: chart.data }], Math.floor(now.getTime() / 1000))[0];
   const count = detail.outcomeCount;
