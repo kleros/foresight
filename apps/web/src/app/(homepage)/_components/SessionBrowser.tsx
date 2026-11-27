@@ -36,7 +36,7 @@ export function SessionBrowser() {
   const reads = useParentResolutions(memberIds.flat().map((id) => sessionKey(id, sessionFactory)));
   const readOf = new Map(memberIds.flat().map((id, index) => [id, reads[index]]));
   const resolutions = memberIds.map((ids) => ids.map((id) => readOf.get(id)));
-  // a group card names no winners: each member's winners are read on the group page
+  // a group card names no winners; the group page shows each member's results
   const winnerNames = useWinnerNames(
     listed.map((session, index) => {
       const parent = session.memberIds ? undefined : resolutions[index]![0];
