@@ -3,12 +3,11 @@ import { render, screen, within } from "@testing-library/react";
 import type { Address } from "viem";
 
 import type { ParentPrice } from "@/features/liquidity/types";
+import type { SessionLedger } from "@/features/sessions/api/getSessionLedger";
 import type { SessionChartData, SessionDetail, SessionOption, SessionStats } from "@/features/sessions/types";
 import { groupOption, groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
 
 import { makeQueryClient } from "@/lib/query";
-
-import type { MyTrades } from "@/app/market/[parentMarket]/_components/useMyTrades";
 
 import { GroupPage } from "../../GroupPage";
 
@@ -61,22 +60,14 @@ export const stats = (volume: bigint, notional = 0n): SessionStats => ({
   pools: [],
 });
 
-/** A visitor's trades in one member, in wei of its underlying. */
-export function trades(cost: bigint, pnl: bigint, positions: bigint): MyTrades {
-  return {
-    status: "ready",
-    trades: [],
-    positions: [
-      {
-        option: groupOption("0", 0),
-        held: { up: 0n, down: 0n },
-        spot: { up: null, down: null },
-        entry: { up: null, down: null },
-        pnl: { available: true, cost, value: positions, pnl },
-      },
-    ],
-    total: { cost, pnl, excluded: 0 },
-  };
+/**
+ * A visitor's ledger in one member: `cost` underlying wei over all its events, and `positions` of its first event's
+ * parent token, so its P&L is positions − cost.
+ */
+export function holding(detail: SessionDetail, cost: bigint, positions: bigint): SessionLedger {
+  const count = BigInt(detail.outcomeCount);
+  if (cost % count !== 0n) throw new Error("cost must split evenly over the member's events");
+  return { splitCost: cost / count, balances: { [detail.options[0]!.underlyingToken!.toLowerCase()]: positions } };
 }
 
 export const price = (value: number, liquidity = WAD): ParentPrice => ({

@@ -7,7 +7,6 @@ import { useSessionStats } from "@/features/sessions/api/getSessionStats";
 import { useWalletTrades } from "@/features/sessions/api/getWalletTrades";
 import type { PredictionTrade, SessionDetail, SessionOption } from "@/features/sessions/types";
 import { avgEntry, optionPnl, sessionPnl, type OptionPnl } from "@/features/sessions/utils/positionPnl";
-import { sessionPortfolio, type SessionPortfolio } from "@/features/sessions/utils/sessionPortfolio";
 import { useExecutor } from "@/features/trade-executor/api/getExecutor";
 
 export interface PositionPnl {
@@ -26,8 +25,6 @@ export type MyTrades =
       trades: PredictionTrade[];
       positions: PositionPnl[];
       total: ReturnType<typeof sessionPnl>;
-      /** Whole-session holdings and split cost in underlying wei, excluding unavailable options. */
-      portfolio?: SessionPortfolio;
     };
 
 const lower = (address: Address | null) => address?.toLowerCase() ?? "";
@@ -75,21 +72,11 @@ export function useMyTrades(session: SessionDetail): MyTrades {
     ];
   });
 
-  const portfolio = sessionPortfolio(session, pools, read.ledger);
-
-  if (
-    read.trades.length === 0 &&
-    positions.length === 0 &&
-    portfolio.cost === 0n &&
-    portfolio.positions === 0n &&
-    !portfolio.partial
-  )
-    return { status: "empty" };
+  if (read.trades.length === 0 && positions.length === 0) return { status: "empty" };
   return {
     status: "ready",
     trades: read.trades,
     positions,
     total: sessionPnl(positions.map((position) => position.pnl)),
-    portfolio,
   };
 }

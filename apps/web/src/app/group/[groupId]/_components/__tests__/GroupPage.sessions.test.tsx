@@ -9,6 +9,7 @@ import type { SessionDetail } from "@/features/sessions/types";
 
 import {
   chartOf,
+  holding,
   memberDetail,
   NOW,
   price,
@@ -17,7 +18,6 @@ import {
   block,
   shuffledOptions,
   stats,
-  trades,
   WAD,
 } from "./support/groupPage";
 import { world, type MemberWorld } from "./support/world";
@@ -96,11 +96,19 @@ vi.mock("@/features/liquidity/api/getLiquidityPools", async (importOriginal) => 
     }),
   };
 });
-vi.mock("@/app/market/[parentMarket]/_components/useMyTrades", async () => {
+vi.mock("wagmi", () => ({ useAccount: () => ({ address: "0x00000000000000000000000000000000000000c1" }) }));
+vi.mock("@/features/trade-executor/api/getExecutor", () => ({
+  useExecutor: () => ({ data: { deployed: "0x00000000000000000000000000000000000000c2" }, isError: false }),
+}));
+vi.mock("@/features/sessions/api/getSessionLedger", async () => {
   const { world } = await import("./support/world");
   return {
-    useMyTrades: (detail: SessionDetail) =>
-      world.members.find((member) => member.detail.id === detail.id)?.trades ?? { status: "disconnected" },
+    useSessionLedger: (id: string) => {
+      const read = world.members.find((member) => member.detail.id === id)?.ledger ?? { splitCost: 0n, balances: {} };
+      return typeof read === "object"
+        ? { data: read, isError: false }
+        : { data: undefined, isError: read === "failed" };
+    },
   };
 });
 vi.mock("@/app/market/[parentMarket]/_components/useRealisedPnl", () => ({
@@ -150,11 +158,10 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
         ["31", 5],
         ["32", 10],
         ["33", 4],
-      ].map(([id, count]) => ({
-        detail: memberDetail(String(id), Number(count)),
-        stats: stats(100n * WAD, 200n * WAD),
-        trades: trades(300n * WAD, -50n * WAD, 250n * WAD),
-      })),
+      ].map(([id, count]) => {
+        const detail = memberDetail(String(id), Number(count));
+        return { detail, stats: stats(100n * WAD, 200n * WAD), ledger: holding(detail, 300n * WAD, 250n * WAD) };
+      }),
     );
 
   it("shows 55 sDAI for 100 underlying per session in a 5 / 10 / 4 group", async () => {
@@ -202,8 +209,9 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
   });
 
   it.each(["loading", "failed"] as const)("withholds every total while a member session is %s", async (sessionRead) => {
+    const member36 = memberDetail("36", 2);
     holds([
-      { detail: memberDetail("36", 2), stats: stats(20n * WAD), trades: trades(8n * WAD, WAD, 9n * WAD) },
+      { detail: member36, stats: stats(20n * WAD), ledger: holding(member36, 8n * WAD, 9n * WAD) },
       { detail: memberDetail("37", 2), sessionRead },
     ]);
     renderGroup();
@@ -219,10 +227,11 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
     }
   });
 
-  it("withholds the visitor totals when one member's trades fail", async () => {
+  it("withholds the visitor totals when one member's ledger cannot be read", async () => {
+    const member36 = memberDetail("36", 2);
     holds([
-      { detail: memberDetail("36", 2), stats: stats(20n * WAD), trades: trades(8n * WAD, WAD, 9n * WAD) },
-      { detail: memberDetail("37", 2), stats: stats(4n * WAD), trades: { status: "error" } },
+      { detail: member36, stats: stats(20n * WAD), ledger: holding(member36, 8n * WAD, 9n * WAD) },
+      { detail: memberDetail("37", 2), stats: stats(4n * WAD), ledger: "failed" },
     ]);
     renderGroup();
 
@@ -232,10 +241,11 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
   });
 
   it("discloses positions excluded from the visitor totals", async () => {
-    const partial = trades(8n * WAD, WAD, 9n * WAD);
-    if (partial.status !== "ready") throw new Error("Expected trade figures");
-    partial.total.excluded = 1;
-    holds([{ detail: memberDetail("38", 2), stats: stats(WAD), trades: partial }]);
+    const detail = memberDetail("38", 2);
+    // the second event's UP token has no pool to price it, so that event's cost and value are left out
+    const partial = holding(detail, 16n * WAD, 9n * WAD);
+    partial.balances[detail.options[1]!.upToken!.toLowerCase()] = WAD;
+    holds([{ detail, stats: stats(WAD), ledger: partial }]);
     renderGroup();
 
     await waitFor(() => expect(stat("Your P&L")).toBe("+0.5 sDAI"));

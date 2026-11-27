@@ -23,7 +23,6 @@ import type { SessionDetail } from "@/features/sessions/types";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
-import { MyTrades } from "@/app/market/[parentMarket]/_components/MyTrades";
 import { addresses } from "@/testing/fixtures";
 import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
@@ -267,9 +266,17 @@ describe("group totals from the indexed trade wallet ledger", () => {
     expect(result.current.visitor).toMatchObject({ state: "read", amounts: { cost: 10, positions: 9.5, pnl: -0.5 } });
   });
 
-  it("fails visitor totals when the wallet trade read fails", async () => {
+  it("reads the ledger, not the session page's wallet trades", async () => {
+    vi.mocked(fetchGraphql).mockClear();
     const { result } = read(ledger(), "WalletTrades");
-    await waitFor(() => expect(result.current.visitor.state).toBe("failed"));
+    await waitFor(() => expect(result.current.visitor.state).toBe("read"));
+    const operations = vi
+      .mocked(fetchGraphql)
+      .mock.calls.map(([document]) => (document as DocumentNode).definitions)
+      .flat()
+      .map((definition) => (definition as OperationDefinitionNode).name?.value);
+    expect(operations).toContain("RealisedPnl");
+    expect(operations).not.toContain("WalletTrades");
   });
 
   it("fails visitor totals when the split ledger cannot be read", async () => {
@@ -285,21 +292,6 @@ describe("group totals from the indexed trade wallet ledger", () => {
     const { result } = read(tables);
     await waitFor(() => expect(result.current.visitor.state).toBe("read"));
     expect(result.current.visitor).toMatchObject({ state: "read", amounts: { cost: 10, positions: 10, pnl: 0 } });
-  });
-
-  it("keeps the session trade list empty for a parent-only split", async () => {
-    const tables = ledger();
-    tables.Prediction = [];
-    tables.Position = [position(gerwig.underlyingToken, "10"), position(villeneuve.underlyingToken, "10")];
-    tables.SessionMove = tables.SessionMove!.filter((row) => String(row.id).startsWith("split"));
-    const client = serve(tables);
-    render(
-      <QueryClientProvider client={client}>
-        <MyTrades session={session} />
-      </QueryClientProvider>,
-    );
-    expect(await screen.findByText("You have not traded in this market yet.")).toBeInTheDocument();
-    expect(screen.queryByText("P&L unavailable")).not.toBeInTheDocument();
   });
 
   it("subtracts a merge's returned collateral from the split cost", async () => {

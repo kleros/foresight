@@ -2,9 +2,9 @@ import type { Address } from "viem";
 
 import type { LiquiditySession, ParentPrice, PoolState, SessionPools } from "@/features/liquidity/types";
 import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
+import type { SessionLedger } from "@/features/sessions/api/getSessionLedger";
 import type { SessionChartData, SessionDetail, SessionStats } from "@/features/sessions/types";
 
-import type { MyTrades } from "@/app/market/[parentMarket]/_components/useMyTrades";
 import type { ParentResolution } from "@/types/sessionResolution";
 
 /** What each mocked read answers, per member; a test sets what it asserts on. */
@@ -12,7 +12,8 @@ export interface MemberWorld {
   detail: SessionDetail;
   sessionRead?: "loading" | "failed";
   stats?: SessionStats | "failed";
-  trades?: MyTrades;
+  /** The connected visitor's ledger in the member; an empty one where unset. */
+  ledger?: SessionLedger | "loading" | "failed";
   parent?: ParentResolution;
   pools?: "live" | "empty" | "failed";
   /** By parent outcome index; null where the outcome has no priced pool. */

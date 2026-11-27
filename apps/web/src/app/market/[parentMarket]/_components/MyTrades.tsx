@@ -78,9 +78,6 @@ export function MyTrades({ session }: { session: SessionDetail }) {
   if (mine.status !== "ready") return <p className="text-fs-text-secondary text-sm">{NOTICE[mine.status]}</p>;
 
   const { total, positions, trades } = mine;
-  if (positions.length === 0 && trades.length === 0)
-    return <p className="text-fs-text-secondary text-sm">{NOTICE.empty}</p>;
-
   const excluded = total.excluded;
   return (
     <div className="flex flex-col gap-4">

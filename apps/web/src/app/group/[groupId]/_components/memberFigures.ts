@@ -1,82 +1,84 @@
+import type { Address } from "viem";
+
 import type { RealisedPortfolio } from "@/features/resolution/api/getRealisedPnl";
+import type { SessionLedger } from "@/features/sessions/api/getSessionLedger";
 import type { SessionDetail, SessionStats } from "@/features/sessions/types";
 import { groupAmounts, type GroupAmounts } from "@/features/sessions/utils/sessionGroup";
+import { sessionPortfolio } from "@/features/sessions/utils/sessionPortfolio";
 
 import type { ParentResolution } from "@/types/sessionResolution";
-
-import type { MyTrades } from "../../../market/[parentMarket]/_components/useMyTrades";
 
 /** A member's own figures in wei of its underlying, or why they are not known. */
 export interface MemberFigures {
   session: SessionDetail;
   /** The session's volume and notional volume. */
   market: { volume: bigint; notional: bigint } | "unread" | "failed";
-  /** The visitor's own figures; "none" where they hold nothing and made no prediction in the session. */
+  /** The visitor's own figures; "none" where they hold nothing and paid nothing in the session. */
   visitor: { cost: bigint; pnl: bigint; positions: bigint; partial: boolean } | "none" | "unread" | "failed";
 }
 
+/** The connected visitor's reads for one member. */
+export interface VisitorReads {
+  connected: boolean;
+  /** The deployed trade wallet: undefined while unread, null where none is deployed. */
+  wallet: { data: Address | null | undefined; isError: boolean };
+  ledger: { data: SessionLedger | undefined; isError: boolean };
+}
+
+type Read<T> = { data: T | undefined; isError: boolean };
+
+/** A read's data where it has any, else why not; a failed refetch keeps the data it had. */
+const known = <T>(read: Read<T>): T | "unread" | "failed" =>
+  read.data !== undefined ? read.data : read.isError ? "failed" : "unread";
+
 export function memberFigures(
   session: SessionDetail,
-  stats: { data: SessionStats | undefined; isError: boolean },
-  trades: MyTrades,
-  settlement?: {
+  stats: Read<SessionStats>,
+  reads: VisitorReads,
+  settlement: {
     parent: ParentResolution | Error | undefined;
-    portfolio: { data: RealisedPortfolio | undefined; isError: boolean };
+    portfolio: Read<RealisedPortfolio>;
   },
 ): MemberFigures {
-  const market = stats.data
-    ? { volume: stats.data.volumeUnderlying, notional: stats.data.volumeOutcome }
-    : stats.isError
-      ? "failed"
-      : "unread";
+  const read = known(stats);
+  const market = typeof read === "object" ? { volume: read.volumeUnderlying, notional: read.volumeOutcome } : read;
+  return { session, market, visitor: reads.connected ? visitorFigures(session, read, reads, settlement) : "none" };
+}
 
-  if (settlement && trades.status !== "disconnected") {
-    const { parent, portfolio } = settlement;
-    if (parent instanceof Error) return { session, market, visitor: "failed" };
-    if (parent === undefined) return { session, market, visitor: "unread" };
-    if (parent.resolved) {
-      if (portfolio.isError) return { session, market, visitor: "failed" };
-      if (!portfolio.data) return { session, market, visitor: "unread" };
-      const { pnl, positions } = portfolio.data;
-      const hasFigures = Object.values(pnl.options).some(
-        (option) => option.cost !== 0n || (option.status === "settled" && option.payout !== 0n),
-      );
-      if (!hasFigures) return { session, market, visitor: "none" };
-      // groupAmounts expects underlying; realised figures are already in collateral.
-      const count = BigInt(session.outcomeCount);
-      return {
-        session,
-        market,
-        visitor: {
-          cost: pnl.session.cost * count,
-          positions: positions * count,
-          pnl: pnl.session.pnl * count,
-          partial: pnl.session.waiting.length > 0,
-        },
-      };
-    }
+function visitorFigures(
+  session: SessionDetail,
+  stats: SessionStats | "unread" | "failed",
+  reads: VisitorReads,
+  { parent, portfolio }: Parameters<typeof memberFigures>[3],
+): MemberFigures["visitor"] {
+  if (parent instanceof Error) return "failed";
+  if (parent === undefined) return "unread";
+  if (parent.resolved) {
+    if (portfolio.isError) return "failed";
+    if (!portfolio.data) return "unread";
+    const { pnl, positions } = portfolio.data;
+    const hasFigures = Object.values(pnl.options).some(
+      (option) => option.cost !== 0n || (option.status === "settled" && option.payout !== 0n),
+    );
+    if (!hasFigures) return "none";
+    // groupAmounts expects underlying; realised figures are already in collateral.
+    const count = BigInt(session.outcomeCount);
+    return {
+      cost: pnl.session.cost * count,
+      positions: positions * count,
+      pnl: pnl.session.pnl * count,
+      partial: pnl.session.waiting.length > 0,
+    };
   }
 
-  switch (trades.status) {
-    case "disconnected":
-    case "empty":
-      return { session, market, visitor: "none" };
-    case "loading":
-      return { session, market, visitor: "unread" };
-    case "error":
-      return { session, market, visitor: "failed" };
-    case "ready":
-      return {
-        session,
-        market,
-        visitor: trades.portfolio ?? {
-          cost: trades.total.cost,
-          pnl: trades.total.pnl,
-          positions: trades.positions.reduce((sum, { pnl }) => (pnl.available ? sum + pnl.value : sum), 0n),
-          partial: trades.total.excluded > 0,
-        },
-      };
-  }
+  const { wallet } = reads;
+  if (wallet.data === null) return "none";
+  if (wallet.data === undefined) return wallet.isError ? "failed" : "unread";
+  const ledger = known(reads.ledger);
+  if (typeof ledger !== "object") return ledger;
+  if (ledger.splitCost === 0n && Object.values(ledger.balances).every((balance) => balance === 0n)) return "none";
+  if (typeof stats !== "object") return stats;
+  return sessionPortfolio(session, stats.pools, ledger);
 }
 
 /** Each part of the totals: its figures once every member's are read, else why not. */
