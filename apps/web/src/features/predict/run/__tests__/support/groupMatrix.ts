@@ -1,7 +1,7 @@
 /** An enumerated matrix of faults over a group run, checked against the group's money rules after every step. */
 import type { FlowTx } from "@foresight/tx-orchestrator";
 
-import { isDeposit } from "./groupChain";
+import { isDeposit, namesAny } from "./groupChain";
 import { groupHarness, HOUR, nthBatchOf, toRest, type GroupHarness, type HarnessOptions } from "./groupHarness";
 import { WAD } from "../../../flow/__tests__/support/fakes";
 import type { GroupMember } from "../../../flow/group";
@@ -72,7 +72,9 @@ const ACTIONS: Record<string, Action> = {
     world.h.chain.balances.collateral = 0n;
   },
   "sends refused": ({ h }) => void h.allowSends(false),
-  "quotes refused": ({ h }) => void h.refuseQuotes(true),
+  "quotes refused": ({ h }) => void h.refuseQuotes(() => true),
+  "session-0 quotes refused": ({ h }) =>
+    void h.refuseQuotes((request) => namesAny([request.tokenIn, request.tokenOut], h.group[0]!.options)),
   "write refused": ({ h }) => {
     let once = true;
     h.refuseWrites(() => {
@@ -88,7 +90,7 @@ function heal(world: World) {
   const { h } = world;
   h.readMembers(() => h.live());
   h.allowSends(true);
-  h.refuseQuotes(false);
+  h.refuseQuotes(() => false);
   h.refuseWrites(() => false);
   h.chain.balances.collateral += world.drained;
   world.drained = 0n;

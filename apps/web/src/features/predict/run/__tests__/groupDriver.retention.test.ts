@@ -209,6 +209,22 @@ describe("a group record with nothing in flight past its TTL (the default expiry
     return h;
   }
 
+  /** Session-1 reads as gone right after session-0 settles, so the group stops with session-1's entry pending. */
+  async function stoppedBeforeSessionOne() {
+    const h = groupHarness({ moved: [1, 6, 1] });
+    harnesses.push(h);
+    h.onSend((tx) => {
+      if (isBatch(tx) && sessionsOf(tx, h.group).includes("session-0")) h.readMembers(() => [h.live()[0]!]);
+    });
+    const first = h.open();
+    first.start();
+    await vi.waitFor(() => expect(first.getProgress().failure?.reason).toBe("sessions-changed"));
+    first.dispose();
+    h.readMembers(() => h.live());
+    expect(entryStates(h.store, HARNESS_ID)).toMatchObject({ "session-1": "pending" });
+    return h;
+  }
+
   it("lets a paused group expire whole at 72h, so recover signs nothing and nothing re-splits session-1", async () => {
     const h = await pausedInSessionOne();
     h.age(71 * HOUR);
@@ -258,6 +274,26 @@ describe("a group record with nothing in flight past its TTL (the default expiry
     expect(splitsAt(h, "session-1")).toHaveLength(1);
     expect(splitsAt(h, "session-2")).toHaveLength(1);
     expect(h.violations()).toEqual([]);
+  });
+
+  it.each([
+    ["an open entry", "session-1 batch 2"],
+    ["a pending entry", "none"],
+  ] as const)("opens no wallet on a resume of %s once the record expired under the open review", async (_, at) => {
+    const h = at === "none" ? await stoppedBeforeSessionOne() : await pausedInSessionOne();
+    h.age(71 * HOUR);
+    const review = h.open();
+    review.recover();
+    await toRest(review);
+    expect(review.getProgress().stage).toBe("review");
+    h.age(2 * HOUR);
+    const signed = h.signed.length;
+    review.resume();
+    await toRest(review);
+
+    expect(review.getProgress().failure?.reason).toBe("storage");
+    expect(h.signed).toHaveLength(signed);
+    expect(h.store.list()).toEqual([]);
   });
 
   it("plans from the form under a new start once the record has expired", async () => {

@@ -1,7 +1,7 @@
 import { createFlowRunStore, createMemoryStorage, type FlowRunStore, type FlowTx } from "@foresight/tx-orchestrator";
 import { decodeFunctionData, isAddressEqual, parseAbi } from "viem";
 
-import type { SwapQuoter } from "@/lib/swap/types";
+import type { SwapQuoter, SwapQuoteRequest } from "@/lib/swap/types";
 
 import { creditsBurned, groupChain, isBatch, isCreditsTransfer, isDeposit, parentSplits, sessionsOf } from "./groupChain";
 import { fakeCreditsQuoter, fakeQuoter, WAD } from "../../../flow/__tests__/support/fakes";
@@ -99,8 +99,8 @@ export function groupHarness(opts: HarnessOptions = {}) {
   /** A wallet prompt left open: the send waits on the gate before the chain sees it. */
   let gate: (tx: FlowTx) => Promise<void> | undefined = () => undefined;
   let afterSend: (tx: FlowTx) => void = () => {};
-  let quotesRefused = false;
-  const quoter = opts.quoter ?? fakeQuoter({ refuse: () => quotesRefused });
+  let quotesRefused: (request: SwapQuoteRequest) => boolean = () => false;
+  const quoter = opts.quoter ?? fakeQuoter({ refuse: (request) => quotesRefused(request) });
   const locks = origin();
   const signed: Signed[] = [];
   const drivers: GroupPredictDriver[] = [];
@@ -209,7 +209,8 @@ export function groupHarness(opts: HarnessOptions = {}) {
     now: () => now,
     reject: (when: (tx: FlowTx) => boolean) => (rejecting = when),
     refuseWrites: (when: () => boolean) => (refusing = when),
-    refuseQuotes: (refused: boolean) => (quotesRefused = refused),
+    /** Refuses each quote `when` matches from now. */
+    refuseQuotes: (when: (request: SwapQuoteRequest) => boolean) => (quotesRefused = when),
     allowSends: (allowed: boolean) => (sendsAllowed = allowed),
     /** Runs `then` after each send the chain takes. */
     onSend: (then: (tx: FlowTx) => void) => (afterSend = then),
