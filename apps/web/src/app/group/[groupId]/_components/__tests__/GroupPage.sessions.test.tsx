@@ -132,7 +132,8 @@ beforeEach(() => {
 });
 
 describe("the group totals, each member converted to sDAI at its own outcome count", () => {
-  it("shows 55 sDAI for 100 underlying per session in a 5 / 10 / 4 group", async () => {
+  /** Every member of a 5 / 10 / 4 group holds the same underlying per figure; each figure a different amount. */
+  const fiveTenFour = () =>
     holds(
       [
         ["31", 5],
@@ -140,17 +141,27 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
         ["33", 4],
       ].map(([id, count]) => ({
         detail: memberDetail(String(id), Number(count)),
-        stats: stats(100n * WAD, 100n * WAD),
-        trades: trades(100n * WAD, -100n * WAD, 100n * WAD),
+        stats: stats(100n * WAD, 200n * WAD),
+        trades: trades(300n * WAD, -50n * WAD, 250n * WAD),
       })),
     );
+
+  it("shows 55 sDAI for 100 underlying per session in a 5 / 10 / 4 group", async () => {
+    fiveTenFour();
     renderGroup();
 
     await waitFor(() => expect(stat("Volume")).toBe("~55 sDAI"));
-    expect(stat("Notional volume")).toBe("~55 sDAI");
-    expect(stat("Your cost")).toBe("~55 sDAI");
-    expect(stat("Your positions")).toBe("~55 sDAI");
-    expect(stat("Your P&L")).toBe("−55 sDAI");
+  });
+
+  it("converts each figure on its own: 100 / 5 + 100 / 10 + 100 / 4 of every amount", async () => {
+    fiveTenFour();
+    renderGroup();
+
+    await waitFor(() => expect(stat("Volume")).toBe("~55 sDAI"));
+    expect(stat("Notional volume")).toBe("~110 sDAI");
+    expect(stat("Your cost")).toBe("~165 sDAI");
+    expect(stat("Your positions")).toBe("~137.5 sDAI");
+    expect(stat("Your P&L")).toBe("−27.5 sDAI");
   });
 
   it("keeps a sub-cent amount until the sum, not cut before the conversion", async () => {
