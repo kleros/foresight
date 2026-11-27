@@ -4,7 +4,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import { sessionHasLiquidity, useLiquidityPools } from "@/features/liquidity/api/getLiquidityPools";
+import { formatEther } from "viem";
+
+import { sessionHasLiquidity, useLiquidityPools, useParentPrices } from "@/features/liquidity/api/getLiquidityPools";
+import type { ParentPrice } from "@/features/liquidity/types";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
 import { resultLabel, type ResultLabel } from "@/features/resolution/utils/resultLabel";
 import { useSession } from "@/features/sessions/api/getSession";
@@ -13,13 +16,24 @@ import { useSessionGroup } from "@/features/sessions/api/getSessionGroup";
 import { useSessionStats } from "@/features/sessions/api/getSessionStats";
 import { approxCollateral } from "@/features/sessions/components/SessionMetricDialog";
 import type { SessionDetail } from "@/features/sessions/types";
-import { optionNoun } from "@/features/sessions/utils/optionNoun";
-import { groupAmounts, groupChart, groupRows, type MemberAmounts } from "@/features/sessions/utils/sessionGroup";
+import { optionNoun, optionNounSingular } from "@/features/sessions/utils/optionNoun";
+import {
+  DECISION_PRICE_DIGITS,
+  decisionRows,
+  groupAmounts,
+  groupChart,
+  groupRows,
+  type DecisionPrice,
+  type DecisionRow,
+  type MemberAmounts,
+} from "@/features/sessions/utils/sessionGroup";
 import { statusChip } from "@/features/sessions/utils/statusChip";
 import { resolutionOpened, sessionStatus } from "@/features/sessions/utils/toSessionDetail";
 
 import { PageMessage } from "@/components/layout/PageMessage";
 import { StatusChip } from "@/components/ui/StatusChip";
+
+import { formatEstimate } from "@/utils/formatEstimate";
 
 import { sessionFactoryAddress } from "@/config/contracts";
 import { paths } from "@/config/paths";
@@ -201,6 +215,7 @@ function MemberSection({ detail, report }: { detail: SessionDetail; report: Repo
       ? { parentMarket: detail.parentMarket, childMarkets: detail.options.map((o) => o.market) }
       : undefined,
   );
+  const parentPrices = useParentPrices(pools.data?.session);
   const figures = memberFigures(detail, stats, trades);
 
   useEffect(() => report(detail.parentMarket, figures));
@@ -212,18 +227,24 @@ function MemberSection({ detail, report }: { detail: SessionDetail; report: Repo
     base === "trading" && pools.isError && pools.data === undefined && resolutionOpened(detail.closesAt, now)
       ? "unknown"
       : base;
-  const rows = groupRows([{ session: detail, resolution }]);
+  const events = new Map(groupRows([{ session: detail, resolution }]).map((row) => [row.outcomeIndex, row]));
+  const decisions = decisionRows([{ session: detail, status, prices: decisionPrices(parentPrices.data) }]);
+  const pricesFailed = parentPrices.isError || (pools.isError && pools.data === undefined);
   const window =
     chart.data && groupChart([{ session: detail, status, data: chart.data }], Math.floor(now.getTime() / 1000))[0];
+  const count = detail.outcomeCount;
 
   return (
-    <section className="mt-10 flex flex-col gap-4" aria-label={detail.name}>
+    <section className="border-fs-border mt-10 flex flex-col gap-4 border-t pt-6" aria-label={detail.name}>
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-fs-text-primary text-base font-semibold">
           <Link href={paths.market.getHref(detail.parentMarket)} className="hover:text-fs-accent">
             {detail.name}
           </Link>
         </h2>
+        <span className="type-caption text-fs-text-secondary">
+          {count} {count === 1 ? optionNounSingular(detail.itemName) : optionNoun(detail.itemNamePlural)}
+        </span>
         <StatusChip tone={statusChip[status].tone} label={statusChip[status].label} />
       </div>
       {chart.data && window ? (
@@ -234,34 +255,61 @@ function MemberSection({ detail, report }: { detail: SessionDetail; report: Repo
           noun={optionNoun(detail.itemNamePlural)}
         />
       ) : null}
+      {pricesFailed ? (
+        <p className="text-fs-text-secondary text-sm">
+          Could not read this session&apos;s decision prices. Reload in a moment.
+        </p>
+      ) : null}
       <ul className="border-fs-border rounded-fs divide-fs-border divide-y border">
-        {rows.map((row) => (
-          <EventRow
-            key={row.option.market}
-            session={detail}
-            name={row.option.name}
-            label={row.result && resultLabel(row.result)}
-          />
-        ))}
+        {decisions.map((decision) => {
+          const event = events.get(decision.outcomeIndex);
+          return event ? (
+            <EventRow
+              key={`${decision.sessionId}:${decision.outcomeIndex}`}
+              session={detail}
+              name={event.option.name}
+              label={event.result && resultLabel(event.result)}
+              decision={decision}
+            />
+          ) : null;
+        })}
       </ul>
     </section>
   );
 }
 
+/** Parent outcome `i`'s price at index `i`, as a decision price; undefined until read. */
+const decisionPrices = (read: (ParentPrice | null)[] | undefined): DecisionPrice[] | undefined =>
+  read?.flatMap((pool, outcomeIndex) =>
+    pool ? [{ outcomeIndex, price: Number(formatEther(pool.priceWad)), liquidity: pool.liquidity }] : [],
+  );
+
 function EventRow({
   session,
   name,
   label,
+  decision,
 }: {
   session: SessionDetail;
   name: string;
   label: ResultLabel | null | undefined;
+  decision: DecisionRow;
 }) {
+  const flags = [decision.illiquid && "No liquidity", decision.closed && "Not trading"].filter(Boolean).join(" · ");
   return (
-    <li className="flex items-center justify-between gap-4 px-4 py-3">
-      <span className="text-fs-text-primary text-sm">{name}</span>
-      <span className="flex items-center gap-3">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span className="text-fs-text-primary text-sm">{name}</span>
+        {decision.leading ? <span className="type-caption text-fs-accent">Leading in this session</span> : null}
         {label ? <span className={`text-sm ${label.className}`}>{label.text}</span> : null}
+      </span>
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        {flags ? <span className="type-caption text-fs-tone-warning-text">{flags}</span> : null}
+        <span className="text-fs-text-primary text-sm tabular-nums">
+          {decision.price === null
+            ? "-"
+            : formatEstimate(decision.price, session.collateralSymbol, DECISION_PRICE_DIGITS)}
+        </span>
         <span className="type-caption text-fs-text-secondary">{session.name}</span>
       </span>
     </li>

@@ -79,7 +79,7 @@ export function groupRows(members: readonly GroupRowsMember[]): GroupRow[] {
   });
 }
 
-/** A parent outcome's pool price, 0 to 1, and its in-range liquidity. */
+/** A parent outcome's pool price in collateral per outcome token, 0 to 1, and its in-range liquidity. */
 export interface DecisionPrice {
   outcomeIndex: number;
   price: number;
@@ -89,32 +89,52 @@ export interface DecisionPrice {
 export interface DecisionMember {
   session: GroupSession;
   status: SessionStatus;
-  /** How many of the session's outcomes its parent is expected to select. */
-  expectedRated: number;
-  prices: readonly DecisionPrice[];
+  /** Undefined while the prices are unread or their read failed. */
+  prices: readonly DecisionPrice[] | undefined;
 }
+
+/** Decimal places a decision price is shown at; prices equal at this precision tie. */
+export const DECISION_PRICE_DIGITS = 4;
 
 export interface DecisionRow {
   sessionId: string;
   outcomeIndex: number;
-  /** The chance the parent selects this outcome, as the price implies within its own session. */
-  impliedProbability: number;
-  /** The outcome's pool holds no in-range liquidity. */
+  /** Collateral per outcome token, rounded to `DECISION_PRICE_DIGITS`; null where unpriced or unread. */
+  price: number | null;
+  /** The session's one highest price; no row leads where that price is shared. */
+  leading: boolean;
+  /** The outcome's pool holds no in-range liquidity, or there is no priced pool; false while unread. */
   illiquid: boolean;
   /** The member session no longer trades. */
   closed: boolean;
 }
 
-export function decisionRows(members: readonly DecisionMember[]): DecisionRow[] {
-  return members.flatMap(({ session, status, expectedRated, prices }) =>
-    prices.map(({ outcomeIndex, price, liquidity }) => ({
+/** One member's events, highest price first; ties and unpriced events keep outcome order. */
+function memberDecisions({ session, status, prices }: DecisionMember): DecisionRow[] {
+  const priced = (outcomeIndex: number) => prices?.find((each) => each.outcomeIndex === outcomeIndex);
+  const rows = session.options.map(({ outcomeIndex }): DecisionRow => {
+    const read = priced(outcomeIndex);
+    return {
       sessionId: session.id,
       outcomeIndex,
-      impliedProbability: price * expectedRated,
-      illiquid: liquidity === 0n,
+      price: read ? Number(read.price.toFixed(DECISION_PRICE_DIGITS)) : null,
+      leading: false,
+      illiquid: prices !== undefined && (read === undefined || read.liquidity === 0n),
       closed: status !== "trading",
-    })),
-  );
+    };
+  });
+  rows.sort((a, b) => (b.price ?? -1) - (a.price ?? -1) || a.outcomeIndex - b.outcomeIndex);
+
+  const [top, next] = rows;
+  if (top && top.price !== null && (next === undefined || next.price === null || top.price > next.price)) {
+    top.leading = true;
+  }
+  return rows;
+}
+
+/** Each member's events ranked against its own prices alone, one member's block after another. */
+export function decisionRows(members: readonly DecisionMember[]): DecisionRow[] {
+  return members.flatMap(memberDecisions);
 }
 
 export interface ChartMember {

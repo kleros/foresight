@@ -11,7 +11,6 @@ describe("decisionRows of a resolved member", () => {
       {
         session: groupSession("74", 2),
         status: "resolved",
-        expectedRated: 1,
         prices: [
           { outcomeIndex: 0, price: 0.5, liquidity: WAD },
           { outcomeIndex: 1, price: 0.5, liquidity: WAD },

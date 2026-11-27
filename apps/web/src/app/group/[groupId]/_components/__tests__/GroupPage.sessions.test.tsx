@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ParentPrice } from "@/features/liquidity/types";
 import {
   fetchSessionResolution,
   type ParentResolution,
@@ -25,10 +26,12 @@ const WAD = 10n ** 18n;
 let tradesById: Record<string, MyTrades> = {};
 /** Per session id; a member missing here has no stats yet. */
 let statsById: Record<string, SessionStats | Error> = {};
-let poolsRead: { data?: unknown; isError: boolean } = {
-  data: { session: {}, branches: [{ up: { status: "live" }, down: { status: "missing" } }] },
+let poolsRead: { data?: { branches: unknown[] }; isError: boolean } = {
+  data: { branches: [{ up: { status: "live" }, down: { status: "missing" } }] },
   isError: false,
 };
+/** Per parent market, by parent outcome index; a member missing here has its prices unread. */
+let pricesByMarket: Record<string, (ParentPrice | null)[] | Error> = {};
 
 vi.mock("@/features/resolution/api/getSessionResolution", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/resolution/api/getSessionResolution")>()),
@@ -41,7 +44,14 @@ vi.mock("@/config/contracts", async (importOriginal) => ({
 }));
 vi.mock("@/features/liquidity/api/getLiquidityPools", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/liquidity/api/getLiquidityPools")>()),
-  useLiquidityPools: (markets: unknown) => (markets ? poolsRead : { data: undefined, isError: false }),
+  useLiquidityPools: (markets: { parentMarket: string } | undefined) =>
+    markets
+      ? { ...poolsRead, data: poolsRead.data && { ...poolsRead.data, session: { parentMarket: markets.parentMarket } } }
+      : { data: undefined, isError: false },
+  useParentPrices: (session: { parentMarket: string } | undefined) => {
+    const prices = session && pricesByMarket[session.parentMarket];
+    return prices instanceof Error ? { data: undefined, isError: true } : { data: prices, isError: false };
+  },
 }));
 vi.mock("@/features/sessions/api/getSessionStats", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/sessions/api/getSessionStats")>()),
@@ -86,7 +96,8 @@ const INVALID: ParentResolution = {
 const queryName = (document: DocumentNode) =>
   document.definitions.find((d): d is OperationDefinitionNode => d.kind === "OperationDefinition")?.name?.value;
 
-function indexerHolds(group: boolean) {
+/** `reversed`: the indexer serves each member's children last outcome first. */
+function indexerHolds(group: boolean, { reversed = false } = {}) {
   fetchMock.mockImplementation(async (document, variables) => {
     const name = queryName(document);
     if (name === "SessionGroupMembers") {
@@ -119,7 +130,7 @@ function indexerHolds(group: boolean) {
             deployedChildCount: String(member.events.length),
             openedAt: member.openedAt,
             openingTime: "1756900800",
-            children,
+            children: reversed ? children.reverse() : children,
           },
         ],
       };
@@ -161,6 +172,24 @@ const tradedIn = (cost: bigint, pnl: bigint, excluded = 0, values: (bigint | nul
   total: { cost, pnl, excluded },
 });
 
+/** sDAI per outcome token, at the in-range liquidity given in whole tokens. */
+const priced = (price: number, liquidity: bigint): ParentPrice => ({
+  priceWad: BigInt(Math.round(price * 1e6)) * 10n ** 12n,
+  liquidity: liquidity * WAD,
+});
+
+/** A member's rows as shown, top first; each row's text ends with the member's own title. */
+const expectRows = async (title: string, rows: string[]) => {
+  const region = await section(title);
+  await waitFor(() =>
+    expect(
+      within(region)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(rows.map((row) => `${row}${title}`)),
+  );
+};
+
 const totalOf = (list: HTMLElement, label: string) =>
   within(list).getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
 
@@ -170,9 +199,10 @@ beforeEach(() => {
   tradesById = {};
   statsById = { "21": statsOf(0n, 0n), "22": statsOf(0n, 0n) };
   poolsRead = {
-    data: { session: {}, branches: [{ up: { status: "live" }, down: { status: "missing" } }] },
+    data: { branches: [{ up: { status: "live" }, down: { status: "missing" } }] },
     isError: false,
   };
+  pricesByMarket = {};
   readerMock.mockImplementation(async (_client, { sessionId }): Promise<SessionResolution> => ({
     parent: sessionId === 21n ? INVALID : { resolved: false },
     children: {},
@@ -223,6 +253,65 @@ describe("GroupPage", () => {
       });
       for (const item of items) expect(within(item).getByText(title)).toBeInTheDocument();
     }
+  });
+
+  it("ranks each member's events by its own decision prices, with its own leader and flags", async () => {
+    // every event of the evening member prices above every event of the morning member
+    pricesByMarket = {
+      [MEMBERS[0]!.parentMarket]: [priced(0.2, 5n), priced(0.7, 5n)],
+      [MEMBERS[1]!.parentMarket]: [priced(0.9, 0n)],
+    };
+    indexerHolds(true);
+    renderPage();
+
+    await expectRows("Morning talks", [
+      "PanelLeading in this sessionInvalidNot trading0.7 sDAI",
+      "KeynoteInvalidNot trading0.2 sDAI",
+    ]);
+    await expectRows("Evening talks", ["WorkshopLeading in this sessionNo liquidity0.9 sDAI"]);
+    expect(within(await section("Morning talks")).getByText("2 directors")).toBeInTheDocument();
+    expect(within(await section("Evening talks")).getByText("1 director")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/%|probab/i);
+  });
+
+  it("gives each event the price of its own outcome index, whatever order the indexer serves them in", async () => {
+    pricesByMarket = { [MEMBERS[0]!.parentMarket]: [priced(0.2, 5n), priced(0.7, 5n)] };
+    indexerHolds(true, { reversed: true });
+    renderPage();
+
+    await expectRows("Morning talks", [
+      "PanelLeading in this sessionInvalidNot trading0.7 sDAI",
+      "KeynoteInvalidNot trading0.2 sDAI",
+    ]);
+  });
+
+  it("flags an event with no parent pool and leads with the priced one", async () => {
+    pricesByMarket = { [MEMBERS[0]!.parentMarket]: [null, priced(0.25, 1n)] };
+    indexerHolds(true);
+    renderPage();
+
+    await expectRows("Morning talks", [
+      "PanelLeading in this sessionInvalidNot trading0.25 sDAI",
+      "KeynoteInvalidNo liquidity · Not trading-",
+    ]);
+  });
+
+  it("says so in a member's block where its decision prices cannot be read", async () => {
+    pricesByMarket = {
+      [MEMBERS[0]!.parentMarket]: [priced(0.2, 5n), priced(0.7, 5n)],
+      [MEMBERS[1]!.parentMarket]: new Error("HTTP request failed"),
+    };
+    indexerHolds(true);
+    renderPage();
+
+    const evening = await section("Evening talks");
+    expect(
+      await within(evening).findByText("Could not read this session's decision prices. Reload in a moment."),
+    ).toBeInTheDocument();
+    await expectRows("Evening talks", ["Workshop-"]);
+    expect(
+      within(await section("Morning talks")).queryByText(/Could not read this session's decision prices/),
+    ).toBeNull();
   });
 
   it("shows a member as Status unknown, its chart ending at its close, where its pools cannot be read", async () => {
