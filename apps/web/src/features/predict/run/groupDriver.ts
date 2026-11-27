@@ -164,7 +164,7 @@ export function createGroupPredictRun(args: {
     notify();
   }
 
-  /** Ends the current sub-run as `end`, then goes on to the next one in a later task, past the sub-run's own events. */
+  /** Ends the current sub-run as `outcome`, then goes on to the next one in a later task, past the sub-run's own events. */
   function end(sub: SubRun, outcome: SubRunEnd, skipped: boolean) {
     if (!record || current?.sub.sessionId !== sub.sessionId || current.ending) return;
     current.ending = true;
@@ -197,6 +197,7 @@ export function createGroupPredictRun(args: {
   }
 
   function open(sub: SubRun): PredictDriver {
+    const ids = subRunStepIds(sub);
     const driver = createPredictRun({
       gateway: args.gateway,
       reader: args.reader,
@@ -207,7 +208,7 @@ export function createGroupPredictRun(args: {
       snapshot: () => sub.request,
       store: args.store,
       sessionOptions: () => sub.sessionOptions,
-      stepIds: subRunStepIds(sub),
+      stepIds: ids,
       assertListed: (tx, from) => assertSubRunListed({ sub, tx, from }),
       // with the orchestrator's clearing of the sub-run's record, in one task
       onComplete: () => end(sub, { state: "settled", batches: driver.getProgress().batches }, false),
@@ -217,7 +218,11 @@ export function createGroupPredictRun(args: {
       if (current?.driver !== driver) return;
       const progress = driver.getProgress();
       const idle = idleReason(progress);
-      if (idle) end(sub, { state: "idle", idle }, !progress.moneyMoved);
+      // read from the steps, which a recovered run restores settled, not from what this tab sent
+      const funded = progress.steps.some(
+        (row) => (row.id === ids.deposit || row.id === ids.addCredits) && row.state === "success",
+      );
+      if (idle) end(sub, { state: "idle", idle }, !funded);
       notify();
     });
     return driver;

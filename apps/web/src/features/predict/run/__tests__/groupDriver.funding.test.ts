@@ -2,11 +2,13 @@ import { createFlowRunStore, createMemoryStorage, type FlowRunStore, type FlowTx
 import { decodeFunctionData, parseAbi } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { groupChain, isDeposit, parentSplits, sessionsOf } from "./support/groupChain";
+import type { SwapQuoter } from "@/lib/swap/types";
+
+import { groupChain, isBatch, isDeposit, namesAny, parentSplits, sessionsOf } from "./support/groupChain";
 import { chainState, fakeCreditsQuoter, fakeQuoter, WAD } from "../../flow/__tests__/support/fakes";
 import { cash, groupRequest, members } from "../../flow/__tests__/support/group";
 import type { GroupMember } from "../../flow/group";
-import type { PredictOption } from "../../flow/types";
+import type { PredictOption, PredictSnapshot } from "../../flow/types";
 import { sqrtPriceX96FromPrice } from "../../utils/poolMath";
 import { createGroupPredictRun, type GroupPredictDriver } from "../groupDriver";
 
@@ -18,11 +20,16 @@ afterEach(() => {
   for (const driver of drivers.splice(0)) driver.dispose();
 });
 
-function run(chain: ReturnType<typeof groupChain>, group: readonly GroupMember[], store: FlowRunStore) {
+function run(
+  chain: ReturnType<typeof groupChain>,
+  group: readonly GroupMember[],
+  store: FlowRunStore,
+  quoter: SwapQuoter = fakeQuoter(),
+) {
   const driver = createGroupPredictRun({
     gateway: chain.gateway,
     reader: chain.reader,
-    quoter: fakeQuoter(),
+    quoter,
     creditsQuoter: fakeCreditsQuoter(),
     groupId: "group-run",
     store,
@@ -65,6 +72,78 @@ describe("createGroupPredictRun's funding when the first session cannot trade", 
     ]);
     expect(chain.sent.filter((tx) => sessionsOf(tx, group).includes("session-0"))).toEqual([]);
     expect(chain.balances.collateral).toBe(WAD);
+  });
+});
+
+describe("createGroupPredictRun's funding when a recovered first session cannot trade", () => {
+  it("keeps the deposit that landed before the stop, and signs no second one", async () => {
+    const group = members([1, 1]);
+    const store = createFlowRunStore({ storage: createMemoryStorage() });
+    const first = new Set(group[0]!.options.map((each) => each.childMarket));
+    let atEstimates = false;
+    let rejectA = true;
+    // the fake chain finds a landed deposit from any block, so session 1's own slice is read as it signs
+    const depositOfB: bigint[] = [];
+    const chain = groupChain(group, {
+      rejects: (tx) => rejectA && sessionsOf(tx, group).includes("session-0"),
+      state: (each) => (atEstimates && first.has(each.childMarket) ? atEstimate(each) : chainState()),
+      onSend: (tx) => {
+        const stored = store.load<PredictSnapshot, unknown>("group-run/session-1");
+        if (sessionsOf(tx, group).includes("session-1") && stored) depositOfB.push(stored.snapshot.deposit);
+      },
+    });
+
+    const stopped = run(chain, group, store);
+    stopped.start();
+    await vi.waitFor(() => expect(stopped.getProgress().failure?.reason).toBe("rejected"));
+    expect(chain.sent.filter(isDeposit).map(transferred)).toEqual([2n * WAD]);
+    stopped.dispose();
+
+    rejectA = false;
+    atEstimates = true;
+    const resumed = run(chain, group, store);
+    resumed.recover();
+    await vi.waitFor(() => expect(resumed.getProgress().stage).toBe("review"));
+    resumed.resume();
+    await vi.waitFor(() => expect(resumed.getProgress().stage).toBe("complete"));
+
+    expect(resumed.getProgress().subRuns.map((each) => [each.sessionId, each.state])).toEqual([
+      ["session-0", "idle"],
+      ["session-1", "settled"],
+    ]);
+    expect(depositOfB).toEqual([0n]);
+    expect(chain.sent.filter(isDeposit)).toHaveLength(1);
+    expect(chain.sent.flatMap((tx) => parentSplits(tx, group))).toEqual([
+      { market: group[1]!.ctx.parentMarket, amount: WAD },
+    ]);
+    expect(chain.balances.collateral).toBe(WAD);
+  });
+});
+
+describe("createGroupPredictRun when a sub-run stops after its split", () => {
+  it("halts at that session rather than report its share idle", async () => {
+    // session 1's six options take two batches of five; the second finds no route once the first is out
+    const group = members([1, 6]);
+    const last = group[1]!.options[5]!;
+    let firstOut = false;
+    const chain = groupChain(group, {
+      onSend: (tx) => {
+        if (sessionsOf(tx, group).includes("session-1")) firstOut = true;
+      },
+    });
+    const quoter = fakeQuoter({
+      refuse: (request) => firstOut && namesAny([request.tokenIn, request.tokenOut], [last]),
+    });
+    const driver = run(chain, group, createFlowRunStore({ storage: createMemoryStorage() }), quoter);
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("no-route"));
+
+    expect(chain.sent.filter(isBatch).map((tx) => sessionsOf(tx, group))).toEqual([["session-0"], ["session-1"]]);
+    const stopped = driver.getProgress().subRuns.find((each) => each.sessionId === "session-1");
+    expect(stopped).toMatchObject({ state: "halted", batchesDone: 1 });
+    expect(stopped?.idle).toBeUndefined();
+    expect(driver.getProgress().stage).toBe("halted");
   });
 });
 
