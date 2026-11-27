@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { GATEWAY } from "@/testing/fixtures";
-
 import { paths } from "@/config/paths";
+
+import { GATEWAY } from "@/testing/fixtures";
 
 import { type SessionRow, toListingCards } from "../toSessionSummary";
 import { sessionColumns } from "./fixtures";
