@@ -9,7 +9,7 @@ import { IPFS_GATEWAY } from "@/config/ipfs";
 
 import { LISTED_PARENT_MARKETS, legacySessions } from "../utils/curatedListing";
 import { boundarySeconds, PER_PAGE, sessionWhere, type SessionFilters } from "../utils/listing";
-import { toListingCards } from "../utils/toSessionSummary";
+import { toListingCards, type GroupMemberRow } from "../utils/toSessionSummary";
 
 const SESSIONS = graphql(`
   query Sessions($limit: Int!, $offset: Int!, $where: Session_bool_exp!) {
@@ -37,6 +37,27 @@ const SESSIONS = graphql(`
   }
 `);
 
+const GROUP_LISTING = graphql(`
+  query SessionGroupListing($ids: [String!]!) {
+    SessionGroup(where: { id: { _in: $ids } }) {
+      id
+      sessions(order_by: { groupIndex: asc }) {
+        id
+        outcomeCount
+        keyword
+        openingTime
+      }
+    }
+  }
+`);
+
+/** Every member the indexer holds of each group, whether or not it matched the listing's filters. */
+async function fetchGroupMembers(ids: string[]): Promise<Map<string, GroupMemberRow[]>> {
+  if (ids.length === 0) return new Map();
+  const { SessionGroup } = await fetchGraphql(GROUP_LISTING, { ids });
+  return new Map(SessionGroup.map((group) => [group.id, group.sessions]));
+}
+
 export function useSessions({ page, filters }: { page: number; filters: SessionFilters }) {
   const boundary = boundarySeconds(Date.now());
   const where = { ...sessionWhere(filters, boundary), parentMarket: { _in: LISTED_PARENT_MARKETS } };
@@ -54,7 +75,8 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
       const hasNextPage = rows.length > PER_PAGE;
       const legacy = legacySessions(filters, boundary);
       const listed = rows.slice(0, PER_PAGE);
-      const sessions = toListingCards(listed, IPFS_GATEWAY);
+      const groupIds = [...new Set(listed.flatMap((row) => (row.group ? [row.group.id] : [])))];
+      const sessions = toListingCards(listed, IPFS_GATEWAY, await fetchGroupMembers(groupIds));
 
       return {
         sessions: hasNextPage ? sessions : [...sessions, ...legacy],

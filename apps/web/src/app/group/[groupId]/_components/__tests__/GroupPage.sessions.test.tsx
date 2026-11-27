@@ -8,13 +8,27 @@ import {
   type ParentResolution,
   type SessionResolution,
 } from "@/features/resolution/api/getSessionResolution";
+import type { SessionStats } from "@/features/sessions/types";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
+import type { MyTrades } from "@/app/market/[parentMarket]/_components/useMyTrades";
+
 import { GroupPage } from "../GroupPage";
 
-/** The group page shows each member's events, status and chart window from that member's own reads. */
+/** The group page shows each member's events, status, chart window and figures from that member's own reads. */
+
+const WAD = 10n ** 18n;
+
+/** Per session id; a member missing here is read as never traded in. */
+let tradesById: Record<string, MyTrades> = {};
+/** Per session id; a member missing here has no stats yet. */
+let statsById: Record<string, SessionStats | Error> = {};
+let poolsRead: { data?: unknown; isError: boolean } = {
+  data: { session: {}, branches: [{ up: { status: "live" }, down: { status: "missing" } }] },
+  isError: false,
+};
 
 vi.mock("@/features/resolution/api/getSessionResolution", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/resolution/api/getSessionResolution")>()),
@@ -27,9 +41,17 @@ vi.mock("@/config/contracts", async (importOriginal) => ({
 }));
 vi.mock("@/features/liquidity/api/getLiquidityPools", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/liquidity/api/getLiquidityPools")>()),
-  useLiquidityPools: (markets: unknown) => ({
-    data: markets ? { session: {}, branches: [{ up: { status: "live" }, down: { status: "missing" } }] } : undefined,
-  }),
+  useLiquidityPools: (markets: unknown) => (markets ? poolsRead : { data: undefined, isError: false }),
+}));
+vi.mock("@/features/sessions/api/getSessionStats", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/sessions/api/getSessionStats")>()),
+  useSessionStats: (sessionId: string | undefined) => {
+    const stats = sessionId === undefined ? undefined : statsById[sessionId];
+    return stats instanceof Error ? { data: undefined, isError: true } : { data: stats, isError: false };
+  },
+}));
+vi.mock("@/app/market/[parentMarket]/_components/useMyTrades", () => ({
+  useMyTrades: ({ id }: { id: string }): MyTrades => tradesById[id] ?? { status: "disconnected" },
 }));
 vi.mock("@/features/sessions/api/verifySession", () => ({
   verifySession: async (_client: unknown, _chain: number, row: unknown) => row,
@@ -118,9 +140,34 @@ function renderPage() {
 
 const section = (title: string) => screen.findByRole("region", { name: title });
 
+/** Stats whose swaps moved `volume` underlying and `notional` outcome tokens, in wei. */
+const statsOf = (volume: bigint, notional: bigint): SessionStats => ({
+  traders: 1,
+  volumeUnderlying: volume,
+  volumeOutcome: notional,
+  pools: [],
+});
+
+/** A visitor's trades in one member, in wei of its underlying. */
+const tradedIn = (cost: bigint, pnl: bigint, excluded = 0): MyTrades => ({
+  status: "ready",
+  trades: [],
+  positions: [],
+  total: { cost, pnl, excluded },
+});
+
+const totalOf = (list: HTMLElement, label: string) =>
+  within(list).getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+
 beforeEach(() => {
   fetchMock.mockReset();
   readerMock.mockReset();
+  tradesById = {};
+  statsById = { "21": statsOf(0n, 0n), "22": statsOf(0n, 0n) };
+  poolsRead = {
+    data: { session: {}, branches: [{ up: { status: "live" }, down: { status: "missing" } }] },
+    isError: false,
+  };
   readerMock.mockImplementation(async (_client, { sessionId }): Promise<SessionResolution> => ({
     parent: sessionId === 21n ? INVALID : { resolved: false },
     children: {},
@@ -157,6 +204,76 @@ describe("GroupPage", () => {
     expect(charts[0]!.dataset.end).toBe("1756900800");
     // the trading member still has liquidity past its resolution date, so its line runs to now
     expect(Number(charts[1]!.dataset.end)).toBeGreaterThan(1756900800);
+  });
+
+  it("names each row's own session", async () => {
+    indexerHolds(true);
+    renderPage();
+
+    for (const { title, events } of MEMBERS) {
+      const items = await waitFor(() => {
+        const found = within(screen.getByRole("region", { name: title })).getAllByRole("listitem");
+        expect(found).toHaveLength(events.length);
+        return found;
+      });
+      for (const item of items) expect(within(item).getByText(title)).toBeInTheDocument();
+    }
+  });
+
+  it("shows a member as Status unknown, its chart ending at its close, where its pools cannot be read", async () => {
+    poolsRead = { data: undefined, isError: true };
+    indexerHolds(true);
+    renderPage();
+
+    const evening = await section("Evening talks");
+    expect(await within(evening).findByText("Status unknown")).toBeInTheDocument();
+    expect(within(evening).queryByText("Trading")).toBeNull();
+    const chart = await waitFor(() => within(evening).getByTestId("member-chart"));
+    expect(chart.dataset.end).toBe("1756900800");
+  });
+
+  it("sums each member's volume and the visitor's figures in sDAI at the member's own outcome count", async () => {
+    // member 21 has 2 events and member 22 has 1: pooled over one count, 200 underlying would read 100 or 200
+    statsById = { "21": statsOf(100n * WAD, 30n * WAD), "22": statsOf(100n * WAD, 5n * WAD) };
+    tradesById = { "21": tradedIn(40n * WAD, -100n * WAD), "22": tradedIn(4n * WAD, 10n * WAD) };
+    indexerHolds(true);
+    renderPage();
+
+    const list = await waitFor(() => screen.getByLabelText("Group totals"));
+    expect(totalOf(list, "Volume")).toBe("~150 sDAI");
+    expect(totalOf(list, "Notional volume")).toBe("~20 sDAI");
+    expect(totalOf(list, "Your cost")).toBe("~24 sDAI");
+    expect(totalOf(list, "Your P&L")).toBe("~-40 sDAI");
+    expect(screen.queryByText(/Excludes positions/)).toBeNull();
+  });
+
+  it("shows no figures of the visitor's where they traded in no member", async () => {
+    statsById = { "21": statsOf(10n * WAD, 0n), "22": statsOf(1n * WAD, 0n) };
+    indexerHolds(true);
+    renderPage();
+
+    const list = await waitFor(() => screen.getByLabelText("Group totals"));
+    expect(totalOf(list, "Volume")).toBe("~6 sDAI");
+    expect(within(list).queryByText("Your P&L")).toBeNull();
+  });
+
+  it("says so where a member's P&L leaves positions out", async () => {
+    tradesById = { "22": tradedIn(WAD, WAD, 1) };
+    indexerHolds(true);
+    renderPage();
+
+    expect(await screen.findByText("Excludes positions whose P&L could not be worked out.")).toBeInTheDocument();
+  });
+
+  it("shows no group totals where a member's figures cannot be read", async () => {
+    statsById = { "21": statsOf(WAD, WAD), "22": new Error("HTTP request failed") };
+    indexerHolds(true);
+    renderPage();
+
+    expect(
+      await screen.findByText("Could not read every session's figures, so the group totals are not shown."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Group totals")).toBeNull();
   });
 
   it("says so where the indexer holds no such group", async () => {
