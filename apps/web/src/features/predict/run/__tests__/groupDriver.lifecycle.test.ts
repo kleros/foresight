@@ -799,20 +799,21 @@ describe("createGroupPredictRun's holds, owner and stored record mid-run (A7, A8
     const group = members([1, 1]);
     let moved = false;
     const state = () => (moved ? DEEPER : AS_SHOWN);
-    let driver: GroupPredictDriver | undefined;
+    const pressed: { resume?: () => void } = {};
     const chain = groupChain(group, {
       state,
       onSend: (tx) => {
-        if (isDeposit(tx)) driver!.resume();
+        if (isDeposit(tx)) pressed.resume?.();
         if (sessionsOf(tx, group).includes("session-0")) moved = true;
       },
     });
-    driver = run({
+    const driver = run({
       chain,
       group: () => group,
       quoter: poolQuoter(optionsOf(group), state),
       request: () => groupRequest(cash(2n * WAD), [WAD, WAD]),
     });
+    pressed.resume = () => driver.resume();
 
     driver.start(heldTo(group));
     await vi.waitFor(() => expect(driver.getProgress().stage).toBe("moved"));
