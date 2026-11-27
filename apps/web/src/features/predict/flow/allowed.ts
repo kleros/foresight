@@ -14,10 +14,6 @@ const TRANSFER_ABI = parseAbi(["function transfer(address to, uint256 amount)"])
 const APPROVE_ABI = parseAbi(["function approve(address spender, uint256 amount)"]);
 const EXECUTE_ABI = parseAbi(["function execute(address to, bytes data, uint256 amount, address outputToken)"]);
 const SPLIT_FROM_BASE_ABI = parseAbi(["function splitFromBase(address market) payable"]);
-const SPLIT_MERGE_ABI = parseAbi([
-  "function splitPosition(address collateralToken, address market, uint256 amount)",
-  "function mergePositions(address collateralToken, address market, uint256 amount)",
-]);
 
 /** A predict transaction departs from the allow-list, the owner rule or the native-value rule, so it is not sent. */
 export class UnlistedTxError extends Error {
@@ -27,11 +23,8 @@ export class UnlistedTxError extends Error {
   }
 }
 
-/** An option's market and tokens, without the visitor's estimate. */
-type OptionTokens = Omit<PredictOption, "targetPriceWad">;
-
 /** The tokens a run's approvals may name: the session's collateral and every option's tokens. */
-export const sessionTokensOf = (ctx: Pick<PredictCtx, "collateral">, options: readonly OptionTokens[]): Address[] => [
+export const sessionTokensOf = (ctx: Pick<PredictCtx, "collateral">, options: readonly PredictOption[]): Address[] => [
   ctx.collateral,
   ...options.flatMap((option) => [option.underlying, option.upToken, option.downToken, option.invalidToken]),
 ];
@@ -41,8 +34,6 @@ const same = (a: Address, b: Address) => isAddressEqual(a, b);
 /**
  * Every way `tx` departs from the chain's allow-list (P5), the owner rule (P4) and the native-value rule, as
  * readable lines; empty when it keeps to all of them. `from` is the account the wallet will send it from.
- * With `own`, a split or merge must name the session's collateral and its parent or one of `own`'s markets, and
- * a swap's two tokens must be one option's (P17).
  */
 export function departures(args: {
   tx: FlowTx;
@@ -50,9 +41,8 @@ export function departures(args: {
   sessionTokens: readonly Address[];
   from?: Address;
   list?: PredictAllowList;
-  own?: readonly OptionTokens[];
 }): string[] {
-  const { tx, ctx, sessionTokens, from, own } = args;
+  const { tx, ctx, sessionTokens, from } = args;
   const list = args.list ?? PREDICT_ALLOW_LIST[ctx.chainId];
   if (!list) return [`no allow-list for chain ${ctx.chainId}`];
   const out: string[] = [];
@@ -134,17 +124,6 @@ export function departures(args: {
       const [params] = decodeFunctionData({ abi: ALGEBRA_ROUTER_ABI, data: call.data }).args;
       if (!same(params.recipient, ctx.executor)) out.push(`${at}: swap pays ${params.recipient}`);
       if (params.limitSqrtPrice === 0n) out.push(`${at}: swap carries no price limit`);
-      const pair = [params.tokenIn, params.tokenOut];
-      const oneOption = (option: OptionTokens) =>
-        pair.every((token) => [option.underlying, option.upToken, option.downToken].some((each) => same(each, token)));
-      if (own && !own.some(oneOption)) out.push(`${at}: swaps ${params.tokenIn} for ${params.tokenOut}`);
-    }
-    if (own && (entry.name.startsWith("splitPosition(") || entry.name.startsWith("mergePositions("))) {
-      const [token, market] = decodeFunctionData({ abi: SPLIT_MERGE_ABI, data: call.data }).args;
-      if (!same(token, ctx.collateral)) out.push(`${at}: ${entry.name} names ${token}, not the collateral`);
-      if (!same(market, ctx.parentMarket) && !own.some((option) => same(option.childMarket, market))) {
-        out.push(`${at}: ${entry.name} names ${market}, not a market of the session`);
-      }
     }
     if (entry.name.startsWith("execute(")) {
       const [to, swap, , outputToken] = decodeFunctionData({ abi: EXECUTE_ABI, data: call.data }).args;

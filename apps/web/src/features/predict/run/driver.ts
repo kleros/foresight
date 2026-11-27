@@ -13,7 +13,6 @@ import {
   type OrchestratorRun,
   type PersistedFlowRun,
   type StepOutcome,
-  type FlowTx,
   type StepSummary,
   type TxGateway,
   type TxStep,
@@ -49,7 +48,6 @@ import {
   TxPendingError,
   type PredictDeps,
 } from "../flow/plan";
-import type { StepIds } from "../flow/stepIds";
 import type {
   HeldTo,
   MovedPlans,
@@ -221,12 +219,7 @@ export function createPredictRun(args: {
   sessionOptions?: () => readonly OptionTokens[];
   /** Asked right before each wallet send, and before a held send is let go to be signed again; false refuses. */
   maySend?: () => Promise<boolean>;
-  /** The run's step ids, `STEP_ID` by default; each sub-run of a grouped run has its own. */
-  stepIds?: StepIds;
-  /** Throws `UnlistedTxError` before the wallet opens; `assertListed` against the run's own options unless given. */
-  assertListed?: (tx: FlowTx, from: Address) => void;
 }): PredictDriver {
-  const ids = args.stepIds ?? STEP_ID;
   const listeners = new Set<() => void>();
   /** Options left out by each batch not yet settled, by step id; a settled batch's are kept in the run's snapshot. */
   const leavingOut = new Map<string, Address[]>();
@@ -367,9 +360,12 @@ export function createPredictRun(args: {
       const run = orchestrator.getRun();
       const stepId = run ? currentEntry(run.steps)?.stepId : undefined;
       if (!run || stepId === undefined) throw new UnlistedTxError(["no run to check it against"]);
-      const from = args.ctx().owner;
-      if (args.assertListed) args.assertListed(tx, from);
-      else assertListed({ tx, ctx: run.ctx, sessionTokens: sessionTokensOf(run.ctx, run.snapshot.options), from });
+      assertListed({
+        tx,
+        ctx: run.ctx,
+        sessionTokens: sessionTokensOf(run.ctx, run.snapshot.options),
+        from: args.ctx().owner,
+      });
 
       const owner = run.ctx.owner;
       const [nonce, fromBlock] = await Promise.all([args.reader.nextNonce(owner), args.reader.latestBlock()]);
@@ -412,7 +408,7 @@ export function createPredictRun(args: {
           forgetUnanswered(stepId);
           throw error;
         }
-        if (stepId !== ids.createExecutor) moneyMoved = true;
+        if (stepId !== STEP_ID.createExecutor) moneyMoved = true;
         throw found.status === "pending" ? new TxPendingError() : new HeldSendError();
       }
     },
@@ -444,7 +440,6 @@ export function createPredictRun(args: {
 
   const hooks = createPredictHooks({
     reader: args.reader,
-    ids,
     takeLeftOut: (stepId) => {
       const left = leavingOut.get(stepId) ?? [];
       leavingOut.delete(stepId);
@@ -577,7 +572,7 @@ export function createPredictRun(args: {
     const pendingHash = pendingHashOf(run);
     const sending = run?.status === "running" ? currentEntry(run.steps)?.outcome : undefined;
     const rows = steps.length > 0 ? steps : planned;
-    const batchRows = rows.filter((row) => row.id.startsWith(ids.batch));
+    const batchRows = rows.filter((row) => row.id.startsWith("predict-"));
 
     const settledLeftOut = run?.snapshot.leftOut ?? [];
     const leftOut = [...settledLeftOut, ...[...leavingOut.values()].flat()];
@@ -603,7 +598,7 @@ export function createPredictRun(args: {
 
   orchestrator.subscribe(notify);
   orchestrator.on("step:submitted", (event) => {
-    if (event.stepId !== ids.createExecutor) moneyMoved = true;
+    if (event.stepId !== STEP_ID.createExecutor) moneyMoved = true;
     // the hash is stored by now; its send is kept for the nonce, which says whether a hash no node finds is dead
     const send = orchestrator.getRun()?.snapshot.unanswered?.[event.stepId];
     if (!send) return;
@@ -638,7 +633,7 @@ export function createPredictRun(args: {
     // A failed wait keeps its hash, so the chain is asked how it ended before anything is signed again.
     if (pendingHashOf(orchestrator.getRun())) report(reason, reconcileRun);
     // A reverted batch is rebuilt from fresh quotes; the steps before it stay settled.
-    else if (reason === "reverted" && event.error.stepId.startsWith(ids.batch)) report(reason, resumeRun);
+    else if (reason === "reverted" && event.error.stepId.startsWith("predict-")) report(reason, resumeRun);
     else report(reason);
   });
   orchestrator.on("flow:completed", () => {
@@ -667,7 +662,7 @@ export function createPredictRun(args: {
     return (
       run?.snapshot.depositNative &&
       !run.snapshot.mintFinalized &&
-      settledEntries(run.steps).some((entry) => entry.stepId === ids.deposit)
+      settledEntries(run.steps).some((entry) => entry.stepId === STEP_ID.deposit)
     );
   }
 
@@ -838,7 +833,7 @@ export function createPredictRun(args: {
       return;
     }
 
-    const steps = guardedSteps(planPredict(stored.snapshot, deps, ids));
+    const steps = guardedSteps(planPredict(stored.snapshot, deps));
     const savedIds = new Set(stored.steps.map((step) => step.stepId));
     if (
       stored.steps.length !== steps.length ||
@@ -864,7 +859,7 @@ export function createPredictRun(args: {
     });
     if (found.outcome === "reverted" || found.outcome === "cancelled") return;
     // A transfer signed as the tab died left no hash, and its own transaction shows only once it mines.
-    if (found.outcome === "unknown" && (found.stepId === ids.deposit || found.stepId === ids.addCredits)) {
+    if (found.outcome === "unknown" && (found.stepId === STEP_ID.deposit || found.stepId === STEP_ID.addCredits)) {
       const transfer = steps.find((step) => step.id === found.stepId);
       const landed = await Promise.resolve(transfer?.canSkip?.(stored.ctx, stored.snapshot)).catch((error: unknown) => {
         if (error instanceof TxPendingError) return false;
@@ -925,7 +920,7 @@ export function createPredictRun(args: {
       const checked = await (async () => {
         const optionsPerBatch = size ?? (await sizeBatches(ctx, requested, deps, await args.reader.blockGasLimit()));
         const sized = { ...requested, optionsPerBatch };
-        const steps = guardedSteps(planPredict(sized, deps, ids));
+        const steps = guardedSteps(planPredict(sized, deps));
         // The rows exist before the run does, so the popup shows the list while the routes are checked.
         if (checking === check) {
           plannedSize = optionsPerBatch;
@@ -960,7 +955,7 @@ export function createPredictRun(args: {
       const check = {};
       checking = check;
       notify();
-      const found = await heldMoves(run.ctx, { ...run.snapshot, slippage: settings }, deps, settled, ids).catch(
+      const found = await heldMoves(run.ctx, { ...run.snapshot, slippage: settings }, deps, settled).catch(
         (error: unknown) => {
           if (checking === check) checking = undefined;
           throw error;
