@@ -165,4 +165,25 @@ describe("GroupPage", () => {
 
     expect(await screen.findByRole("heading", { name: "No group found" })).toBeInTheDocument();
   });
+
+  it("says so where the group read fails", async () => {
+    fetchMock.mockRejectedValue(new Error("HTTP request failed"));
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Could not load this group" })).toBeInTheDocument();
+  });
+
+  it("keeps the other members where one member's read fails", async () => {
+    indexerHolds(true);
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (document, variables) => {
+      const failing = (variables as { parentMarket?: string }).parentMarket === MEMBERS[0]!.parentMarket;
+      if (queryName(document) === "SessionDetail" && failing) throw new Error("HTTP request failed");
+      return answer(document, variables);
+    });
+    renderPage();
+
+    expect(await screen.findByText("Could not load this session. Reload in a moment.")).toBeInTheDocument();
+    expect(within(await section("Evening talks")).getByText("Workshop")).toBeInTheDocument();
+  });
 });
