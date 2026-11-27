@@ -4,10 +4,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SwapQuoter } from "@/lib/swap/types";
 
-import { batchCalls, groupChain, isBatch, isDeposit, namesAny, parentSplits, sessionsOf } from "./support/groupChain";
+import {
+  batchCalls,
+  creditsBurned,
+  groupChain,
+  isBatch,
+  isCreditsTransfer,
+  isDeposit,
+  namesAny,
+  parentSplits,
+  sessionsOf,
+} from "./support/groupChain";
 import { chainState, fakeCreditsQuoter, fakeQuoter, option, WAD } from "../../flow/__tests__/support/fakes";
 import { cash, groupRequest, members } from "../../flow/__tests__/support/group";
-import type { GroupMember } from "../../flow/group";
+import type { GroupMember, GroupRequest } from "../../flow/group";
 import type { PredictOption, PredictSnapshot } from "../../flow/types";
 import { sqrtPriceX96FromPrice } from "../../utils/poolMath";
 import { createGroupPredictRun, type GroupPredictDriver } from "../groupDriver";
@@ -26,6 +36,7 @@ function run(
   store: FlowRunStore,
   quoter: SwapQuoter = fakeQuoter(),
   live: () => readonly GroupMember[] = () => group,
+  request: () => GroupRequest = () => groupRequest(cash(2n * WAD), [WAD, WAD]),
 ) {
   const driver = createGroupPredictRun({
     gateway: chain.gateway,
@@ -35,7 +46,7 @@ function run(
     groupId: "group-run",
     store,
     members: live,
-    request: () => groupRequest(cash(2n * WAD), [WAD, WAD]),
+    request,
   });
   drivers.push(driver);
   return driver;
@@ -73,6 +84,72 @@ describe("createGroupPredictRun's funding when the first session cannot trade", 
     ]);
     expect(chain.sent.filter((tx) => sessionsOf(tx, group).includes("session-0"))).toEqual([]);
     expect(chain.balances.collateral).toBe(WAD);
+  });
+});
+
+describe("createGroupPredictRun's credits, filling the shares in order (A4, P18)", () => {
+  const credited = (collateralIn: bigint, credits: bigint) => ({
+    deposit: collateralIn,
+    depositNative: false,
+    collateralIn,
+    collateralBefore: 0n,
+    creditsFromEoa: credits,
+    creditsToSpend: credits,
+  });
+
+  it("spends 100 credits over three shares of 50 as 50 + 50 + 0, moving them once", async () => {
+    const group = members([1, 1, 1]);
+    const chain = groupChain(group, { credits: { owner: 100n * WAD, executor: 0n } });
+    const request = () => groupRequest(credited(50n * WAD, 100n * WAD), [50n * WAD, 50n * WAD, 50n * WAD]);
+    const driver = run(
+      chain,
+      group,
+      createFlowRunStore({ storage: createMemoryStorage() }),
+      fakeQuoter(),
+      undefined,
+      request,
+    );
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
+
+    expect(chain.sent.filter(isCreditsTransfer).map(transferred)).toEqual([100n * WAD]);
+    const burns = chain.sent.filter(isBatch).map((tx) => [sessionsOf(tx, group), creditsBurned(tx)]);
+    expect(burns).toEqual([
+      [["session-0"], 50n * WAD],
+      [["session-1"], 50n * WAD],
+      [["session-2"], 0n],
+    ]);
+    expect(chain.sent.flatMap((tx) => parentSplits(tx, group))).toEqual([
+      { market: group[2]!.ctx.parentMarket, amount: 50n * WAD },
+    ]);
+    expect(chain.balances.executor).toBe(0n);
+    expect(chain.balances.owner).toBe(0n);
+    expect(chain.balances.collateral).toBe(0n);
+  });
+
+  it("moves the credits once, in the first sub-run, when a credited session is not the payer", async () => {
+    const group = members([1, 1, 1]);
+    const chain = groupChain(group, { credits: { owner: WAD, executor: 0n } });
+    const request = () => groupRequest(credited(2n * WAD, WAD), [WAD / 2n, 2n * WAD, WAD / 2n]);
+    const driver = run(
+      chain,
+      group,
+      createFlowRunStore({ storage: createMemoryStorage() }),
+      fakeQuoter(),
+      undefined,
+      request,
+    );
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
+
+    expect(chain.sent.filter(isCreditsTransfer).map(transferred)).toEqual([WAD]);
+    const transfer = chain.sent.findIndex(isCreditsTransfer);
+    const firstBatch = chain.sent.findIndex(isBatch);
+    expect(transfer).toBeLessThan(firstBatch);
+    expect(chain.sent.filter(isBatch).map(creditsBurned)).toEqual([WAD / 2n, WAD / 2n, 0n]);
+    expect(chain.balances.executor).toBe(0n);
   });
 });
 

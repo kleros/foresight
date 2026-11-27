@@ -94,10 +94,44 @@ export function adjustShares(total: bigint, moved: readonly number[], edits: rea
 export const planGroup = (members: readonly GroupMember[], request: GroupRequest): SubRun[] =>
   sliceGroup(members, request, []);
 
+/** Each share's credits, filling the shares in order: each takes credits up to its share, the rest of it is cash. */
+function fillCredits(shares: readonly bigint[], credits: bigint): bigint[] {
+  let left = credits;
+  return shares.map((share) => {
+    const taken = left < share ? left : share;
+    left -= taken;
+    return taken;
+  });
+}
+
+/** Throws unless every market and token of a member belongs to that member alone. */
+function assertDistinct(members: readonly GroupMember[]): void {
+  const owner = new Map<string, string>();
+  for (const member of members) {
+    const addresses = [
+      member.ctx.parentMarket,
+      ...member.sessionOptions.flatMap((each) => [
+        each.childMarket,
+        each.underlying,
+        each.upToken,
+        each.downToken,
+        each.invalidToken,
+      ]),
+    ];
+    for (const address of addresses) {
+      const key = address.toLowerCase();
+      if ((owner.get(key) ?? member.sessionId) !== member.sessionId) {
+        throw new PredictConfigError("Two sessions of the group name the same market or token.");
+      }
+      owner.set(key, member.sessionId);
+    }
+  }
+}
+
 /**
- * `planGroup`, with the deposit and the credits carried by the first sessions not in `skipped`: sessions that ended
- * before signing anything. The deposit goes to the first sub-run, which every later one draws on; the credits go
- * whole to the first sub-run whose share holds them.
+ * `planGroup`, with the deposit and the credits transfer carried by the first session not in `skipped`: sessions that
+ * ended before signing anything. Every later sub-run draws on what that one deposited. Each sub-run's credits are its
+ * share's fill, whether or not an earlier one ran, so a skipped session's credits are spent by no other.
  */
 export function sliceGroup(
   members: readonly GroupMember[],
@@ -116,20 +150,21 @@ export function sliceGroup(
   if (request.collateralIn > request.deposit + request.collateralBefore) {
     throw new PredictConfigError("The deposit and the trade wallet hold less than the amount.");
   }
+  assertDistinct(members);
 
   const funded = members.flatMap((member, index) => {
     const share = request.shares[index]!;
     return share > 0n ? [{ member, share }] : [];
   });
-  const live = funded.filter(({ member }) => !skipped.includes(member.sessionId));
-  const payer = live[0]?.member;
-  const usesCredits = request.creditsToSpend > 0n || request.creditsFromEoa > 0n;
-  const credited = usesCredits ? live.find(({ share }) => share >= request.creditsToSpend)?.member : undefined;
-  if (usesCredits && !credited) throw new GroupSharesError("No one session's share holds the credits.");
+  const credits = fillCredits(
+    funded.map(({ share }) => share),
+    request.creditsToSpend,
+  );
+  const payer = funded.find(({ member }) => !skipped.includes(member.sessionId))?.member;
 
-  return funded.map(({ member, share }) => {
-    const credits = member === credited ? request.creditsToSpend : 0n;
-    const cash = share - credits;
+  return funded.map(({ member, share }, index) => {
+    const spend = credits[index]!;
+    const cash = share - spend;
     const pays = member === payer;
     return {
       sessionId: member.sessionId,
@@ -145,8 +180,8 @@ export function sliceGroup(
         collateralIn: cash,
         // a later sub-run draws all of its cash on what the first deposited
         collateralBefore: pays ? request.collateralBefore : cash,
-        creditsFromEoa: member === credited ? request.creditsFromEoa : 0n,
-        creditsToSpend: credits,
+        creditsFromEoa: pays ? request.creditsFromEoa : 0n,
+        creditsToSpend: spend,
         slippage: request.slippage,
         startedAt: request.startedAt,
       },

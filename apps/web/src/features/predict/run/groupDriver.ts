@@ -64,7 +64,7 @@ interface GroupRecord {
   /** The sessions in the order the shares follow, each with the options it moved. */
   sessions: { sessionId: string; options: PredictOption[] }[];
   ended: Record<string, SubRunEnd>;
-  /** Sessions that ended before signing anything, whose deposit and credits pass to the next. */
+  /** Sessions that ended before signing anything, whose deposit and credits transfer pass to the next. */
   skipped: string[];
 }
 
