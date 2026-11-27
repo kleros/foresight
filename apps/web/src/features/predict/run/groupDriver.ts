@@ -570,12 +570,13 @@ export function createGroupPredictRun(args: {
 
     resume(heldTo) {
       if (disposed) return;
-      held = heldTo;
       if (phase === "review") {
+        held = heldTo;
         advance();
         return;
       }
       if (phase === "running" && current?.driver.getProgress().stage === "review") {
+        held = heldTo;
         current.driver.resume(heldTo?.[current.sub.sessionId]);
       }
     },

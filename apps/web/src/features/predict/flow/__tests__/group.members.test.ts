@@ -147,6 +147,14 @@ describe("planGroup's credits (A4, P18)", () => {
     expect(subs.map((sub) => sub.request.creditsToSpend)).toEqual([WAD, 0n]);
   });
 
+  it("draws on the trade wallet's credits for what the sub-runs spend past the one transfer", () => {
+    const funding: GroupFunding = { ...credited(2n * WAD, 0n), creditsFromEoa: WAD / 2n };
+    const subs = planGroup(members([1, 1]), groupRequest(funding, [WAD, WAD]));
+
+    expect(walletDraw(subs)).toEqual({ collateral: 0n, credits: (3n * WAD) / 2n });
+    expect(walletDraw(subs.slice(1))).toEqual({ collateral: 0n, credits: WAD });
+  });
+
   it("draws on the trade wallet for every sub-run left, past the one transfer", () => {
     const funding: GroupFunding = { ...credited(WAD / 2n, 2n * WAD), deposit: WAD, collateralBefore: 2n * WAD };
     const subs = planGroup(members([1, 1]), groupRequest(funding, [WAD + WAD / 4n, WAD + WAD / 4n]));

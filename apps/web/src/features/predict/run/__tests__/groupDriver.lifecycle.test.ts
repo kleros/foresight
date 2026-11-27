@@ -793,3 +793,109 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
     expect(chain.sent).toEqual([]);
   });
 });
+
+describe("createGroupPredictRun's holds, owner and stored record mid-run (A7, A8, T2, T3, T4)", () => {
+  it("keeps the holds through a resume pressed while a sub-run is going", async () => {
+    const group = members([1, 1]);
+    let moved = false;
+    const state = () => (moved ? DEEPER : AS_SHOWN);
+    let driver: GroupPredictDriver | undefined;
+    const chain = groupChain(group, {
+      state,
+      onSend: (tx) => {
+        if (isDeposit(tx)) driver!.resume();
+        if (sessionsOf(tx, group).includes("session-0")) moved = true;
+      },
+    });
+    driver = run({
+      chain,
+      group: () => group,
+      quoter: poolQuoter(optionsOf(group), state),
+      request: () => groupRequest(cash(2n * WAD), [WAD, WAD]),
+    });
+
+    driver.start(heldTo(group));
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("moved"));
+
+    expect(stateOf(driver)).toEqual([
+      ["session-0", "settled"],
+      ["session-1", "moved"],
+    ]);
+  });
+
+  it("refuses a sub-run's batch once the connected account is another than the run's", async () => {
+    const group = members([1, 1]);
+    let live: readonly GroupMember[] = group;
+    const chain = groupChain(group, {
+      onSend: (tx) => {
+        if (isDeposit(tx))
+          live = group.map((member) => ({ ...member, ctx: { ...member.ctx, owner: addresses.collateral } }));
+      },
+    });
+    const driver = run({ chain, group: () => live, request: () => groupRequest(cash(2n * WAD), [WAD, WAD]) });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("unlisted"));
+
+    expect(chain.sent.filter(isBatch)).toEqual([]);
+  });
+
+  it("stops before the next sub-run once the connected account is another than the run's", async () => {
+    const group = members([1, 1]);
+    let live: readonly GroupMember[] = group;
+    const chain = groupChain(group, {
+      onSend: (tx) => {
+        if (sessionsOf(tx, group).includes("session-0")) {
+          live = group.map((member) => ({ ...member, ctx: { ...member.ctx, owner: addresses.collateral } }));
+        }
+      },
+    });
+    const driver = run({ chain, group: () => live, request: () => groupRequest(cash(2n * WAD), [WAD, WAD]) });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("wrong-wallet"));
+
+    expect(sentFor(chain.sent, group, "session-1")).toEqual([]);
+  });
+
+  it("signs nothing when the trade wallet holds fewer credits than the whole group spends", async () => {
+    const group = members([1, 1]);
+    const chain = groupChain(group, { credits: { owner: 0n, executor: WAD } });
+    const funding: GroupFunding = { ...credited(2n * WAD, 0n), creditsFromEoa: 0n };
+    const driver = run({ chain, group: () => group, request: () => groupRequest(funding, [WAD, WAD]) });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("balance"));
+
+    expect(chain.sent).toEqual([]);
+  });
+
+  it("stops, leaving no group record to take up, when the record cannot be written after a sub-run", async () => {
+    const group = members([1, 1]);
+    const base = newStore();
+    let settled = false;
+    const store: FlowRunStore = {
+      ...base,
+      save: (record) => {
+        if (settled && record.flowId === GROUP_ID) throw new Error("The quota has been exceeded.");
+        base.save(record);
+      },
+    };
+    const chain = groupChain(group, {
+      onSend: (tx) => {
+        if (sessionsOf(tx, group).includes("session-0")) settled = true;
+      },
+    });
+    const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
+    const driver = run({ chain, group: () => group, store, request });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("storage"));
+
+    expect(sentFor(chain.sent, group, "session-1")).toEqual([]);
+    expect(store.load(GROUP_ID)).toBeNull();
+    const later = run({ chain, group: () => group, store, request });
+    later.recover();
+    expect(later.getProgress().stage).toBe("idle");
+  });
+});

@@ -5,8 +5,10 @@ import {
   type FlowTx,
   type TxGateway,
 } from "@foresight/tx-orchestrator";
-import { decodeFunctionData, type Hash, type Log, type TransactionReceipt } from "viem";
+import { decodeFunctionData, UserRejectedRequestError, type Hash, type Log, type TransactionReceipt } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { depositNativeTx } from "@/lib/trade-executor/funding";
 
 import { gnosisRouterAbi, tradeExecutorAbi } from "@/config/contracts";
 
@@ -205,5 +207,64 @@ describe("createPredictRun under a sub-run's step ids (A3)", () => {
 
     expect(driver.getProgress().moved?.markets).toEqual([options[1]!.childMarket, options[2]!.childMarket]);
     expect(sent).toHaveLength(signed);
+  });
+
+  it("counts setting up the trade wallet as no money moved", async () => {
+    const { gateway } = chainOf();
+    const declining: TxGateway = {
+      ...gateway,
+      sendTransaction: (tx) =>
+        tx.to === addresses.factory
+          ? gateway.sendTransaction(tx)
+          : Promise.reject(new UserRejectedRequestError(new Error("rejected"))),
+    };
+    const driver = driverOf({ gateway: declining, reader: fakeReader({ deployed: false }), request: snapshot() });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("rejected"));
+
+    expect(driver.getProgress().steps[0]).toMatchObject({ id: IDS.createExecutor, state: "success" });
+    expect(driver.getProgress().moneyMoved).toBeUndefined();
+  });
+
+  it("counts a trade wallet set-up whose send errored as no money moved", async () => {
+    const { gateway } = chainOf();
+    const erroring: TxGateway = {
+      ...gateway,
+      sendTransaction: () => Promise.reject(Object.assign(new Error("node busy"), { code: -32_000 })),
+    };
+    const driver = driverOf({ gateway: erroring, reader: fakeReader({ deployed: false }), request: snapshot() });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("held"));
+
+    expect(driver.getProgress().moneyMoved).toBeUndefined();
+  });
+
+  it("splits what an xDAI deposit found landed minted, once the read of its mint answers", async () => {
+    const minted = (WAD * 8n) / 10n - 1_000n;
+    const { gateway, sent } = chainOf();
+    const deposit = depositNativeTx({ executor: addresses.executor, sDaiAdapter: addresses.sDaiAdapter, amount: WAD });
+    let reads = 0;
+    const reader: PredictReader = {
+      ...fakeReader({ deployed: true }),
+      landedSince: () => {
+        reads += 1;
+        // the second read, the mint's after the skip, hits a rate limit
+        if (reads === 2) return Promise.reject(new Error("HTTP request failed. Status: 429"));
+        return Promise.resolve([
+          { to: deposit.to, value: deposit.value ?? 0n, input: deposit.data ?? "0x", collateralReceived: minted },
+        ]);
+      },
+    };
+    const request = snapshot({ depositNative: true, deposit: WAD, collateralIn: (WAD * 8n) / 10n });
+    const driver = driverOf({ gateway, reader, request });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("rpc"));
+    driver.retry();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
+
+    expect(parentSplit(sent.find((tx) => tx.to === addresses.executor)!)).toBe(minted);
   });
 });
