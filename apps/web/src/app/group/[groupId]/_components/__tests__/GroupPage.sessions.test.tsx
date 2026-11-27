@@ -148,11 +148,16 @@ const statsOf = (volume: bigint, notional: bigint): SessionStats => ({
   pools: [],
 });
 
-/** A visitor's trades in one member, in wei of its underlying. */
-const tradedIn = (cost: bigint, pnl: bigint, excluded = 0): MyTrades => ({
+/** A visitor's trades in one member, in wei of its underlying; `values` marks each position at spot, null where unavailable. */
+const tradedIn = (cost: bigint, pnl: bigint, excluded = 0, values: (bigint | null)[] = []): MyTrades => ({
   status: "ready",
   trades: [],
-  positions: [],
+  positions: values.map(
+    (value) =>
+      ({
+        pnl: value === null ? { available: false } : { available: true, cost: 0n, value, pnl: value },
+      }) as Extract<MyTrades, { status: "ready" }>["positions"][number],
+  ),
   total: { cost, pnl, excluded },
 });
 
@@ -235,7 +240,10 @@ describe("GroupPage", () => {
   it("sums each member's volume and the visitor's figures in sDAI at the member's own outcome count", async () => {
     // member 21 has 2 events and member 22 has 1: pooled over one count, 200 underlying would read 100 or 200
     statsById = { "21": statsOf(100n * WAD, 30n * WAD), "22": statsOf(100n * WAD, 5n * WAD) };
-    tradesById = { "21": tradedIn(40n * WAD, -100n * WAD), "22": tradedIn(4n * WAD, 10n * WAD) };
+    tradesById = {
+      "21": tradedIn(40n * WAD, -100n * WAD, 1, [60n * WAD, null]),
+      "22": tradedIn(4n * WAD, 10n * WAD, 0, [3n * WAD]),
+    };
     indexerHolds(true);
     renderPage();
 
@@ -243,8 +251,8 @@ describe("GroupPage", () => {
     expect(totalOf(list, "Volume")).toBe("~150 sDAI");
     expect(totalOf(list, "Notional volume")).toBe("~20 sDAI");
     expect(totalOf(list, "Your cost")).toBe("~24 sDAI");
+    expect(totalOf(list, "Your positions")).toBe("~33 sDAI");
     expect(totalOf(list, "Your P&L")).toBe("~-40 sDAI");
-    expect(screen.queryByText(/Excludes positions/)).toBeNull();
   });
 
   it("shows no figures of the visitor's where they traded in no member", async () => {
@@ -255,6 +263,7 @@ describe("GroupPage", () => {
     const list = await waitFor(() => screen.getByLabelText("Group totals"));
     expect(totalOf(list, "Volume")).toBe("~6 sDAI");
     expect(within(list).queryByText("Your P&L")).toBeNull();
+    expect(screen.queryByText(/Excludes positions/)).toBeNull();
   });
 
   it("says so where a member's P&L leaves positions out", async () => {
