@@ -5,7 +5,14 @@ import {
   type FlowTx,
   type TxGateway,
 } from "@foresight/tx-orchestrator";
-import { decodeFunctionData, parseAbi, UserRejectedRequestError, type Hash, type TransactionReceipt } from "viem";
+import {
+  decodeFunctionData,
+  parseAbi,
+  UserRejectedRequestError,
+  type Address,
+  type Hash,
+  type TransactionReceipt,
+} from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SwapQuoter } from "@/lib/swap/types";
@@ -20,7 +27,7 @@ import {
   sessionsOf,
 } from "./support/groupChain";
 import { chainState, fakeCreditsQuoter, fakeQuoter, poolQuoter, WAD } from "../../flow/__tests__/support/fakes";
-import { cash, groupRequest, members } from "../../flow/__tests__/support/group";
+import { cash, groupRequest, member, members } from "../../flow/__tests__/support/group";
 import type { GroupMember, GroupRequest } from "../../flow/group";
 import type { OptionChainState, PredictOption, PredictReader } from "../../flow/types";
 import { SLIPPAGE_BPS } from "../../oracle/tolerances";
@@ -170,6 +177,27 @@ describe("createGroupPredictRun across two tabs (A4, A5, T2, T3)", () => {
   });
 });
 
+describe("createGroupPredictRun's stage with tab ownership", () => {
+  it("reads as quoting, never idle, while each sub-run claims its tab lock", async () => {
+    const group = members([1, 1]);
+    const chain = groupChain(group);
+    const driver = groupRun({
+      chain,
+      group,
+      ownership: origin().tab(),
+      request: () => groupRequest(cash(2n * WAD), [WAD, WAD]),
+    });
+    const stages: string[] = [];
+    driver.subscribe(() => stages.push(driver.getProgress().stage));
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
+
+    expect(stages).not.toContain("idle");
+    expect(chain.sent.flatMap((tx) => parentSplits(tx, group)).map((split) => split.amount)).toEqual([WAD, WAD]);
+  });
+});
+
 describe("createGroupPredictRun's sub-runs across two tabs (T2)", () => {
   it("lets no second tab sign a sub-run whose wallet prompt a closed tab left open", async () => {
     const group = members([1, 1]);
@@ -256,17 +284,84 @@ describe("createGroupPredictRun's trade wallet, read before the first send (A4, 
   });
 });
 
-describe("createGroupPredictRun on sessions read again between sub-runs (A8, P17)", () => {
-  it("stops before session B's first send when B is read with A's parent, and goes on once read honestly", async () => {
+describe("createGroupPredictRun's trade wallet credits, read before the first send (A4, T3)", () => {
+  it("signs nothing when the trade wallet holds the credits of one share but two spend them", async () => {
     const group = members([1, 1]);
-    const forged: GroupMember[] = [
-      group[0]!,
-      { ...group[1]!, ctx: { ...group[1]!.ctx, parentMarket: group[0]!.ctx.parentMarket } },
-    ];
+    const chain = groupChain(group, { credits: { owner: 0n, executor: WAD } });
+    const funding = {
+      deposit: 0n,
+      depositNative: false,
+      collateralIn: 0n,
+      collateralBefore: 0n,
+      creditsFromEoa: 0n,
+      creditsToSpend: 2n * WAD,
+    };
+    const driver = groupRun({ chain, group, request: () => groupRequest(funding, [WAD, WAD]) });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("balance"));
+
+    expect(chain.sent).toEqual([]);
+    expect(chain.balances.executor).toBe(WAD);
+  });
+});
+
+describe("createGroupPredictRun on sessions read again between sub-runs (A8, P17)", () => {
+  const OTHER: Address = "0x00000000000000000000000000000000000000ee";
+  const forgeries: [string, (a: GroupMember, b: GroupMember) => GroupMember][] = [
+    ["A's parent", (a, b) => ({ ...b, ctx: { ...b.ctx, parentMarket: a.ctx.parentMarket } })],
+    ["another collateral", (_a, b) => ({ ...b, ctx: { ...b.ctx, collateral: OTHER } })],
+    [
+      "another token for its option",
+      (_a, b) => ({
+        ...b,
+        sessionOptions: [{ ...b.sessionOptions[0]!, upToken: OTHER }, ...b.sessionOptions.slice(1)],
+      }),
+    ],
+  ];
+
+  it.each(forgeries)(
+    "stops before session B's first send when B is read with %s, and goes on once read honestly",
+    async (_, forge) => {
+      const group = members([1, 1]);
+      const forged: GroupMember[] = [group[0]!, forge(group[0]!, group[1]!)];
+      let live: readonly GroupMember[] = group;
+      const chain = groupChain(group, {
+        onSend: (tx) => {
+          if (isBatch(tx) && sessionsOf(tx, group).includes("session-0")) live = forged;
+        },
+      });
+      const driver = groupRun({
+        chain,
+        group,
+        members: () => live,
+        request: () => groupRequest(cash(2n * WAD), [WAD, WAD]),
+      });
+
+      driver.start();
+      await vi.waitFor(() =>
+        expect(driver.getProgress().failure).toEqual({ reason: "sessions-changed", retryable: true }),
+      );
+      expect(subRun(driver, "session-0")?.state).toBe("settled");
+      expect(sentFor(chain.sent, group, "session-1")).toEqual([]);
+
+      live = group;
+      driver.retry();
+      await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
+      expect(chain.sent.flatMap((tx) => parentSplits(tx, group))).toEqual([
+        { market: group[0]!.ctx.parentMarket, amount: WAD },
+        { market: group[1]!.ctx.parentMarket, amount: WAD },
+      ]);
+    },
+  );
+
+  it("plans only the sessions frozen at start when a session joins the group between sub-runs", async () => {
+    const group = members([1, 1]);
+    const joined = member("session-9", 0xb0, 91, 1);
     let live: readonly GroupMember[] = group;
     const chain = groupChain(group, {
       onSend: (tx) => {
-        if (isBatch(tx) && sessionsOf(tx, group).includes("session-0")) live = forged;
+        if (isBatch(tx) && sessionsOf(tx, group).includes("session-0")) live = [...group, joined];
       },
     });
     const driver = groupRun({
@@ -277,19 +372,10 @@ describe("createGroupPredictRun on sessions read again between sub-runs (A8, P17
     });
 
     driver.start();
-    await vi.waitFor(() =>
-      expect(driver.getProgress().failure).toEqual({ reason: "sessions-changed", retryable: true }),
-    );
-    expect(subRun(driver, "session-0")?.state).toBe("settled");
-    expect(sentFor(chain.sent, group, "session-1")).toEqual([]);
-
-    live = group;
-    driver.retry();
     await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
-    expect(chain.sent.flatMap((tx) => parentSplits(tx, group))).toEqual([
-      { market: group[0]!.ctx.parentMarket, amount: WAD },
-      { market: group[1]!.ctx.parentMarket, amount: WAD },
-    ]);
+
+    expect(driver.getProgress().subRuns.map((each) => each.sessionId)).toEqual(["session-0", "session-1"]);
+    expect(chain.sent.filter((tx) => sessionsOf(tx, [joined]).length > 0)).toEqual([]);
   });
 });
 

@@ -167,7 +167,8 @@ export function createGroupPredictRun(args: {
     if (pinning) return "quoting";
     if (current) {
       const sub = current.driver.getProgress().stage;
-      return sub === "complete" ? "quoting" : sub;
+      // a sub-run claiming its tab lock reads idle, as does one reset at its end
+      return sub === "complete" || sub === "idle" ? "quoting" : sub;
     }
     if (reviewing) return "review";
     return done ? "complete" : "idle";
