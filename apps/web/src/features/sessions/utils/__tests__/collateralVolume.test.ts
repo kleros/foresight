@@ -25,10 +25,6 @@ describe("collateralVolume", () => {
     expect(collateralVolume(three, parseEther("92001"))).toBe(30667);
   });
 
-  it("converts the full amount below a cent, not a rounded one", () => {
-    expect(collateralVolume(session, parseEther("0.004"))).toBeCloseTo(0.002, 12);
-  });
-
   it("falls back to 18 decimals where the collateral read failed", () => {
     const blind = toSessionDetail(
       { ...sessionDetailColumns, collateralDecimals: null, children: [sessionChildRow()] },

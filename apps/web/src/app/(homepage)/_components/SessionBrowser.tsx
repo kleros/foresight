@@ -32,29 +32,21 @@ export function SessionBrowser() {
 
   const listed = data?.sessions ?? [];
   const sessionFactory = sessionFactoryAddress();
-  const memberIds = listed.map((session) => session.memberIds ?? [session.id]);
-  const reads = useParentResolutions(memberIds.flat().map((id) => sessionKey(id, sessionFactory)));
-  const readOf = new Map(memberIds.flat().map((id, index) => [id, reads[index]]));
-  const resolutions = memberIds.map((ids) => ids.map((id) => readOf.get(id)));
-  // a group card names no winners; the group page shows each member's results
+  const resolutions = useParentResolutions(listed.map((session) => sessionKey(session.id, sessionFactory)));
   const winnerNames = useWinnerNames(
     listed.map((session, index) => {
-      const parent = session.memberIds ? undefined : resolutions[index]![0];
+      const parent = resolutions[index];
       return parent && !(parent instanceof Error) && parent.resolved && parent.winningOutcomes.length > 0
         ? { sessionId: session.id, winners: parent.winningOutcomes }
         : undefined;
     }),
   );
-  /** A group card is resolved once every member is, and unknown where any member's read failed. */
   const sessions = listed.map((session, index) => {
-    const parents = resolutions[index]!;
-    if (parents.some((parent) => parent instanceof Error)) return { ...session, resolutionUnknown: true };
-    if (parents.some((parent) => parent === undefined)) return session;
-    return {
-      ...session,
-      resolved: parents.every((parent) => parent !== undefined && !(parent instanceof Error) && parent.resolved),
-      winningOptionNames: winnerNames[index],
-    };
+    const parent = resolutions[index];
+    if (parent === undefined) return session;
+    return parent instanceof Error
+      ? { ...session, resolutionUnknown: true }
+      : { ...session, resolved: parent.resolved, winningOptionNames: winnerNames[index] };
   });
   const filtered = isFiltered(filters);
 

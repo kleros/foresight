@@ -5,13 +5,12 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { isAddressEqual, parseAbi, zeroAddress, type Address, type PublicClient } from "viem";
 
 import { STALE_TIME } from "@/lib/query";
-import { priceFromSqrtPriceX96 } from "@/lib/swap/tickMath";
 import { publicClient } from "@/lib/web3/public-client";
 
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
 
 import { LIQUIDITY_ALLOW_LIST } from "../oracle/allowlist";
-import type { LiquiditySession, ParentPrice, PoolState, SessionPools } from "../types";
+import type { LiquiditySession, PoolState, SessionPools } from "../types";
 
 const MARKET_ABI = parseAbi([
   "function wrappedOutcome(uint256 index) view returns (address wrapped1155, bytes data)",
@@ -155,57 +154,6 @@ export async function fetchLiquidityPools(
       down: stateOf(addresses[index * 2 + 1]!),
     })),
   };
-}
-
-/**
- * `[i]` is parent outcome `i`'s pool against the session's sDAI, from `poolByPair` on the allow list's factory (L5);
- * null where the pair has no pool or the pool has no price yet.
- */
-export async function fetchParentPrices(
-  client: PublicClient,
-  session: LiquiditySession,
-): Promise<(ParentPrice | null)[]> {
-  const list = LIQUIDITY_ALLOW_LIST[session.chainId];
-  if (!list) throw new Error(`No liquidity allow list for chain ${session.chainId}.`);
-  const outcomes = session.branches.map((branch) => branch.outcome);
-  const addresses = await client.multicall({
-    contracts: outcomes.map((outcome) => ({
-      address: list.algebraFactory,
-      abi: FACTORY_ABI,
-      functionName: "poolByPair" as const,
-      args: [outcome, session.collateral] as const,
-    })),
-    allowFailure: false,
-    batchSize: 0,
-  });
-
-  const existing = addresses.filter((address) => !isAddressEqual(address, zeroAddress));
-  const reads = existing.length
-    ? await client.multicall({ contracts: existing.flatMap(poolReads), allowFailure: false, batchSize: 0 })
-    : [];
-  const states = new Map<Address, PoolState>(
-    existing.map((address, index) => [address, toPoolState(reads.slice(index * 3, index * 3 + 3) as PoolReads)]),
-  );
-
-  return outcomes.map((outcome, index) => {
-    const state = states.get(addresses[index]!);
-    if (!state || state.status === "missing") return null;
-    // an Algebra pool's token0 is the lower address
-    const outcomeIsToken0 = BigInt(outcome) < BigInt(session.collateral);
-    return {
-      priceWad: priceFromSqrtPriceX96(state.sqrtPriceX96, outcomeIsToken0),
-      liquidity: state.status === "live" ? state.liquidity : 0n,
-    };
-  });
-}
-
-/** Each parent outcome's price against sDAI, once the session's tokens are read. */
-export function useParentPrices(session: LiquiditySession | undefined) {
-  return useQuery({
-    queryKey: [...liquidityKeyPrefix, "parent-prices", session?.chainId, session?.parentMarket.toLowerCase()],
-    queryFn: session ? () => fetchParentPrices(publicClient, session) : skipToken,
-    staleTime: STALE_TIME.live,
-  });
 }
 
 export const sessionHasLiquidity = (pools: SessionPools) =>
