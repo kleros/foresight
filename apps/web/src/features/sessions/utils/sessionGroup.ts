@@ -1,7 +1,9 @@
 import type { ParentResolution, SessionResolution } from "@/features/resolution/api/getSessionResolution";
-import type { OptionResult } from "@/features/resolution/utils/sessionResults";
+import { sessionResults, type OptionResult } from "@/features/resolution/utils/sessionResults";
 
 import type { SessionChartData, SessionDetail, SessionOption, SessionStatus } from "../types";
+import { buildChartSeries, chartEndTime } from "./chartSeries";
+import { collateralVolume } from "./collateralVolume";
 
 /** One member session of a group, as its own session page reads it. */
 export type GroupSession = Pick<
@@ -30,9 +32,18 @@ export interface GroupAmounts {
 }
 
 /** Each member's figures converted to collateral at its own outcome count, then summed. */
-export const groupAmounts: (members: readonly MemberAmounts[]) => GroupAmounts = () => {
-  throw new Error("not implemented");
-};
+export function groupAmounts(members: readonly MemberAmounts[]): GroupAmounts {
+  const total = (field: keyof GroupAmounts) =>
+    members.reduce((sum, member) => sum + (collateralVolume(member.session, member[field]) ?? 0), 0);
+
+  return {
+    cost: total("cost"),
+    pnl: total("pnl"),
+    volume: total("volume"),
+    notional: total("notional"),
+    positions: total("positions"),
+  };
+}
 
 /** A member's resolution reads; each undefined while unread, or the Error it failed with. */
 export interface MemberResolution {
@@ -55,9 +66,17 @@ export interface GroupRow {
 }
 
 /** Every member's events, each read against its own session alone. */
-export const groupRows: (members: readonly GroupRowsMember[]) => GroupRow[] = () => {
-  throw new Error("not implemented");
-};
+export function groupRows(members: readonly GroupRowsMember[]): GroupRow[] {
+  return members.flatMap(({ session, resolution }) => {
+    const results = sessionResults(resolution?.parent, resolution?.children, session.options);
+    return session.options.map((option) => ({
+      sessionId: session.id,
+      outcomeIndex: option.outcomeIndex,
+      option,
+      result: results?.options[option.market.toLowerCase()],
+    }));
+  });
+}
 
 /** A parent outcome's pool price, 0 to 1, and its in-range liquidity. */
 export interface DecisionPrice {
@@ -85,9 +104,17 @@ export interface DecisionRow {
   closed: boolean;
 }
 
-export const decisionRows: (members: readonly DecisionMember[]) => DecisionRow[] = () => {
-  throw new Error("not implemented");
-};
+export function decisionRows(members: readonly DecisionMember[]): DecisionRow[] {
+  return members.flatMap(({ session, status, expectedRated, prices }) =>
+    prices.map(({ outcomeIndex, price, liquidity }) => ({
+      sessionId: session.id,
+      outcomeIndex,
+      impliedProbability: price * expectedRated,
+      illiquid: liquidity === 0n,
+      closed: status !== "trading",
+    })),
+  );
+}
 
 export interface ChartMember {
   session: GroupSession;
@@ -104,6 +131,13 @@ export interface MemberChart {
 }
 
 /** @param now unix seconds. */
-export const groupChart: (members: readonly ChartMember[], now: number) => MemberChart[] = () => {
-  throw new Error("not implemented");
-};
+export function groupChart(members: readonly ChartMember[], now: number): MemberChart[] {
+  const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
+
+  return members.map(({ session, status, data }) => {
+    const startTime = seconds(session.openedAt);
+    const closesAt = status !== "trading" && session.closesAt ? seconds(session.closesAt) : null;
+    const endTime = chartEndTime(data, closesAt, now);
+    return { sessionId: session.id, startTime, endTime, series: buildChartSeries(data, startTime, endTime) };
+  });
+}

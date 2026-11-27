@@ -9,7 +9,7 @@ import { IPFS_GATEWAY } from "@/config/ipfs";
 
 import { LISTED_PARENT_MARKETS, legacySessions } from "../utils/curatedListing";
 import { boundarySeconds, PER_PAGE, sessionWhere, type SessionFilters } from "../utils/listing";
-import { toSessionSummary } from "../utils/toSessionSummary";
+import { toListingCards } from "../utils/toSessionSummary";
 
 const SESSIONS = graphql(`
   query Sessions($limit: Int!, $offset: Int!, $where: Session_bool_exp!) {
@@ -29,6 +29,10 @@ const SESSIONS = graphql(`
       outcomeCount
       keyword
       openingTime
+      group {
+        id
+        title
+      }
     }
   }
 `);
@@ -49,12 +53,14 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
       const rows = result.Session;
       const hasNextPage = rows.length > PER_PAGE;
       const legacy = legacySessions(filters, boundary);
-      const sessions = rows.slice(0, PER_PAGE).map((row) => toSessionSummary(row, IPFS_GATEWAY));
+      const listed = rows.slice(0, PER_PAGE);
+      const sessions = toListingCards(listed, IPFS_GATEWAY);
 
       return {
         sessions: hasNextPage ? sessions : [...sessions, ...legacy],
         hasNextPage,
-        total: LISTED_PARENT_MARKETS.length + legacy.length,
+        // group members on this page count as their one card
+        total: LISTED_PARENT_MARKETS.length - (listed.length - sessions.length) + legacy.length,
       };
     },
     placeholderData: keepPreviousData,
