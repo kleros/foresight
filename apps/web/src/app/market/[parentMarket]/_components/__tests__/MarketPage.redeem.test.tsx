@@ -7,12 +7,8 @@ import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import type { Address } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  fetchSessionResolution,
-  type ParentResolution,
-  type SessionResolution,
-  type SessionResolutionRequest,
-} from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 import { fetchTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import { sessionResolutionKeys } from "@/features/resolution/api/useSessionResolution";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";

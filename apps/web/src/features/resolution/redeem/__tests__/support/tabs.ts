@@ -9,7 +9,7 @@ import { decodeFunctionData, getAddress, isAddressEqual, parseAbi, type Address,
 import { expect, vi } from "vitest";
 
 import { chain, gateway, wallet, type Chain, type PromptScript, type SendCallsRequest } from "./world";
-import type { ChildResolution, ParentResolution } from "../../../api/getSessionResolution";
+import type { ChildResolution, ParentResolution } from "@/types/sessionResolution";
 import { planWalletRedeem, type WalletRedeemInput } from "../../plan";
 import { createRedeemRun, type RedeemProgress, type RedeemReader } from "../../run";
 

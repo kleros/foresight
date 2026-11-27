@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { Address } from "viem";
 import { vi } from "vitest";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution } from "@/types/sessionResolution";
 import {
   childMarket,
   OWNER,

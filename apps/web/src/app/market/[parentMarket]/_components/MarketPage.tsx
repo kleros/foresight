@@ -15,7 +15,7 @@ import { EstimateCsvDialog } from "@/features/predict/components/EstimateCsvDial
 import { useEstimateHydration } from "@/features/predict/hooks/useEstimateHydration";
 import { snapEstimate } from "@/features/predict/utils/estimates";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
-import { sessionResults } from "@/features/resolution/utils/sessionResults";
+import { sessionResults } from "@/utils/sessionResults";
 import { usePoolBalances, useSDaiUsdPrice } from "@/features/sessions/api/getPoolBalances";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";

@@ -6,7 +6,7 @@ import { useEstimate, useEstimateStore } from "@/features/predict/stores/estimat
 import { estimateDirection } from "@/features/predict/utils/estimates";
 import type { OptionPosition } from "@/features/predict/utils/position";
 import { PnlFlow, type PnlFigures } from "@/features/resolution/components/PnlFigure";
-import type { OptionResult } from "@/features/resolution/utils/sessionResults";
+import type { OptionResult } from "@/utils/sessionResults";
 import { DisplayBlocks } from "@/features/sessions/components/DisplayBlocks";
 import type { SessionOption, SessionStatus } from "@/features/sessions/types";
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { tradeExecutorAbi } from "@/config/contracts";
 
 import { CHAIN_ID, childMarket, OWNER, plannerInput, SCOPE, TWO_WINNERS, WAD } from "./support/session";
-import type { ChildResolution } from "../../api/getSessionResolution";
+import type { ChildResolution } from "@/types/sessionResolution";
 import { ownerPayBatchDepartures, planTradeWalletRedeemToOwner, withOwnerTransfer } from "../payOwner";
 import { planTradeWalletRedeem } from "../plan";
 

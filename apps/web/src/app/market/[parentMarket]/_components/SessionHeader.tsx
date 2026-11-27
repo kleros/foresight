@@ -7,7 +7,7 @@ import clsx from "clsx";
 
 import { PnlFlow } from "@/features/resolution/components/PnlFigure";
 import type { RealisedPnl } from "@/features/resolution/utils/realisedPnl";
-import type { OptionResult, SessionResults } from "@/features/resolution/utils/sessionResults";
+import type { OptionResult, SessionResults } from "@/utils/sessionResults";
 import { DisplayBlocks } from "@/features/sessions/components/DisplayBlocks";
 import {
   approxCollateral,

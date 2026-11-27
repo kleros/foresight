@@ -34,7 +34,7 @@ import {
   valuedChild,
   WAD,
 } from "./support/session";
-import type { ChildResolution, SessionResolution } from "../../api/getSessionResolution";
+import type { ChildResolution, SessionResolution } from "@/types/sessionResolution";
 import { ownerPayBatchDepartures, planTradeWalletRedeemToOwner } from "../payOwner";
 import { planTradeWalletRedeem, planWalletRedeem } from "../plan";
 import { redeemBatchDepartures, redeemCallsDepartures } from "../tradeWalletBatchAllowed";

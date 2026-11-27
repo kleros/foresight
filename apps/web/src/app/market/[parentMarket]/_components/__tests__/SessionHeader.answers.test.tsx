@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { OptionResult, SessionResults } from "@/features/resolution/utils/sessionResults";
+import type { OptionResult, SessionResults } from "@/utils/sessionResults";
 import type { SessionOption } from "@/features/sessions/types";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 import { toSessionDetail } from "@/features/sessions/utils/toSessionDetail";

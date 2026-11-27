@@ -7,7 +7,8 @@ import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { removeInput, SESSION } from "@/features/liquidity/run/__tests__/support/requests";
-import { fetchSessionResolution, type SessionResolution } from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
+import type { SessionResolution } from "@/types/sessionResolution";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";

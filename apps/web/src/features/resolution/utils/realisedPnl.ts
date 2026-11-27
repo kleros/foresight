@@ -1,4 +1,4 @@
-import type { SessionResolution } from "../api/getSessionResolution";
+import type { SessionResolution } from "@/types/sessionResolution";
 
 /** One indexed redeem, as the indexer's `Redeem` rows hold it. */
 export interface RedeemRow {

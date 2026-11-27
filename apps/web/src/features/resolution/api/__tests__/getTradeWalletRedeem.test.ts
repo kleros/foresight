@@ -25,7 +25,8 @@ import {
   WAD,
 } from "../../redeem/__tests__/support/session";
 import { redeemBatchDepartures } from "../../redeem/tradeWalletBatchAllowed";
-import { fetchSessionResolution, type SessionResolution } from "../getSessionResolution";
+import { fetchSessionResolution } from "../getSessionResolution";
+import type { SessionResolution } from "@/types/sessionResolution";
 import { fetchRedeemScope, fetchTradeWalletRedeem, readTradeWalletRedeem } from "../getTradeWalletRedeem";
 
 vi.mock("../getSessionResolution", async (importOriginal) => ({

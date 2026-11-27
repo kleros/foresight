@@ -8,12 +8,8 @@ import type { Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionLiquidity } from "@/features/liquidity/hooks/useSessionLiquidity";
-import {
-  fetchSessionResolution,
-  type ParentResolution,
-  type SessionResolution,
-  type SessionResolutionRequest,
-} from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 import { fetchWalletRedeemInput } from "@/features/resolution/api/getWalletRedeem";
 import { sharedLocks } from "@/features/resolution/redeem/__tests__/support/locks";
 import { plannerInput } from "@/features/resolution/redeem/__tests__/support/session";

@@ -6,7 +6,7 @@ import { Button } from "@kleros/ui-components-library";
 import clsx from "clsx";
 import { isAddressEqual, type Address } from "viem";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution } from "@/types/sessionResolution";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import { PnlFigure, PnlFlow, shownPnl, shownSdai } from "@/features/resolution/components/PnlFigure";
 import type { RedeemPart } from "@/features/resolution/redeem/plan";

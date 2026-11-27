@@ -6,7 +6,7 @@ import { batchExecuteTx, type ExecutorCall } from "@/lib/trade-executor/executor
 import { conditionalRouterAbi } from "./abi";
 import { planTradeWalletRedeem, type RedeemPlan, type TradeWalletRedeemInput } from "./plan";
 import { redeemBatchDepartures, type RedeemScope } from "./tradeWalletBatchAllowed";
-import type { SessionResolution } from "../api/getSessionResolution";
+import type { SessionResolution } from "@/types/sessionResolution";
 import { REDEEM_ALLOW_LIST, type RedeemAllowList } from "../oracle/allowlist";
 
 /** What a ticked trade wallet batch is checked against, read on-chain: the trade wallet's `owner()` and the resolution. */

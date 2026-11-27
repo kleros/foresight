@@ -4,7 +4,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 
 import { fetchRealisedPnl } from "@/features/resolution/api/getRealisedPnl";
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution } from "@/types/sessionResolution";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import type { OptionRealisedPnl, RealisedPnl } from "@/features/resolution/utils/realisedPnl";
 

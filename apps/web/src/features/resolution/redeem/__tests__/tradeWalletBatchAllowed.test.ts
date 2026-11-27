@@ -26,7 +26,7 @@ import {
   UP,
   valuedChild,
 } from "./support/session";
-import type { ChildResolution } from "../../api/getSessionResolution";
+import type { ChildResolution } from "@/types/sessionResolution";
 import {
   assertRedeemBatchAllowed,
   redeemBatchDepartures,

@@ -12,7 +12,7 @@ import {
   type Chain,
   type PromptScript,
 } from "./support/world";
-import type { ChildResolution, ParentResolution } from "../../api/getSessionResolution";
+import type { ChildResolution, ParentResolution } from "@/types/sessionResolution";
 import { planWalletRedeem, type TradeWalletRedeemInput } from "../plan";
 import { createRedeemRun } from "../run";
 

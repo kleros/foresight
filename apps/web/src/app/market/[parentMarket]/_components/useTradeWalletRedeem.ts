@@ -7,7 +7,7 @@ import { sendTransaction } from "@wagmi/core";
 import { isAddressEqual, type Address } from "viem";
 import { useAccount } from "wagmi";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution } from "@/types/sessionResolution";
 import { fetchTradeWalletRedeem, readTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import { readTradeWalletRedeemToOwner } from "@/features/resolution/api/getTradeWalletRedeemToOwner";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";

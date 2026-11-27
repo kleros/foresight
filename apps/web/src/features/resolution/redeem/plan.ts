@@ -7,7 +7,7 @@ import { approveCall } from "@/lib/trade-executor/positions";
 import { gnosisRouterAbi, tradeExecutorFactoryAddress } from "@/config/contracts";
 
 import { conditionalRouterAbi } from "./abi";
-import type { SessionResolution } from "../api/getSessionResolution";
+import type { SessionResolution } from "@/types/sessionResolution";
 import { REDEEM_ALLOW_LIST } from "../oracle/allowlist";
 
 /** A scalar child's slots are [DOWN, UP, INVALID]; oracle R4 orders its redeem indexes UP, DOWN, INVALID. */

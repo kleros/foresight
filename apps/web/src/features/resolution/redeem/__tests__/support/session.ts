@@ -4,7 +4,7 @@ import { executorAddress, type ExecutorCall } from "@/lib/trade-executor/executo
 
 import { gnosisRouterAbi, sDaiAddress, tradeExecutorFactoryAddress } from "@/config/contracts";
 
-import type { ChildResolution, ParentResolution, SessionResolution } from "../../../api/getSessionResolution";
+import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 import { REDEEM_ALLOW_LIST } from "../../../oracle/allowlist";
 import { conditionalRouterAbi } from "../../abi";
 import { planTradeWalletRedeem, type RedeemHolding, type TradeWalletRedeemInput } from "../../plan";

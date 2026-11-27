@@ -9,7 +9,7 @@ import type { Address } from "viem";
 import { useAccount } from "wagmi";
 
 import { liquidityBalancesKeyPrefix } from "@/features/liquidity/api/getLiquidityBalances";
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
+import type { ParentResolution } from "@/types/sessionResolution";
 import { fetchWalletRedeemInput } from "@/features/resolution/api/getWalletRedeem";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import { REDEEM_ALLOW_LIST } from "@/features/resolution/oracle/allowlist";
