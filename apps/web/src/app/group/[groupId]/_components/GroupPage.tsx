@@ -9,7 +9,6 @@ import clsx from "clsx";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
 import { useSessionGroup, type SessionGroupMember } from "@/features/sessions/api/getSessionGroup";
-import { useSessionStats } from "@/features/sessions/api/getSessionStats";
 import { approxCollateral } from "@/features/sessions/components/SessionMetricDialog";
 import { SessionStat } from "@/features/sessions/components/SessionStat";
 import type { SessionDetail } from "@/features/sessions/types";
@@ -36,9 +35,9 @@ import { resultLabel } from "@/utils/sessionResults";
 
 import { paths } from "@/config/paths";
 
-import { groupTotals, memberFigures, type MemberFigures, type TotalsPart } from "./memberFigures";
+import { groupTotals, type MemberFigures, type TotalsPart } from "./memberFigures";
+import { useMemberFigures } from "./useMemberFigures";
 import { useMemberStatus } from "./useMemberStatus";
-import { useMyTrades } from "../../../market/[parentMarket]/_components/useMyTrades";
 
 const SessionChart = dynamic(() => import("@/features/sessions/components/SessionChart").then((m) => m.SessionChart), {
   ssr: false,
@@ -235,10 +234,8 @@ function MemberChart({ detail }: { detail: SessionDetail }) {
 
 /** One member's events under its own divider, ranked by its own decision prices. */
 function MemberBlock({ detail, report }: { detail: SessionDetail; report: Report }) {
-  const stats = useSessionStats(detail.id);
-  const trades = useMyTrades(detail);
   const { status, resolution, prices, pricesFailed } = useMemberStatus(detail, new Date());
-  const figures = memberFigures(detail, stats, trades);
+  const figures = useMemberFigures(detail, resolution.parent);
 
   useEffect(() => report(detail.parentMarket, figures));
 

@@ -38,7 +38,15 @@ vi.mock("@/features/sessions/api/getSessionGroup", async () => {
 });
 vi.mock("@/features/sessions/api/getSession", async () => {
   const { memberOf } = await import("./support/world");
-  return { useSession: (parentMarket: string) => ({ data: memberOf(parentMarket)?.detail ?? null, isError: false }) };
+  return {
+    useSession: (parentMarket: string) => {
+      const member = memberOf(parentMarket);
+      return {
+        data: member?.sessionRead ? undefined : (member?.detail ?? null),
+        isError: member?.sessionRead === "failed",
+      };
+    },
+  };
 });
 vi.mock("@/features/sessions/api/getSessionStats", async () => {
   const { world } = await import("./support/world");
@@ -84,7 +92,7 @@ vi.mock("@/features/liquidity/api/getLiquidityPools", async (importOriginal) => 
     },
     useParentPrices: (session: LiquiditySession | undefined) => ({
       data: session && memberOf(session.parentMarket)?.prices,
-      isError: false,
+      isError: Boolean(session && memberOf(session.parentMarket)?.pricesFailed),
     }),
   };
 });
@@ -95,6 +103,9 @@ vi.mock("@/app/market/[parentMarket]/_components/useMyTrades", async () => {
       world.members.find((member) => member.detail.id === detail.id)?.trades ?? { status: "disconnected" },
   };
 });
+vi.mock("@/app/market/[parentMarket]/_components/useRealisedPnl", () => ({
+  useRealisedPortfolio: () => ({ data: undefined, isError: false }),
+}));
 vi.mock("@/config/contracts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/contracts")>()),
   sessionFactoryAddress: () => "0x5f00000000000000000000000000000000000000",
@@ -188,6 +199,47 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
 
     await waitFor(() => expect(stat("Volume")).toBe("-"));
     expect(screen.getByText(/Could not read every session/)).toBeInTheDocument();
+  });
+
+  it.each(["loading", "failed"] as const)("withholds every total while a member session is %s", async (sessionRead) => {
+    holds([
+      { detail: memberDetail("36", 2), stats: stats(20n * WAD), trades: trades(8n * WAD, WAD, 9n * WAD) },
+      { detail: memberDetail("37", 2), sessionRead },
+    ]);
+    renderGroup();
+
+    await waitFor(() => expect(rowsIn("Session 36")).toHaveLength(2));
+    for (const label of ["Volume", "Notional volume", "Your cost", "Your positions", "Your P&L"]) {
+      expect(stat(label)).toBe(sessionRead === "loading" ? "" : "-");
+    }
+    if (sessionRead === "failed") {
+      expect(screen.getByText(/Could not read every session/)).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText(/Could not read every session/)).toBeNull();
+    }
+  });
+
+  it("withholds the visitor totals when one member's trades fail", async () => {
+    holds([
+      { detail: memberDetail("36", 2), stats: stats(20n * WAD), trades: trades(8n * WAD, WAD, 9n * WAD) },
+      { detail: memberDetail("37", 2), stats: stats(4n * WAD), trades: { status: "error" } },
+    ]);
+    renderGroup();
+
+    await waitFor(() => expect(stat("Volume")).toBe("~12 sDAI"));
+    for (const label of ["Your cost", "Your positions", "Your P&L"]) expect(stat(label)).toBe("-");
+    expect(screen.getByText(/Could not read every session/)).toBeInTheDocument();
+  });
+
+  it("discloses positions excluded from the visitor totals", async () => {
+    const partial = trades(8n * WAD, WAD, 9n * WAD);
+    if (partial.status !== "ready") throw new Error("Expected trade figures");
+    partial.total.excluded = 1;
+    holds([{ detail: memberDetail("38", 2), stats: stats(WAD), trades: partial }]);
+    renderGroup();
+
+    await waitFor(() => expect(stat("Your P&L")).toBe("+0.5 sDAI"));
+    expect(screen.getByText("Excludes positions whose P&L could not be worked out.")).toBeInTheDocument();
   });
 });
 
@@ -326,6 +378,28 @@ describe("decision prices shown per session", () => {
     await waitFor(() => expect(rowsIn("Wed 4 Nov")).toHaveLength(24));
     expect(within(rowsIn("Wed 4 Nov")[0]!).getByText(/^0\.04\d* sDAI$/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/%|probab|chance/i);
+  });
+
+  it("marks no leader when a session's highest displayed prices tie", async () => {
+    holds([
+      { detail: memberDetail("13", 3), prices: [price(0.4), price(0.4), price(0.2)] },
+      { detail: memberDetail("14", 2), prices: [price(0.6), price(0.4)] },
+    ]);
+    renderGroup();
+
+    await waitFor(() => expect(rowsIn("Session 13")).toHaveLength(3));
+    expect(within(block("Session 13")).queryByText("Leading in this session")).toBeNull();
+    expect(within(block("Session 14")).getByText("Leading in this session")).toBeInTheDocument();
+  });
+
+  it("warns when a member's decision prices fail even though liquidity was read", async () => {
+    holds([{ detail: memberDetail("13", 2), pools: "live", pricesFailed: true }]);
+    renderGroup();
+
+    await waitFor(() => expect(rowsIn("Session 13")).toHaveLength(2));
+    expect(within(block("Session 13")).getByText(/Could not read this session's decision prices/)).toBeInTheDocument();
+    expect(within(block("Session 13")).queryByText("Leading in this session")).toBeNull();
+    for (const row of rowsIn("Session 13")) expect(within(row).getByText("-")).toBeInTheDocument();
   });
 });
 

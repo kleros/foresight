@@ -5,6 +5,7 @@ import type { Address } from "viem";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { graphql } from "@/lib/graphql/generated";
+import { RealisedPnlDocument } from "@/lib/graphql/generated/graphql";
 import { STALE_TIME } from "@/lib/query";
 
 import { routerCounterparties, sessionTradesKey } from "./getSessionTrades";
@@ -82,14 +83,24 @@ export function useWalletTrades(sessionId: string | undefined, executor: Address
     queryFn:
       sessionId && executor
         ? async () => {
-            const result = await fetchGraphql(WALLET_TRADES, {
-              sessionId,
-              executor: executor.toLowerCase(),
-              tokens: tokens.map((token) => token.toLowerCase()),
-              routers: routerCounterparties(),
-            });
+            const [result, ledger] = await Promise.all([
+              fetchGraphql(WALLET_TRADES, {
+                sessionId,
+                executor: executor.toLowerCase(),
+                tokens: tokens.map((token) => token.toLowerCase()),
+                routers: routerCounterparties(),
+              }),
+              fetchGraphql(RealisedPnlDocument, { sessionId, account: executor.toLowerCase() }),
+            ]);
+            const netCost = ledger.SessionMove.reduce((sum, move) => sum + BigInt(move.cost), 0n);
+            const sessionBalances: Record<string, bigint> = {};
+            for (const move of ledger.SessionMove) {
+              const token = move.token.toLowerCase();
+              sessionBalances[token] = (sessionBalances[token] ?? 0n) + BigInt(move.amount);
+            }
             return {
               trades: toPredictions(result.Prediction, result.Swap, result.Transfer),
+              ledger: { splitCost: netCost > 0n ? netCost : 0n, balances: sessionBalances },
               balances: Object.fromEntries(
                 result.Position.map((row) => [row.token.toLowerCase(), BigInt(row.balance)]),
               ) as Record<string, bigint>,

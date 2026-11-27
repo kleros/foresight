@@ -10,12 +10,14 @@ import type { ParentResolution } from "@/types/sessionResolution";
 /** What each mocked read answers, per member; a test sets what it asserts on. */
 export interface MemberWorld {
   detail: SessionDetail;
+  sessionRead?: "loading" | "failed";
   stats?: SessionStats | "failed";
   trades?: MyTrades;
   parent?: ParentResolution;
   pools?: "live" | "empty" | "failed";
   /** By parent outcome index; null where the outcome has no priced pool. */
   prices?: (ParentPrice | null)[];
+  pricesFailed?: boolean;
   chart?: SessionChartData;
 }
 

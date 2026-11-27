@@ -172,4 +172,18 @@ describe("a group card on the homepage", () => {
     const section = resolvedSection()!.closest("section")!;
     expect(within(section).getByRole("link", { name: /^Devcon 8 events/ })).toBeInTheDocument();
   });
+
+  it("shows status unknown when one member's resolution read fails", async () => {
+    resolutionMock.mockImplementation(async (_client, request) => {
+      if (request.sessionId === 14n) throw new Error("RPC unavailable");
+      return { parent: RESOLVED, children: {} };
+    });
+    renderHomepage();
+
+    await waitFor(() => expect(within(groupCard()).getByText("Status unknown")).toBeInTheDocument(), {
+      timeout: 4_000,
+    });
+    expect(within(groupCard()).getByText("75 Events")).toBeInTheDocument();
+    expect(within(groupCard()).queryByText("Resolved")).toBeNull();
+  });
 });

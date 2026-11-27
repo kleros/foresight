@@ -13,6 +13,7 @@
     "format:check": "prettier --check .",
     "check-types": "tsc --noEmit",
     "codegen": "graphql-codegen",
+    "codegen:check": "graphql-codegen --check",
     "test": "vitest run --exclude '**/forkScript*.test.ts'",
     "test:fork-script": "vitest run forkScript",
     "test:watch": "vitest",

@@ -195,6 +195,7 @@ export function useParentPrices(session: LiquiditySession | undefined) {
     queryKey: [...liquidityKeyPrefix, "parent-prices", session?.chainId, session?.parentMarket.toLowerCase()],
     queryFn: session ? () => fetchParentPrices(publicClient, session) : skipToken,
     staleTime: STALE_TIME.live,
+    refetchInterval: STALE_TIME.live,
   });
 }
 

@@ -1,5 +1,8 @@
+import type { RealisedPortfolio } from "@/features/resolution/api/getRealisedPnl";
 import type { SessionDetail, SessionStats } from "@/features/sessions/types";
 import { groupAmounts, type GroupAmounts } from "@/features/sessions/utils/sessionGroup";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 import type { MyTrades } from "../../../market/[parentMarket]/_components/useMyTrades";
 
@@ -16,12 +19,43 @@ export function memberFigures(
   session: SessionDetail,
   stats: { data: SessionStats | undefined; isError: boolean },
   trades: MyTrades,
+  settlement?: {
+    parent: ParentResolution | Error | undefined;
+    portfolio: { data: RealisedPortfolio | undefined; isError: boolean };
+  },
 ): MemberFigures {
   const market = stats.data
     ? { volume: stats.data.volumeUnderlying, notional: stats.data.volumeOutcome }
     : stats.isError
       ? "failed"
       : "unread";
+
+  if (settlement && trades.status !== "disconnected") {
+    const { parent, portfolio } = settlement;
+    if (parent instanceof Error) return { session, market, visitor: "failed" };
+    if (parent === undefined) return { session, market, visitor: "unread" };
+    if (parent.resolved) {
+      if (portfolio.isError) return { session, market, visitor: "failed" };
+      if (!portfolio.data) return { session, market, visitor: "unread" };
+      const { pnl, positions } = portfolio.data;
+      const hasFigures = Object.values(pnl.options).some(
+        (option) => option.cost !== 0n || (option.status === "settled" && option.payout !== 0n),
+      );
+      if (!hasFigures) return { session, market, visitor: "none" };
+      // groupAmounts expects underlying; realised figures are already in collateral.
+      const count = BigInt(session.outcomeCount);
+      return {
+        session,
+        market,
+        visitor: {
+          cost: pnl.session.cost * count,
+          positions: positions * count,
+          pnl: pnl.session.pnl * count,
+          partial: pnl.session.waiting.length > 0,
+        },
+      };
+    }
+  }
 
   switch (trades.status) {
     case "disconnected":
@@ -35,7 +69,7 @@ export function memberFigures(
       return {
         session,
         market,
-        visitor: {
+        visitor: trades.portfolio ?? {
           cost: trades.total.cost,
           pnl: trades.total.pnl,
           positions: trades.positions.reduce((sum, { pnl }) => (pnl.available ? sum + pnl.value : sum), 0n),

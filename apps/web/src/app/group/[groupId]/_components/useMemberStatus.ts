@@ -19,28 +19,32 @@ export function useMemberStatus(detail: SessionDetail, now: Date) {
     detail.setupComplete
       ? { parentMarket: detail.parentMarket, childMarkets: detail.options.map((option) => option.market) }
       : undefined,
+    { poll: true },
   );
   const parentPrices = useParentPrices(pools.data?.session);
 
-  const poolsFailed = pools.isError && pools.data === undefined;
+  const poolsFailed = pools.isError;
   const status = sessionStatus(
     detail,
     now,
-    pools.data ? sessionHasLiquidity(pools.data) : undefined,
+    !poolsFailed && pools.data ? sessionHasLiquidity(pools.data) : undefined,
     resolution.parent,
   );
   // past its resolution date a session trades only while a pool holds liquidity, which a failed read cannot tell
   const shown: SessionStatus =
     status === "trading" && poolsFailed && resolutionOpened(detail.closesAt, now) ? "unknown" : status;
 
-  const prices: DecisionPrice[] | undefined = parentPrices.data?.flatMap((read, outcomeIndex) =>
-    read ? [{ outcomeIndex, price: Number(formatEther(read.priceWad)), liquidity: read.liquidity }] : [],
-  );
+  const pricesFailed = poolsFailed || parentPrices.isError;
+  const prices: DecisionPrice[] | undefined = pricesFailed
+    ? undefined
+    : parentPrices.data?.flatMap((read, outcomeIndex) =>
+        read ? [{ outcomeIndex, price: Number(formatEther(read.priceWad)), liquidity: read.liquidity }] : [],
+      );
 
   return {
     status: shown,
     resolution,
     prices,
-    pricesFailed: poolsFailed || (parentPrices.isError && parentPrices.data === undefined),
+    pricesFailed,
   };
 }
