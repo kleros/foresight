@@ -480,13 +480,44 @@ describe("createGroupPredictRun across tabs and send checks (A4, T2, T3)", () =>
     await vi.waitFor(() => expect(reads).toBe(1));
     driver.start();
     driver.recover();
-    driver.resume();
-    driver.retry();
+    expect(driver.getProgress().stage).toBe("quoting");
     release();
     await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"));
 
     expect(chain.sent.filter(isDeposit)).toHaveLength(1);
     expect(chain.sent.flatMap((tx) => parentSplits(tx, group))).toHaveLength(2);
+  });
+
+  it("lets a second tab not take up the group while the first reads the trade wallet", async () => {
+    const group = members([1, 1]);
+    const store = newStore();
+    const chain = groupChain(group);
+    let release: () => void = () => {};
+    const blocked = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const slow: PredictReader = {
+      ...chain.reader,
+      collateralBalance: async () => {
+        reads += 1;
+        if (reads === 1) await blocked;
+        return chain.reader.collateralBalance();
+      },
+    };
+    const tabs = origin();
+    const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
+    const a = run({ chain: { ...chain, reader: slow }, group: () => group, store, request, ownership: tabs.tab() });
+    const b = run({ chain, group: () => group, store, request, ownership: tabs.tab() });
+
+    a.start();
+    await vi.waitFor(() => expect(reads).toBe(1));
+    b.start();
+    await vi.waitFor(() => expect(b.getProgress().failure?.reason).toBe("elsewhere"));
+    b.resume();
+    release();
+    await vi.waitFor(() => expect(a.getProgress().stage).toBe("complete"));
+
+    expect(chain.sent.filter(isDeposit)).toHaveLength(1);
+    expect(chain.sent.flatMap((tx) => parentSplits(tx, group)).map((split) => split.amount)).toEqual([WAD, WAD]);
   });
 });
 
