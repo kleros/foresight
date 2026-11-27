@@ -2,7 +2,7 @@ import type { FlowTx, TxStep } from "@foresight/tx-orchestrator";
 import type { Address } from "viem";
 
 import { assertListed, sessionTokensOf } from "./allowed";
-import { planPredict, PredictConfigError, type PredictDeps } from "./plan";
+import { planPredict, PredictConfigError, tradeWalletShare, type PredictDeps } from "./plan";
 import { stepIdsUnder, type StepIds } from "./stepIds";
 import type {
   PlannedRequest,
@@ -187,6 +187,23 @@ export function sliceGroup(
       },
     };
   });
+}
+
+/**
+ * What the trade wallet must hold before `live[0]`, the sub-run that carries the deposit, signs: the collateral the
+ * popup counted on it for every sub-run in `live`, and the credits they spend past the one transfer.
+ */
+export function tradeWalletDraw(live: readonly SubRun[]): { collateral: bigint; credits: bigint } {
+  const payer = live[0];
+  if (!payer) return { collateral: 0n, credits: 0n };
+  const spend = sum(live.map((sub) => sub.request.creditsToSpend));
+  return {
+    collateral: tradeWalletShare({
+      collateralIn: sum(live.map((sub) => sub.request.collateralIn)),
+      collateralBefore: payer.request.collateralBefore,
+    }),
+    credits: spend > payer.request.creditsFromEoa ? spend - payer.request.creditsFromEoa : 0n,
+  };
 }
 
 /** A sub-run's step ids, under its session's id. */
