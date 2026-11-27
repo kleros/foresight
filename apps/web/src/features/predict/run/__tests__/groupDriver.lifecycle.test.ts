@@ -677,4 +677,88 @@ describe("createGroupPredictRun's reset (A5, T2)", () => {
     ).toEqual([4n * WAD, 2n * WAD]);
     expect(store.list()).toEqual([]);
   });
+
+  it("clears an idle sub-run's record when it ends, while the group goes on", async () => {
+    const group = members([1, 1, 1]);
+    const store = newStore();
+    const [b] = group[1]!.options;
+    const stored = () => store.list().some((each) => each.flowId.endsWith("/session-1"));
+    const quoter = fakeQuoter({
+      refuse: (request) => stored() && namesAny([request.tokenIn, request.tokenOut], [b!]),
+    });
+    const chain = groupChain(group, { rejects: (tx) => sessionsOf(tx, group).includes("session-2") });
+    const driver = run({
+      chain,
+      group: () => group,
+      store,
+      quoter,
+      request: () => groupRequest(cash(3n * WAD), [WAD, WAD, WAD]),
+    });
+
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().failure?.reason).toBe("rejected"));
+
+    expect(stateOf(driver)).toEqual([
+      ["session-0", "settled"],
+      ["session-1", "idle"],
+      ["session-2", "halted"],
+    ]);
+    expect(store.list().map((each) => each.flowId.split("/").at(-1))).toEqual([GROUP_ID, "session-2"]);
+  });
+
+  it("clears a sub-run record the tab left as it closed, once a later visit finishes the group", async () => {
+    const group = members([1, 1]);
+    const store = newStore();
+    const [b] = group[1]!.options;
+    const stored = () => store.list().some((each) => each.flowId.endsWith("/session-1"));
+    const quoter = fakeQuoter({
+      refuse: (request) => stored() && namesAny([request.tokenIn, request.tokenOut], [b!]),
+    });
+    const chain = groupChain(group);
+    const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
+    const first = run({ chain, group: () => group, store, quoter, request });
+    // the tab closes in the same task the idle end is recorded in
+    first.subscribe(() => {
+      if (first.getProgress().subRuns[1]?.state === "idle") first.dispose();
+    });
+    first.start();
+    await vi.waitFor(() => expect(first.getProgress().subRuns[1]?.state).toBe("idle"));
+    expect(store.list()).toHaveLength(2);
+
+    const second = run({ chain, group: () => group, store, request });
+    second.recover();
+    await vi.waitFor(() => expect(second.getProgress().stage).toBe("complete"));
+
+    expect(store.list()).toEqual([]);
+  });
+
+  it("leaves a sub-run whose wallet prompt a closed popup left open to that prompt", async () => {
+    const group = members([1, 1]);
+    const store = newStore();
+    const chain = groupChain(group);
+    let deposits = 0;
+    const gateway: TxGateway = {
+      ...chain.gateway,
+      sendTransaction: (tx) => {
+        if (!isDeposit(tx)) return chain.gateway.sendTransaction(tx);
+        deposits += 1;
+        return new Promise<Hash>(() => {});
+      },
+    };
+    const tab = origin().tab();
+    const request = () => groupRequest(cash(2n * WAD), [WAD, WAD]);
+    const first = run({ chain: { ...chain, gateway }, group: () => group, store, request, ownership: tab });
+    first.start();
+    await vi.waitFor(() => expect(first.getProgress().stage).toBe("signing"));
+    first.dispose();
+    // the lock manager lets the group's lock go once its request settles
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const second = run({ chain: { ...chain, gateway }, group: () => group, store, request, ownership: tab });
+    second.start();
+    await vi.waitFor(() => expect(second.getProgress().failure?.reason).toBe("prompt-open"));
+
+    expect(deposits).toBe(1);
+    expect(chain.sent).toEqual([]);
+  });
 });
