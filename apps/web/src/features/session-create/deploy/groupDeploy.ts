@@ -233,7 +233,8 @@ export const createGroupDeploy = (args: {
         message:
           resume.blocked ??
           `Session ${index + 1} of the group may already be on chain, and continuing could pay for it twice.`,
-        retryable: !resume.blocked,
+        // Without a lookup nothing can tell the creator it is safe, so the group does not sign it again.
+        retryable: !resume.blocked && args.findSession !== undefined,
       };
     }
     notify();

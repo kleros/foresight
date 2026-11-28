@@ -346,11 +346,14 @@ describe("A resumed group deploys only the members still missing", () => {
     TEST_TIMEOUT,
   );
 
-  it(
-    "holds a member whose hash the node lost when nothing can look the session up",
-    async () => {
+  it.each([
+    ["whose hash the node lost", { droppedParent: 2 }],
+    ["whose wallet prompt was open when the tab closed", { lostParent: 2 }],
+  ])(
+    "holds a member %s when nothing can look the session up, and does not sign it again",
+    async (_, opts) => {
       const storage = createMemoryStorage();
-      const chain = fakeChain({ droppedParent: 2 });
+      const chain = fakeChain(opts);
       const before = groupDriver({ chain, storage, lookup: false });
 
       before.start();
@@ -361,10 +364,12 @@ describe("A resumed group deploys only the members still missing", () => {
       const after = groupDriver({ chain, storage, lookup: false });
       after.start();
       await vi.waitFor(() => expect(after.getProgress()).toMatchObject({ stage: "halted" }), SETTLE);
+      after.retry();
       await settle();
 
       expect(after.getProgress().failure).toMatchObject({
         message: expect.stringContaining("may already be on chain"),
+        retryable: false,
       });
       expect(chain.parents).toHaveLength(2);
     },
