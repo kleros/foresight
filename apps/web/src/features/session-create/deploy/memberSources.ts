@@ -14,10 +14,9 @@ export class LostImagesError extends Error {
 }
 
 /**
- * One member's deploy input. The text is the frozen part's; the shared images
- * are the ones earlier members published, or the files picked now once the
- * gateway no longer serves those; the gallery is the live draft's, the only
- * place a creator can re-add an image lost to a reload.
+ * One member's deploy input: the frozen part's text, the images earlier members published
+ * (the files picked now stand in where the gateway lost them), and the live draft's gallery,
+ * the only place a creator can re-add an image lost to a reload.
  */
 export function memberSources(args: {
   part: SplitPart;

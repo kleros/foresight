@@ -106,10 +106,8 @@ function stableIpfs() {
 }
 
 /**
- * A factory and an indexer over what it opened. Each mined transaction moves
- * the chain clock on a block, and the lookup ignores sessions opened before
- * `since`, as the real indexer does. `holdSend` keeps the nth transaction
- * (1-based) unanswered until `releaseSend()`.
+ * A factory, and an indexer that ignores sessions opened before `since`. Each mined
+ * transaction moves the clock a block. `holdSend` holds the nth send until `releaseSend()`.
  */
 function fakeChain(opts: { holdSend?: number } = {}) {
   const parents: Array<{ metadataUri: string; outcomes: string[] }> = [];
@@ -280,6 +278,35 @@ describe("A stale tab's retry", () => {
 
       expect(chain.sent()).toBe(sent);
       expect(firstOutcomes(chain)).toEqual(MEMBER_FIRSTS);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it.each([
+    ["reset", false],
+    ["reset and split again", true],
+  ])(
+    "does not open a member whose group another tab %s while it was uploading",
+    async (_, splitAgain) => {
+      const storage = createMemoryStorage();
+      const chain = fakeChain();
+      const ipfs = stableIpfs();
+      const tabA = ipfs.gated();
+      const a = groupDriver({ chain, storage, uploader: tabA.uploader });
+      tabA.hold();
+      a.start();
+      await vi.waitFor(() => expect(tabA.reached()).toBe(true), SETTLE);
+
+      const b = groupDriver({ chain, storage, uploader: ipfs.base, groupKey: "key-b", sources: refusingOnce(0) });
+      b.reset();
+      if (splitAgain) b.start();
+      tabA.release();
+
+      await vi.waitFor(
+        () => expect(a.getProgress().failure?.message).toBe("This group was reset in another tab."),
+        SETTLE,
+      );
+      expect(chain.sent()).toBe(0);
     },
     TEST_TIMEOUT,
   );

@@ -43,6 +43,24 @@ describe("A member's deploy input", () => {
     expect(sources.images.icon).toBeUndefined();
   });
 
+  it("offers the hero and icon picked now in place of published ones the gateway lost", () => {
+    const { draft, second } = split();
+    const hero = file("new-hero.jpg");
+    const icon = file("new-icon.png");
+    setImageFile("hero", hero);
+    setImageFile("icon", icon);
+    setImageFile(imageSlot("img-1"), file("portrait.jpg"));
+
+    const sources = memberSources({
+      part: second,
+      images: { hero: "/ipfs/QmHero", icon: "/ipfs/QmIcon" },
+      live: draft,
+      lossAccepted: false,
+    });
+
+    expect(sources.images).toMatchObject({ hero: "/ipfs/QmHero", icon: "/ipfs/QmIcon", fallback: { hero, icon } });
+  });
+
   it("takes the hero picked now while no member has published", () => {
     const { draft, second } = split();
     const hero = file("hero.jpg");
