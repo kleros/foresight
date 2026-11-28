@@ -29,7 +29,7 @@ import { useDraftStore } from "../stores/draftStore";
 import { takenQuestions, useSplitStore } from "../stores/splitStore";
 import { splitDraft, type SplitPart } from "../utils/splitDraft";
 
-export const GROUP_FLOW_ID = "session-create-group";
+const GROUP_FLOW_ID = "session-create-group";
 
 /** The server has no storage, so the first client render must not read it either. */
 const SERVER_PROGRESS: GroupDeployProgress = { stage: "idle", members: [] };

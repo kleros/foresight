@@ -124,10 +124,10 @@ export function createGroupDeploy(args: {
   gateway: TxGateway;
   uploader: MetadataUploader;
   ctx: () => SessionDeployCtx;
-  /** Holds the frozen partition and each member's run. */
+  /** Holds the group's one run, its frozen partition included. */
   storage: FlowRunStorage;
   flowId: string;
-  /** Read once, at the first start; the partition is stored before any member deploys. */
+  /** Read only when no run is stored; the run stores the partition before any member deploys. */
   partition: () => SplitPart[];
   /** One member's deploy input, built from its stored part. */
   sources: (part: SplitPart) => DeploySources;
