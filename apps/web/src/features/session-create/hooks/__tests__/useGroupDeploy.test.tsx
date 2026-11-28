@@ -53,4 +53,56 @@ describe("The group deploy /create holds", () => {
 
     await waitFor(() => expect(result.current.progress.failure?.message).toMatch(/Connect the wallet/));
   });
+
+  it.each([
+    { name: "wallet", account: { address: "0x0000000000000000000000000000000000000002" } },
+    { name: "network", account: { address: DEPLOYER, chainId: 100 } },
+  ])("releases the old driver when the $name changes", async ({ account }) => {
+    const { result, rerender, unmount } = renderHook(() => useGroupDeploy(), { wrapper: strict });
+    const previous = result.current.driver;
+    const dispose = vi.spyOn(previous, "dispose");
+
+    act(() => result.current.startSplit(partQuestions(2)));
+    await waitFor(() => expect(result.current.progress.failure?.message).toMatch(/hero image/));
+
+    rerender();
+    expect(result.current.driver).toBe(previous);
+    expect(dispose).not.toHaveBeenCalled();
+
+    wallet.rendered = account;
+    wallet.live = account;
+    rerender();
+
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(result.current.driver).not.toBe(previous);
+    expect(result.current.progress.stage).toBe("idle");
+
+    const disposeCurrent = vi.spyOn(result.current.driver, "dispose");
+    unmount();
+    expect(disposeCurrent).toHaveBeenCalledOnce();
+  });
+
+  it("releases a hidden page's driver and replaces it when restored from the back-forward cache", async () => {
+    const { result, unmount } = renderHook(() => useGroupDeploy(), { wrapper: strict });
+    const previous = result.current.driver;
+    const dispose = vi.spyOn(previous, "dispose");
+
+    act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
+    expect(result.current.driver).toBe(previous);
+
+    act(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    expect(dispose).toHaveBeenCalledOnce();
+
+    act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    expect(result.current.driver).not.toBe(previous);
+
+    act(() => result.current.startSplit(partQuestions(2)));
+    await waitFor(() => expect(result.current.progress.failure?.message).toMatch(/hero image/));
+
+    const disposeCurrent = vi.spyOn(result.current.driver, "dispose");
+    unmount();
+    expect(disposeCurrent).toHaveBeenCalledOnce();
+    act(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+    expect(disposeCurrent).toHaveBeenCalledOnce();
+  });
 });

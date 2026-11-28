@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { createMemoryStorage, createViemTxGateway, fromWebStorage } from "@foresight/tx-orchestrator";
 import { useAtlasProvider } from "@kleros/kleros-app";
@@ -43,46 +43,47 @@ export function useGroupDeploy(): {
   /** Bumped when the page comes back from the back-forward cache, whose driver was let go of. */
   const [generation, setGeneration] = useState(0);
 
-  const driver = useMemo<GroupDeployDriver>(
-    () =>
-      createGroupDeploy({
-        gateway: createViemTxGateway({
-          client: publicClient,
-          sendTransaction: (tx) => sendTransaction(wagmiConfig, { to: tx.to, data: tx.data, value: tx.value }),
-        }),
-        uploader: createMetadataUploader({
-          uploadImage: (file) => atlasRef.current.uploadFile(file, IMAGE_UPLOAD_ROLE),
-          uploadDocument: (file) => atlasRef.current.uploadFile(file, DOCUMENT_UPLOAD_ROLE),
-          gateway: IPFS_GATEWAY,
-        }),
-        // Read at call time: wagmi signs with whichever account is connected then.
-        ctx: () => {
-          const live = getAccount(wagmiConfig);
-          const liveChain = live.chainId ?? DEFAULT_CHAIN_ID;
-          const liveFactory = sessionFactoryAddress(liveChain);
-          if (!live.address) throw new Error("Connect the wallet you want to deploy from.");
-          if (!liveFactory) throw new Error("There is no session factory on this network.");
-          return { chainId: liveChain, factory: liveFactory, deployer: live.address };
-        },
-        storage: typeof window === "undefined" ? createMemoryStorage() : fromWebStorage(window.localStorage),
-        flowId: "session-create-group",
-        partition: () => {
-          const { draft } = useDraftStore.getState();
-          const taken = split.current;
-          if (!taken || taken.layout !== splitLayout(draft)) {
-            throw new Error("The outcomes changed since the split was confirmed. Confirm it again.");
-          }
-          return splitDraft(draft, { questions: taken.questions });
-        },
-        sources: partSources,
-        // Uncached: viem holds a block number for `cacheTime`.
-        findSession: createIndexerSessionLookup(fetchGraphql, () => publicClient.getBlockNumber({ cacheTime: 0 })),
-        chainTime: async () => Number((await publicClient.getBlock({ blockTag: "latest" })).timestamp),
+  const createDriver = () =>
+    createGroupDeploy({
+      gateway: createViemTxGateway({
+        client: publicClient,
+        sendTransaction: (tx) => sendTransaction(wagmiConfig, { to: tx.to, data: tx.data, value: tx.value }),
       }),
-    // Rebuilt on a wallet change, and for a page back from the back-forward cache.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [address, chainId, generation],
-  );
+      uploader: createMetadataUploader({
+        uploadImage: (file) => atlasRef.current.uploadFile(file, IMAGE_UPLOAD_ROLE),
+        uploadDocument: (file) => atlasRef.current.uploadFile(file, DOCUMENT_UPLOAD_ROLE),
+        gateway: IPFS_GATEWAY,
+      }),
+      // Read at call time: wagmi signs with whichever account is connected then.
+      ctx: () => {
+        const live = getAccount(wagmiConfig);
+        const liveChain = live.chainId ?? DEFAULT_CHAIN_ID;
+        const liveFactory = sessionFactoryAddress(liveChain);
+        if (!live.address) throw new Error("Connect the wallet you want to deploy from.");
+        if (!liveFactory) throw new Error("There is no session factory on this network.");
+        return { chainId: liveChain, factory: liveFactory, deployer: live.address };
+      },
+      storage: typeof window === "undefined" ? createMemoryStorage() : fromWebStorage(window.localStorage),
+      flowId: "session-create-group",
+      partition: () => {
+        const { draft } = useDraftStore.getState();
+        const taken = split.current;
+        if (!taken || taken.layout !== splitLayout(draft)) {
+          throw new Error("The outcomes changed since the split was confirmed. Confirm it again.");
+        }
+        return splitDraft(draft, { questions: taken.questions });
+      },
+      sources: partSources,
+      // Uncached: viem holds a block number for `cacheTime`.
+      findSession: createIndexerSessionLookup(fetchGraphql, () => publicClient.getBlockNumber({ cacheTime: 0 })),
+      chainTime: async () => Number((await publicClient.getBlock({ blockTag: "latest" })).timestamp),
+    });
+
+  const [active, setActive] = useState(() => ({ address, chainId, generation, driver: createDriver() }));
+  if (active.address !== address || active.chainId !== chainId || active.generation !== generation) {
+    setActive({ address, chainId, generation, driver: createDriver() });
+  }
+  const { driver } = active;
 
   useEffect(() => {
     // A closed tab lets go of the group's claim at once, unless a wallet prompt is still open.
