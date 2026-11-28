@@ -5,7 +5,6 @@ import { branchBoundSources, branchBounds, branchBoundsWei, branchQuestion, bran
 import { OUTCOME_PLACEHOLDER } from "./composeMarketName";
 import { scaleToWei } from "./scaleToWei";
 import { MAX_BRANCH_TOKEN_BYTES, tokenByteLength } from "./slugToken";
-import { MAX_SESSION_OUTCOMES, splitVerdict } from "./splitDraft";
 import { carriesMultiplier, findUnit, isListedUnit } from "./units";
 import type { DraftAssessment, DraftIssue, OutcomeDraft, SessionDraft } from "../types/draft";
 
@@ -78,14 +77,6 @@ function branchBoundsOk(draft: SessionDraft, o: OutcomeDraft): boolean {
   return lower !== null && upper !== null && lower < upper;
 }
 
-/** What is wrong with a decision question, or null when Reality.eth can ask it. */
-export function decisionQuestionIssue(question: string): string | null {
-  if (!question.trim()) return "The decision has no question.";
-  if (hasBrackets(question)) return "The decision contains square brackets, which are reserved for the unit.";
-  if (breaksTheOracleQuestion(question)) return `The decision contains a quote or a backslash, which ${ORACLE_ADVICE}`;
-  return null;
-}
-
 export function assessDraft(draft: SessionDraft, now: Date): DraftAssessment {
   const issues: DraftIssue[] = [];
   const warnings: DraftIssue[] = [];
@@ -93,16 +84,13 @@ export function assessDraft(draft: SessionDraft, now: Date): DraftAssessment {
   const warn = (step: DraftIssue["step"], text: string) => warnings.push({ step, text });
 
   // Step 1: decision market
-  const nameIssue = decisionQuestionIssue(draft.name);
-  if (nameIssue) add(1, nameIssue);
-  if (draft.outcomes.length < 2) add(1, "A decision needs at least two outcomes.");
-  if (splitVerdict(draft).kind === "blocked") {
-    add(
-      1,
-      `A single-winner decision holds at most ${MAX_SESSION_OUTCOMES} outcomes. ` +
-        "Remove some, or make it multi-categorical so it can be split.",
-    );
+  if (!draft.name.trim()) add(1, "The decision has no question.");
+  else if (hasBrackets(draft.name)) {
+    add(1, "The decision contains square brackets, which are reserved for the unit.");
+  } else if (breaksTheOracleQuestion(draft.name)) {
+    add(1, `The decision contains a quote or a backslash, which ${ORACLE_ADVICE}`);
   }
+  if (draft.outcomes.length < 2) add(1, "A decision needs at least two outcomes.");
   if (draft.outcomes.some((o) => !o.label.trim())) add(1, "An outcome is unnamed.");
   const unquotable = draft.outcomes.find((o) => breaksTheOracleQuestion(o.label));
   if (unquotable) {

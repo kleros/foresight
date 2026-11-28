@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { Accordion, Button, Copiable, CustomTimeline } from "@kleros/ui-components-library";
 import clsx from "clsx";
@@ -15,19 +15,14 @@ import { LIQUIDITY_CLOSED_REASON } from "@/config/liquidity";
 import { paths } from "@/config/paths";
 import { seerMarketUrl } from "@/config/site";
 
-import { GroupDeployPanel } from "./GroupDeployPanel";
 import { RecoveredRunBanner } from "./RecoveredRunBanner";
 import { SectionHeader } from "./SectionHeader";
-import { SplitOffer } from "./SplitOffer";
 import { TxHashLink } from "./TxHashLink";
-import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
 import type { MarketDeployState, SessionDeployDriver, SessionDeployProgress } from "../deploy/types";
 import { useDraftStore } from "../stores/draftStore";
-import { takenQuestions, useSplitStore } from "../stores/splitStore";
 import type { DraftAssessment } from "../types/draft";
 import { branchDisplayName, branchMarketName } from "../utils/branchFields";
 import { stagesFor, unfinished, type DeployStage, type StageState } from "../utils/deployStages";
-import { SPLIT_OFFER_VARIANT, splitVerdict } from "../utils/splitDraft";
 
 const MARKET_STATE: Record<
   MarketDeployState,
@@ -110,7 +105,6 @@ export function DeployStep({
   signedIn,
   signInSlot,
   gateway,
-  group,
 }: {
   assessment: DraftAssessment;
   active: boolean;
@@ -122,22 +116,8 @@ export function DeployStep({
   signInSlot: React.ReactNode;
   /** Where the uploaded files are read back from. */
   gateway: string;
-  /** The deploy of a split draft. Without it a split is offered but cannot start. */
-  group?: {
-    driver: GroupDeployDriver;
-    progress: GroupDeployProgress;
-    startSplit: (questions: string[]) => void;
-  };
 }) {
   const { draft } = useDraftStore();
-  const { taken } = useSplitStore();
-  const [askingSplit, setAskingSplit] = useState(false);
-  const verdict = splitVerdict(draft);
-  const variant = SPLIT_OFFER_VARIANT;
-  const confirmedSplit = takenQuestions(taken, draft);
-  // A stored group is the screen's subject until it is reset, whatever the draft now says.
-  const groupHeld = !!group && (group.progress.members.length > 0 || group.progress.stage !== "idle");
-  const awaitingSplit = verdict.kind === "split" && variant === "inline" && !confirmedSplit;
   const unit = draft.unit.trim();
   const hasMissing = assessment.issues.length > 0;
   const closesAt = utcInstant(draft.decisionDate, draft.decisionTime);
@@ -247,7 +227,7 @@ export function DeployStep({
         body: "Everything you have typed stays in this browser until you deploy.",
         slot: walletSlot,
       }
-    : !signedIn && !progress.metadataUri && !groupHeld
+    : !signedIn && !progress.metadataUri
       ? {
           title: "Sign in to continue.",
           body: "Your images and session details are uploaded when you deploy, and signing in is what allows that.",
@@ -261,7 +241,7 @@ export function DeployStep({
         step={5}
         kicker="Deploy"
         title="Sign it into existence"
-        ok={progress.stage === "complete" || group?.progress.stage === "complete"}
+        ok={progress.stage === "complete"}
         active={active}
       />
 
@@ -276,54 +256,22 @@ export function DeployStep({
       ) : null}
 
       <div className="fs-card flex flex-col gap-6 px-8 py-7">
-        {groupHeld ? null : (
-          <div>
-            <div className="type-label text-fs-text-secondary pb-3">Deploy progress</div>
-            <div className="fs-narrative" role="status" aria-live="polite">
-              <CustomTimeline items={[timelineItem(stages[0]), ...stages.slice(1).map((s) => timelineItem(s))]} />
-            </div>
+        <div>
+          <div className="type-label text-fs-text-secondary pb-3">Deploy progress</div>
+          <div className="fs-narrative" role="status" aria-live="polite">
+            <CustomTimeline items={[timelineItem(stages[0]), ...stages.slice(1).map((s) => timelineItem(s))]} />
           </div>
-        )}
+        </div>
 
-        {groupHeld && group ? (
-          <GroupDeployPanel progress={group.progress} driver={group.driver} blocked={!!blocker} />
-        ) : null}
-
-        {progress.stage === "idle" && !groupHeld ? (
+        {progress.stage === "idle" ? (
           <div className="flex flex-wrap items-center gap-4">
-            <Button
-              text="Deploy"
-              isDisabled={hasMissing || !!blocker || awaitingSplit}
-              onPress={() => {
-                if (verdict.kind !== "split") driver.start();
-                else if (variant === "dialog") setAskingSplit(true);
-                else if (confirmedSplit) group?.startSplit(confirmedSplit);
-              }}
-            />
+            <Button text="Deploy" isDisabled={hasMissing || !!blocker} onPress={() => driver.start()} />
             {hasMissing ? (
               <span className="type-label text-fs-tone-warning">
                 {assessment.issues.length} unresolved above. The rail marks which.
               </span>
-            ) : awaitingSplit ? (
-              <span className="type-label text-fs-tone-warning">
-                Too many outcomes for one session. Confirm the split in step 1 first.
-              </span>
-            ) : verdict.kind === "split" && confirmedSplit ? (
-              <span className="type-label text-fs-text-secondary">Deploys as {verdict.parts} sessions.</span>
             ) : null}
           </div>
-        ) : null}
-
-        {askingSplit ? (
-          <SplitOffer
-            variant="dialog"
-            draft={draft}
-            onConfirm={(questions) => {
-              setAskingSplit(false);
-              group?.startSplit(questions);
-            }}
-            onCancel={() => setAskingSplit(false)}
-          />
         ) : null}
 
         {/* The recovered-run banner below says all this and offers the actions,
