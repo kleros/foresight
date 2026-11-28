@@ -552,6 +552,7 @@ export const createGroupDeploy = (args: {
 
   function begin() {
     if (disposed || uploading || sending > 0) return;
+    if (member && !failure && member.driver.getProgress().stage !== "halted") return;
     epoch += 1;
     const token = epoch;
     failure = undefined;
@@ -603,7 +604,7 @@ export const createGroupDeploy = (args: {
     retry: begin,
 
     reset() {
-      if (disposed || uploading || sending > 0) return;
+      if (disposed || sending > 0) return;
       if (!claim.take()) {
         failure = { message: `${ELSEWHERE} Stop it there before starting over.`, retryable: true };
         follow();
@@ -611,6 +612,7 @@ export const createGroupDeploy = (args: {
         return;
       }
       epoch += 1;
+      uploading = false;
       stopPolling();
       dropMember();
       const stored = read();
