@@ -44,7 +44,7 @@ export function GroupDeployPanel({
   const { members, failure, stage } = progress;
   const created = members.filter((m) => m.state === "success").length;
   const mismatch = otherWallet(progress, live);
-  const cannotSign = blocked || mismatch;
+  const cannotSign = blocked || mismatch || !!progress.busy;
 
   return (
     <div className="flex flex-col gap-4">

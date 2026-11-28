@@ -1,0 +1,376 @@
+import type { SessionMetadataDocument } from "@foresight/session-metadata";
+import {
+  createMemoryStorage,
+  decodeState,
+  type FlowRunStorage,
+  type PersistedFlowRun,
+} from "@foresight/tx-orchestrator";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  ctxOf,
+  groupChain,
+  groupDriver,
+  OTHER_WALLET,
+  outcomesOf,
+  partition,
+  SETTLE,
+  sharedLock,
+  sources,
+  TEST_TIMEOUT,
+} from "./support/groupHarness";
+import { DEPLOYER } from "../../flow/__tests__/support/chainLogs";
+import { NOW_MS } from "../../flow/__tests__/support/deployFixtures";
+import { fakeIpfs } from "../../flow/__tests__/support/ipfs";
+import type { GroupDeploySnapshot } from "../../flow/groupPlan";
+import type { SessionDeployCtx } from "../../flow/types";
+import type { SplitPart } from "../../utils/splitDraft";
+import type { GroupDeployDriver } from "../groupDeploy";
+
+type Record = PersistedFlowRun<GroupDeploySnapshot, SessionDeployCtx>;
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Storage that refuses every write from the first one `breaksAt` matches, until healed. */
+function flakyStorage(breaksAt: (record: Record) => boolean) {
+  const inner = createMemoryStorage();
+  let broken = false;
+  let healed = false;
+  const storage: FlowRunStorage = {
+    ...inner,
+    setItem(key, value) {
+      if (!healed && (broken || breaksAt(decodeState(value) as Record))) {
+        broken = true;
+        throw new Error("QuotaExceededError");
+      }
+      inner.setItem(key, value);
+    },
+  };
+  return { storage, heal: () => void (healed = true), broken: () => broken };
+}
+
+const outcomeOf = (record: Record, stepId: string) => record.steps.find((s) => s.stepId === stepId)?.outcome.status;
+
+/** Every published group document, counted by its key and place. */
+function documentsByPlace(ipfs: ReturnType<typeof fakeIpfs>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of ipfs.stored.values()) {
+    const group = typeof value === "object" ? (value as Partial<SessionMetadataDocument>).group : undefined;
+    if (!group) continue;
+    const place = `${group.key}#${group.index}`;
+    counts.set(place, (counts.get(place) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function expectThreeForThree(chain: ReturnType<typeof groupChain>, ipfs: ReturnType<typeof fakeIpfs>) {
+  expect(chain.parents.map((p) => p.outcomes)).toEqual(partition("key-a").map(outcomesOf));
+  expect([...documentsByPlace(ipfs).entries()].sort()).toEqual([
+    ["key-a#0", 1],
+    ["key-a#1", 1],
+    ["key-a#2", 1],
+  ]);
+}
+
+/** Waits for `stage` with no action left under way. */
+const settle = (driver: GroupDeployDriver, stage: string) =>
+  vi.waitFor(() => expect(driver.getProgress()).toMatchObject({ stage, busy: false }), SETTLE);
+
+describe("A group whose storage refuses a write, reloaded", () => {
+  it.each([
+    {
+      name: "the write of member 2's confirmed parent",
+      breaksAt: (r: Record) => outcomeOf(r, "m1/parent") === "confirmed",
+      held: undefined,
+    },
+    {
+      name: "the write that folds in member 2's session id",
+      breaksAt: (r: Record) => r.snapshot.members[1]?.sessionId !== undefined,
+      held: undefined,
+    },
+    {
+      name: "every write from member 2's last batch's submitted write onward",
+      breaksAt: (r: Record) => outcomeOf(r, "m1/children-2") === "submitted",
+      held: "unknown" as const,
+    },
+  ])(
+    "deploys three parents for three after $name",
+    async ({ breaksAt, held }) => {
+      const flaky = flakyStorage(breaksAt);
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      const before = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, findSession: chain.lookup });
+
+      before.start();
+      await settle(before, "halted");
+      expect(flaky.broken()).toBe(true);
+      expect(chain.parents).toHaveLength(2);
+      before.dispose();
+      flaky.heal();
+
+      const after = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, findSession: chain.lookup });
+      after.start();
+      if (held) {
+        // A prompt that was open when the page went: held, and never continued unasked.
+        await settle(after, "halted");
+        expect(after.getProgress().held).toBe(held);
+        expect(after.getProgress().failure?.message).toMatch(/Reject that prompt/);
+        after.retry();
+      }
+      await settle(after, "complete");
+
+      expectThreeForThree(chain, ipfs);
+      expect(after.getProgress().members.map((m) => m.state)).toEqual(["success", "success", "success"]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("Two tabs on one group", () => {
+  it(
+    "keeps a stale tab from continuing a group the other tab completed",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      const lock = sharedLock();
+      const a = groupDriver({ gateway: chain.gateway(), storage, ipfs, ownership: lock.tab("a") });
+      const b = groupDriver({ gateway: chain.gateway(), storage, ipfs, ownership: lock.tab("b") });
+
+      a.start();
+      await settle(a, "complete");
+      b.sync();
+      b.start();
+      await vi.waitFor(() => expect(b.getProgress().elsewhere).toBe(true), SETTLE);
+
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "keeps the second tab out while the first's failed start holds the claim, then lets the first retry",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      const lock = sharedLock();
+      let heroReady = false;
+      const heroFirst = (part: SplitPart) => {
+        if (!heroReady) throw new Error("Pick a hero image before deploying.");
+        return sources(part);
+      };
+      const a = groupDriver({ gateway: chain.gateway(), storage, ipfs, sources: heroFirst, ownership: lock.tab("a") });
+      const b = groupDriver({ gateway: chain.gateway(), storage, ipfs, sources: heroFirst, ownership: lock.tab("b") });
+
+      a.start();
+      await vi.waitFor(() => expect(a.getProgress().failure?.message).toMatch(/hero image/), SETTLE);
+      expect(a.getProgress().members).toHaveLength(0);
+      heroReady = true;
+
+      b.start();
+      await vi.waitFor(() => expect(b.getProgress().elsewhere).toBe(true), SETTLE);
+      a.retry();
+      await settle(a, "complete");
+
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "keeps the second tab from resuming while the first's prompt is open",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ holdParent: 2 });
+      const lock = sharedLock();
+      const a = groupDriver({ gateway: chain.gateway(), storage, ipfs, ownership: lock.tab("a") });
+      const b = groupDriver({ gateway: chain.gateway(), storage, ipfs, ownership: lock.tab("b") });
+
+      a.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      b.start();
+      await vi.waitFor(() => expect(b.getProgress().elsewhere).toBe(true), SETTLE);
+      b.retry();
+      chain.approve();
+      await settle(a, "complete");
+
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "holds a member whose prompt outlived its page, and continues it only when asked",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ holdParent: 2 });
+      const lock = sharedLock();
+      const a = groupDriver({ gateway: chain.gateway(), storage, ipfs, ownership: lock.tab("a") });
+
+      a.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      // The page goes, and the browser lets go of its lock; the prompt stays open.
+      a.dispose();
+      lock.close("a");
+
+      const b = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: chain.lookup,
+        ownership: lock.tab("b"),
+      });
+      b.start();
+      await settle(b, "halted");
+      expect(b.getProgress().held).toBe("unknown");
+      expect(b.getProgress().failure?.message).toMatch(/Reject that prompt in your wallet/);
+      const sent = chain.sent();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(chain.sent()).toBe(sent);
+      expect(b.getProgress().stage).toBe("halted");
+
+      chain.refuse();
+      b.retry();
+      await settle(b, "complete");
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A group left past the run's lifetime", () => {
+  it(
+    "resumes 73 hours after a confirmed member",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ refuse: (fn, ask) => fn === "openPhasedSession" && ask === 4 });
+      let clock = NOW_MS;
+      const before = groupDriver({ gateway: chain.gateway(), storage, ipfs, now: () => clock });
+      before.start();
+      await settle(before, "halted");
+      expect(chain.parents).toHaveLength(1);
+      before.dispose();
+
+      clock += 73 * HOUR_MS;
+      const after = groupDriver({ gateway: chain.gateway(), storage, ipfs, now: () => clock });
+      expect(after.getProgress().members).toHaveLength(3);
+      after.start();
+      await settle(after, "complete");
+
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "still holds a member 73 hours on when nothing but the hold is stored",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ holdParent: 1 });
+      const lock = sharedLock();
+      let clock = NOW_MS;
+      const a = groupDriver({ gateway: chain.gateway(), storage, ipfs, now: () => clock, ownership: lock.tab("a") });
+      a.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      a.dispose();
+      lock.close("a");
+      chain.refuse();
+
+      const b = groupDriver({ gateway: chain.gateway(), storage, ipfs, now: () => clock, ownership: lock.tab("b") });
+      b.start();
+      await settle(b, "halted");
+      expect(b.getProgress().held).toBe("unknown");
+      b.dispose();
+      lock.close("b");
+
+      clock += 73 * HOUR_MS;
+      const c = groupDriver({ gateway: chain.gateway(), storage, ipfs, now: () => clock, ownership: lock.tab("c") });
+      expect(c.getProgress().members).toHaveLength(3);
+      c.start();
+      await settle(c, "halted");
+      expect(c.getProgress().held).toBe("unknown");
+      c.retry();
+      await settle(c, "complete");
+
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A group whose wallet switches after member 2", () => {
+  it(
+    "refuses every send from the other wallet, then completes from the first",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      let switched = false;
+      let back = false;
+      let driver: GroupDeployDriver | undefined;
+      const ctx = () => {
+        if (!switched && driver?.getProgress().members[1]?.state === "success") switched = true;
+        return ctxOf(switched && !back ? OTHER_WALLET : DEPLOYER);
+      };
+      driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, ctx });
+
+      driver.start();
+      await settle(driver, "halted");
+      expect(driver.getProgress().failure).toMatchObject({
+        retryable: true,
+        message: expect.stringMatching(/Switch back/),
+      });
+      expect(chain.parents).toHaveLength(2);
+
+      driver.retry();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(driver.getProgress().stage).toBe("halted");
+      expect(chain.parents).toHaveLength(2);
+
+      back = true;
+      driver.retry();
+      await settle(driver, "complete");
+
+      expectThreeForThree(chain, ipfs);
+      expect(chain.parents.every((p) => p.from === DEPLOYER)).toBe(true);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A group let go of while its documents upload", () => {
+  it.each(["dispose", "reset"] as const)(
+    "signs nothing after a %s",
+    async (action) => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const uploader = {
+        ...ipfs.uploader,
+        uploadJson: async (name: string, value: unknown) => {
+          await gate;
+          return ipfs.uploader.uploadJson(name, value);
+        },
+      };
+      const driver = groupDriver({ gateway: chain.gateway(), storage, ipfs: { ...ipfs, uploader } });
+
+      driver.start();
+      await vi.waitFor(() => expect(driver.getProgress().preparing).toBe(true), SETTLE);
+      driver[action]();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(chain.sent()).toBe(0);
+      expect(storage.keys()).toEqual([]);
+      expect(driver.getProgress().members).toHaveLength(0);
+    },
+    TEST_TIMEOUT,
+  );
+});

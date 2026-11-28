@@ -55,6 +55,8 @@ export type GroupDeployProgress = {
   ctx?: SessionDeployCtx;
   /** Another tab holds the group: nothing here can sign or discard it. */
   elsewhere?: boolean;
+  /** An action is under way; another press is ignored until it ends. */
+  busy?: boolean;
 };
 
 export type GroupDeployDriver = {
@@ -157,6 +159,7 @@ export function createGroupDeploy(args: {
   let letGoWhenFree = false;
   let openPrompts = 0;
   let acting: { token: number } | null = null;
+  const busy = () => acting !== null && acting.token === token;
   let preparing = false;
   /** A stop with no run behind it: a failed prepare, recover or claim. */
   let failure: DeployFailure | undefined;
@@ -241,6 +244,7 @@ export function createGroupDeploy(args: {
         failure,
         preparing,
         elsewhere,
+        busy: busy(),
       };
     }
 
@@ -269,6 +273,7 @@ export function createGroupDeploy(args: {
       blocked,
       ctx: source.ctx,
       elsewhere,
+      busy: busy(),
     };
   }
   cached = buildProgress();
@@ -284,6 +289,7 @@ export function createGroupDeploy(args: {
     const mine = token;
     const marker = { token: mine };
     acting = marker;
+    notify();
     void (async () => {
       if (!release) {
         const taken = await ownership.claim(flowId);
@@ -306,7 +312,9 @@ export function createGroupDeploy(args: {
         if (mine === token) report({ message: describeTxError(error), retryable: true });
       })
       .finally(() => {
-        if (acting === marker) acting = null;
+        if (acting !== marker) return;
+        acting = null;
+        notify();
       });
   }
 

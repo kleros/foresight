@@ -17,7 +17,7 @@ import { fakeIpfs } from "../../../flow/__tests__/support/ipfs";
 import { CHILD_BATCH_SIZE } from "../../../flow/params";
 import type { DeployedMarkets, SessionDeployCtx, SessionLookup } from "../../../flow/types";
 import type { SplitPart } from "../../../utils/splitDraft";
-import { createGroupDeploy, type GroupDeployDriver } from "../../groupDeploy";
+import { createGroupDeploy, type GroupDeployDriver, type GroupOwnership } from "../../groupDeploy";
 import type { DeploySources } from "../../orchestratedDriver";
 import { toDeployInput, toMetadataInput } from "../../toDeployInput";
 
@@ -218,6 +218,7 @@ export function groupDriver(args: {
   ctx?: () => SessionDeployCtx;
   findSession?: SessionLookup;
   now?: () => number;
+  ownership?: GroupOwnership;
 }): GroupDeployDriver {
   return createGroupDeploy({
     gateway: args.gateway,
@@ -228,7 +229,34 @@ export function groupDriver(args: {
     partition: args.partition ?? (() => partition("key-a")),
     sources: args.sources ?? sources,
     findSession: args.findSession,
+    ownership: args.ownership,
     now: args.now ?? (() => NOW_MS),
     chainTime: () => Promise.resolve(Math.floor(NOW_MS / 1000)),
   });
+}
+
+/**
+ * One lock shared by several tabs' ownership ports. `close` lets go of a tab's
+ * claim the way a browser does when its page goes away.
+ */
+export function sharedLock() {
+  let holder: string | null = null;
+  return {
+    tab(name: string): GroupOwnership {
+      return {
+        async claim() {
+          if (holder !== null) return null;
+          holder = name;
+          return () => {
+            if (holder === name) holder = null;
+          };
+        },
+        heldHere: () => holder === name,
+      };
+    },
+    close(name: string) {
+      if (holder === name) holder = null;
+    },
+    holder: () => holder,
+  };
 }
