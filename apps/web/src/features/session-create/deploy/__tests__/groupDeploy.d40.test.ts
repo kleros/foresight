@@ -82,24 +82,35 @@ describe("A group whose storage refuses a write, reloaded", () => {
       name: "the write of member 2's confirmed parent",
       breaksAt: (r: Record) => outcomeOf(r, "m1/parent") === "confirmed",
       held: undefined,
+      lookup: true,
     },
     {
       name: "the write that folds in member 2's session id",
       breaksAt: (r: Record) => r.snapshot.members[1]?.sessionId !== undefined,
       held: undefined,
+      lookup: true,
+    },
+    {
+      // The receipt alone has to give the session id back.
+      name: "the write that folds in member 2's session id, with no indexer",
+      breaksAt: (r: Record) => r.snapshot.members[1]?.sessionId !== undefined,
+      held: undefined,
+      lookup: false,
     },
     {
       name: "every write from member 2's last batch's submitted write onward",
       breaksAt: (r: Record) => outcomeOf(r, "m1/children-2") === "submitted",
       held: "unknown" as const,
+      lookup: true,
     },
   ])(
     "deploys three parents for three after $name",
-    async ({ breaksAt, held }) => {
+    async ({ breaksAt, held, lookup }) => {
       const flaky = flakyStorage(breaksAt);
       const ipfs = fakeIpfs();
       const chain = groupChain();
-      const before = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, findSession: chain.lookup });
+      const findSession = lookup ? chain.lookup : undefined;
+      const before = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, findSession });
 
       before.start();
       await settle(before, "halted");
@@ -108,7 +119,7 @@ describe("A group whose storage refuses a write, reloaded", () => {
       before.dispose();
       flaky.heal();
 
-      const after = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, findSession: chain.lookup });
+      const after = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, findSession });
       after.start();
       if (held) {
         // A prompt that was open when the page went: held, and never continued unasked.
@@ -331,14 +342,62 @@ describe("A group left past the run's lifetime", () => {
 
       clock += 73 * HOUR_MS;
       const c = groupDriver({ gateway: chain.gateway(), storage, ipfs, now: () => clock, ownership: lock.tab("c") });
+      expect(c.getProgress()).toMatchObject({ stage: "halted", held: "unknown" });
       expect(c.getProgress().members).toHaveLength(3);
-      c.start();
-      await settle(c, "halted");
-      expect(c.getProgress().held).toBe("unknown");
+      // One Continue on the hold read from storage is enough.
       c.retry();
       await settle(c, "complete");
 
       expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A member whose transaction no node knows", () => {
+  it(
+    "is held after a reload, and continued once it lands without a second parent",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ dropParent: 2 });
+      const before = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: chain.lookup });
+      before.start();
+      await vi.waitFor(() => expect(chain.droppedOut()).toBe(true), SETTLE);
+      before.dispose();
+
+      const after = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: chain.lookup });
+      const sent = chain.sent();
+      after.start();
+      await settle(after, "halted");
+      expect(after.getProgress().held).toBe("dropped");
+      expect(chain.sent()).toBe(sent);
+      expect(chain.parents).toHaveLength(1);
+
+      chain.land();
+      after.retry();
+      await settle(after, "complete");
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A completed group", () => {
+  it(
+    "is gone from storage, so the next visit starts from the draft",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      const first = groupDriver({ gateway: chain.gateway(), storage, ipfs });
+      first.start();
+      await settle(first, "complete");
+      first.dispose();
+
+      const next = groupDriver({ gateway: chain.gateway(), storage, ipfs });
+      expect(next.getProgress()).toMatchObject({ stage: "idle", members: [] });
+      expect(storage.keys()).toEqual([]);
     },
     TEST_TIMEOUT,
   );

@@ -61,25 +61,28 @@ const takeSplit = (questions: string[]) =>
   act(() => useSplitStore.getState().take(useDraftStore.getState().draft, questions));
 
 describe("The group deploy /create holds", () => {
-  it("deploys the questions confirmed when Deploy is pressed again, not those of a failed start", async () => {
-    const { result } = renderHook(() => useGroupDeploy(), { wrapper: strict });
+  it.each(["start", "retry"] as const)(
+    "deploys the questions confirmed when %s is pressed again, not those of a failed start",
+    async (press) => {
+      const { result } = renderHook(() => useGroupDeploy(), { wrapper: strict });
 
-    takeSplit(["Typo questoin 1?", "Question 2?"]);
-    act(() => result.current.driver.start());
-    // No hero image was picked, so the start stops before anything is uploaded.
-    await waitFor(() => expect(result.current.progress.failure?.message).toMatch(/hero image/));
-    expect(result.current.progress.members).toHaveLength(0);
-    expect(ipfs.documents).toHaveLength(0);
+      takeSplit(["Typo questoin 1?", "Question 2?"]);
+      act(() => result.current.driver.start());
+      // No hero image was picked, so the start stops before anything is uploaded.
+      await waitFor(() => expect(result.current.progress.failure?.message).toMatch(/hero image/));
+      expect(result.current.progress.members).toHaveLength(0);
+      expect(ipfs.documents).toHaveLength(0);
 
-    takeSplit(["Fixed question 1?", "Question 2?"]);
-    setImageFile("hero", new File(["hero"], "hero.jpg", { type: "image/jpeg" }));
-    await waitFor(() => expect(result.current.progress.busy).toBeFalsy());
-    act(() => result.current.driver.start());
+      takeSplit(["Fixed question 1?", "Question 2?"]);
+      setImageFile("hero", new File(["hero"], "hero.jpg", { type: "image/jpeg" }));
+      await waitFor(() => expect(result.current.progress.busy).toBeFalsy());
+      act(() => result.current.driver[press]());
 
-    await waitFor(() =>
-      expect(result.current.progress.members.map((m) => m.question)).toEqual(["Fixed question 1?", "Question 2?"]),
-    );
-  });
+      await waitFor(() =>
+        expect(result.current.progress.members.map((m) => m.question)).toEqual(["Fixed question 1?", "Question 2?"]),
+      );
+    },
+  );
 
   it("refuses a Deploy once the split is withdrawn, and uploads nothing", async () => {
     setImageFile("hero", new File(["hero"], "hero.jpg", { type: "image/jpeg" }));

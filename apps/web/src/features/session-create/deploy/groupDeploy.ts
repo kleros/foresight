@@ -29,7 +29,7 @@ import {
 } from "../flow/groupPlan";
 import { deployMode } from "../flow/params";
 import { STEP_ID, witnessSession } from "../flow/plan";
-import { publishSessionMetadata, type ImageSource } from "../flow/publish";
+import { publishSessionMetadata } from "../flow/publish";
 import type { SessionDeployCtx, SessionDeploySnapshot, SessionLookup } from "../flow/types";
 import type { SplitPart } from "../utils/splitDraft";
 
@@ -318,11 +318,6 @@ export function createGroupDeploy(args: {
       });
   }
 
-  async function uploadShared(image: ImageSource | undefined): Promise<string | undefined> {
-    if (image === undefined || typeof image === "string") return image;
-    return args.uploader.uploadFile(image);
-  }
-
   async function prepare(mine: number) {
     report(undefined);
     preparing = true;
@@ -336,17 +331,15 @@ export function createGroupDeploy(args: {
       ctx = args.ctx();
       const startedAt = await chainTime();
       const sources = parts.map((part) => args.sources(part));
-      const first = sources[0]!.images;
-      const hero = await uploadShared(first.hero);
-      const icon = await uploadShared(first.icon);
+      const uploader = onceEachFile(args.uploader);
       const members: SessionDeploySnapshot[] = [];
       for (const [index, part] of parts.entries()) {
         if (mine !== token) return;
         const own = sources[index]!;
         const metadata = { ...own.metadata, group: part.group };
         const published = await publishSessionMetadata({
-          uploader: args.uploader,
-          images: { hero: hero!, icon, gallery: own.images.gallery },
+          uploader,
+          images: own.images,
           metadata,
         });
         members.push({
@@ -499,6 +492,15 @@ export function createGroupDeploy(args: {
     if (run.status === "paused") await orchestrator.resume();
   }
 
+  async function continueRun(mine: number) {
+    const run = orchestrator.getRun();
+    if (run?.status !== "paused") return;
+    report(undefined);
+    if (run.snapshot.hold) setHold(undefined);
+    if (!(await witnessMissing(mine))) return;
+    await decide(mine);
+  }
+
   function startOrRecover(mine: number) {
     const stored = store.load<GroupDeploySnapshot, SessionDeployCtx>(flowId);
     return stored ? recover(mine, stored) : prepare(mine);
@@ -512,13 +514,15 @@ export function createGroupDeploy(args: {
 
     retry() {
       claimed(async (mine) => {
-        const run = orchestrator.getRun();
-        if (!run) return startOrRecover(mine);
-        if (run.status !== "paused") return;
-        report(undefined);
-        if (run.snapshot.hold) setHold(undefined);
-        if (!(await witnessMissing(mine))) return;
-        await decide(mine);
+        if (!orchestrator.getRun()) {
+          const stored = store.load<GroupDeploySnapshot, SessionDeployCtx>(flowId);
+          if (!stored) return prepare(mine);
+          await recover(mine, stored);
+          // The stored hold was on screen when this was pressed, so the press continues past it.
+          const held = orchestrator.getRun()?.snapshot.hold;
+          if (mine !== token || !held || held.stepId !== stored.snapshot.hold?.stepId) return;
+        }
+        await continueRun(mine);
       });
     },
 
@@ -551,6 +555,21 @@ export function createGroupDeploy(args: {
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+  };
+}
+
+/** Every member's documents name the same hero and icon, so each file is uploaded once per start. */
+function onceEachFile(uploader: MetadataUploader): MetadataUploader {
+  const uploads = new Map<File, Promise<string>>();
+  return {
+    ...uploader,
+    uploadFile(file) {
+      const known = uploads.get(file);
+      if (known) return known;
+      const upload = uploader.uploadFile(file);
+      uploads.set(file, upload);
+      return upload;
     },
   };
 }
