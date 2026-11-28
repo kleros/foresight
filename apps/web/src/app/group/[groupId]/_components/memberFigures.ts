@@ -6,7 +6,7 @@ import { sessionPortfolio } from "@/features/sessions/utils/sessionPortfolio";
 import { traded } from "@/app/market/[parentMarket]/_components/useRealisedPnl";
 import type { ParentResolution } from "@/types/sessionResolution";
 
-import type { Settlement } from "./useSettlement";
+import type { Settlement } from "./settlement";
 
 export type Known<T> = T | "unread" | "failed";
 
