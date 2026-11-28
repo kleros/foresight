@@ -143,6 +143,7 @@ export function GroupDeployPanel({
       {stage === "idle" && members.length > 0 ? (
         <div className="flex flex-wrap items-center gap-4">
           <Button text="Continue" isDisabled={cannotSign} onPress={() => driver.start()} />
+          <Button text="Start over" small variant="secondary" onPress={() => driver.reset()} />
           <span className="type-caption text-fs-text-secondary">
             {created} of {members.length} sessions are on chain. Continuing deploys only the rest.
           </span>
