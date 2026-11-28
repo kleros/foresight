@@ -5,6 +5,7 @@ import { branchBoundSources, branchBounds, branchBoundsWei, branchQuestion, bran
 import { OUTCOME_PLACEHOLDER } from "./composeMarketName";
 import { scaleToWei } from "./scaleToWei";
 import { MAX_BRANCH_TOKEN_BYTES, tokenByteLength } from "./slugToken";
+import { MAX_SESSION_OUTCOMES, splitVerdict } from "./splitDraft";
 import { carriesMultiplier, findUnit, isListedUnit } from "./units";
 import type { DraftAssessment, DraftIssue, OutcomeDraft, SessionDraft } from "../types/draft";
 
@@ -91,6 +92,13 @@ export function assessDraft(draft: SessionDraft, now: Date): DraftAssessment {
     add(1, `The decision contains a quote or a backslash, which ${ORACLE_ADVICE}`);
   }
   if (draft.outcomes.length < 2) add(1, "A decision needs at least two outcomes.");
+  if (splitVerdict(draft).kind === "blocked") {
+    add(
+      1,
+      `A single-winner decision takes at most ${MAX_SESSION_OUTCOMES} outcomes, and this one has ` +
+        `${draft.outcomes.length}. Remove some, or make it multi-categorical to split it into sessions.`,
+    );
+  }
   if (draft.outcomes.some((o) => !o.label.trim())) add(1, "An outcome is unnamed.");
   const unquotable = draft.outcomes.find((o) => breaksTheOracleQuestion(o.label));
   if (unquotable) {

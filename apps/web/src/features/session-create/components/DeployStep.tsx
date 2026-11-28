@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Accordion, Button, Copiable, CustomTimeline } from "@kleros/ui-components-library";
 import clsx from "clsx";
@@ -17,12 +17,15 @@ import { seerMarketUrl } from "@/config/site";
 
 import { RecoveredRunBanner } from "./RecoveredRunBanner";
 import { SectionHeader } from "./SectionHeader";
+import { SplitOffer } from "./SplitOffer";
 import { TxHashLink } from "./TxHashLink";
+import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
 import type { MarketDeployState, SessionDeployDriver, SessionDeployProgress } from "../deploy/types";
 import { useDraftStore } from "../stores/draftStore";
 import type { DraftAssessment } from "../types/draft";
 import { branchDisplayName, branchMarketName } from "../utils/branchFields";
 import { stagesFor, unfinished, type DeployStage, type StageState } from "../utils/deployStages";
+import { SPLIT_OFFER_VARIANT, splitVerdict } from "../utils/splitDraft";
 
 const MARKET_STATE: Record<
   MarketDeployState,
@@ -95,6 +98,69 @@ function StageFiles({ files, gateway }: { files: NonNullable<DeployStage["files"
   );
 }
 
+/** The members of a split draft, deployed one after another. */
+function GroupDeployPanel({ progress, driver }: { progress: GroupDeployProgress; driver: GroupDeployDriver }) {
+  const count = progress.members.length;
+  const deployed = progress.members.filter((m) => m.state === "success").length;
+
+  return (
+    <div className="fs-card flex flex-col gap-5 px-8 py-7">
+      <div>
+        <div className="text-fs-text-primary text-sm font-semibold">Group of {count} sessions</div>
+        <div className="type-caption text-fs-text-secondary">
+          {deployed} of {count} deployed
+        </div>
+      </div>
+      <div className="rounded-fs border-fs-border overflow-hidden border" role="status" aria-live="polite">
+        {progress.members.map((member, i) => (
+          <div
+            key={i}
+            className={clsx(
+              "flex items-center gap-3 px-4 py-2.5",
+              i > 0 && "border-fs-border border-t",
+              member.state === "running" && "bg-fs-surface-tint",
+            )}
+          >
+            <ForesightIcon
+              name={MARKET_STATE[member.state].icon}
+              size={16}
+              state={MARKET_STATE[member.state].motion}
+              style={{ color: MARKET_STATE[member.state].color, flex: "none" }}
+            />
+            <span className="type-label text-fs-text-primary min-w-0 flex-1 text-pretty">
+              Session {i + 1}: {member.question}
+            </span>
+            <span className="type-caption whitespace-nowrap" style={{ color: MARKET_STATE[member.state].color }}>
+              {MARKET_STATE[member.state].word}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {progress.failure ? (
+        <div className="type-label text-fs-tone-error text-pretty break-words">{progress.failure.message}</div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-4">
+        {progress.stage === "idle" ? <Button text="Continue" small onPress={() => driver.start()} /> : null}
+        {progress.stage === "halted" && progress.failure?.retryable ? (
+          <Button text="Try again" small onPress={() => driver.retry()} />
+        ) : null}
+        {progress.stage !== "running" ? (
+          <button
+            type="button"
+            onClick={() => driver.reset()}
+            className="type-label text-fs-accent cursor-pointer border-none bg-transparent p-0"
+          >
+            {progress.stage === "complete" ? "Reset" : "Start over"}
+          </button>
+        ) : null}
+        <span className="type-caption text-fs-text-secondary">Sessions already deployed stay on chain.</span>
+      </div>
+    </div>
+  );
+}
+
 export function DeployStep({
   assessment,
   active,
@@ -105,6 +171,9 @@ export function DeployStep({
   signedIn,
   signInSlot,
   gateway,
+  splitQuestions,
+  onSplitDeploy,
+  group,
 }: {
   assessment: DraftAssessment;
   active: boolean;
@@ -116,6 +185,12 @@ export function DeployStep({
   signInSlot: React.ReactNode;
   /** Where the uploaded files are read back from. */
   gateway: string;
+  /** The questions of the split taken in the draft step, one per part. */
+  splitQuestions?: string[] | null;
+  /** Deploys the draft as a group, one session per question. */
+  onSplitDeploy?: (questions: string[]) => void;
+  /** Shown in place of the single deploy once a group exists. */
+  group?: { progress: GroupDeployProgress; driver: GroupDeployDriver };
 }) {
   const { draft } = useDraftStore();
   const unit = draft.unit.trim();
@@ -124,6 +199,15 @@ export function DeployStep({
   const decisionHuman = formatUtcInstant(closesAt);
   const isClosed = closesAt !== null && closesAt.getTime() <= Date.now();
   const seedReasonId = useId();
+  const [askingSplit, setAskingSplit] = useState(false);
+  const splits = splitVerdict(draft).kind === "split";
+  const awaitingSplit = splits && SPLIT_OFFER_VARIANT === "inline" && !splitQuestions;
+
+  const deploy = () => {
+    if (!splits) driver.start();
+    else if (SPLIT_OFFER_VARIANT === "dialog") setAskingSplit(true);
+    else if (splitQuestions) onSplitDeploy?.(splitQuestions);
+  };
   const imageCount =
     (draft.heroImageName ? 1 : 0) +
     (draft.iconName ? 1 : 0) +
@@ -235,6 +319,32 @@ export function DeployStep({
         }
       : null;
 
+  const blockerBanner = blocker ? (
+    <div className="rounded-fs bg-fs-surface border-fs-border mb-4 flex flex-wrap items-center gap-4 border px-5 py-4">
+      <div className="min-w-65 flex-1">
+        <div className="text-fs-text-primary text-sm font-semibold">{blocker.title}</div>
+        <div className="type-caption text-fs-text-secondary">{blocker.body}</div>
+      </div>
+      {blocker.slot}
+    </div>
+  ) : null;
+
+  if (group && group.progress.members.length > 0) {
+    return (
+      <section id="sec5" data-screen-label="Step 5: Deploy" className="pt-20 max-[1040px]:scroll-mt-16">
+        <SectionHeader
+          step={5}
+          kicker="Deploy"
+          title="Sign it into existence"
+          ok={group.progress.stage === "complete"}
+          active={active}
+        />
+        {blockerBanner}
+        <GroupDeployPanel progress={group.progress} driver={group.driver} />
+      </section>
+    );
+  }
+
   return (
     <section id="sec5" data-screen-label="Step 5: Deploy" className="pt-20 max-[1040px]:scroll-mt-16">
       <SectionHeader
@@ -245,14 +355,18 @@ export function DeployStep({
         active={active}
       />
 
-      {blocker ? (
-        <div className="rounded-fs bg-fs-surface border-fs-border mb-4 flex flex-wrap items-center gap-4 border px-5 py-4">
-          <div className="min-w-65 flex-1">
-            <div className="text-fs-text-primary text-sm font-semibold">{blocker.title}</div>
-            <div className="type-caption text-fs-text-secondary">{blocker.body}</div>
-          </div>
-          {blocker.slot}
-        </div>
+      {blockerBanner}
+
+      {askingSplit ? (
+        <SplitOffer
+          variant="dialog"
+          draft={draft}
+          onConfirm={(questions) => {
+            setAskingSplit(false);
+            onSplitDeploy?.(questions);
+          }}
+          onCancel={() => setAskingSplit(false)}
+        />
       ) : null}
 
       <div className="fs-card flex flex-col gap-6 px-8 py-7">
@@ -265,10 +379,18 @@ export function DeployStep({
 
         {progress.stage === "idle" ? (
           <div className="flex flex-wrap items-center gap-4">
-            <Button text="Deploy" isDisabled={hasMissing || !!blocker} onPress={() => driver.start()} />
+            <Button text="Deploy" isDisabled={hasMissing || !!blocker || awaitingSplit} onPress={deploy} />
             {hasMissing ? (
               <span className="type-label text-fs-tone-warning">
                 {assessment.issues.length} unresolved above. The rail marks which.
+              </span>
+            ) : awaitingSplit ? (
+              <span className="type-label text-fs-tone-warning">
+                Too many outcomes for one session. Take the split in step 1 first.
+              </span>
+            ) : splits && splitQuestions ? (
+              <span className="type-label text-fs-text-secondary text-pretty">
+                Deploys {splitQuestions.length} sessions: {splitQuestions.join(" · ")}
               </span>
             ) : null}
           </div>
