@@ -81,9 +81,10 @@ export const createGroupDeploy = (args: {
   /** A recovered member that may already be on chain, held until the creator continues it. */
   let heldResume = false;
 
+  /** Stored before it is held, so a partition that failed to store is never deployed. */
   const write = (next: GroupRecord) => {
-    record = next;
     args.storage.setItem(recordKey(args.flowId), JSON.stringify(next));
+    record = next;
   };
 
   function buildProgress(): GroupDeployProgress {
@@ -186,15 +187,14 @@ export const createGroupDeploy = (args: {
     if (current) return;
     failure = undefined;
     if (!record) {
-      let parts: SplitPart[];
       try {
-        parts = args.partition();
+        const parts = args.partition();
+        write({ parts, done: parts.map(() => null) });
       } catch (error) {
         failure = { message: describeTxError(error), retryable: true };
         notify();
         return;
       }
-      write({ parts, done: parts.map(() => null) });
     }
     runNext();
   }

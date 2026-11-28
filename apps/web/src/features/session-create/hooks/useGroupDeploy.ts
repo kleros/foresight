@@ -11,6 +11,7 @@ import { publicClient } from "@/lib/web3/public-client";
 import { atlasUploader, deployCtx, draftSources, walletGateway } from "./useSessionDeploy";
 import { createGroupDeploy, type GroupDeployDriver, type GroupDeployProgress } from "../deploy/groupDeploy";
 import { useDraftStore } from "../stores/draftStore";
+import { decisionQuestionIssue } from "../utils/assessDraft";
 import { splitDraft } from "../utils/splitDraft";
 
 export function useGroupDeploy(): {
@@ -35,7 +36,12 @@ export function useGroupDeploy(): {
         ctx: () => deployCtx(address, chainId),
         storage: typeof window === "undefined" ? createMemoryStorage() : fromWebStorage(window.localStorage),
         flowId: "session-create-group",
-        partition: () => splitDraft(useDraftStore.getState().draft, { questions: questionsRef.current }),
+        partition: () => {
+          const parts = splitDraft(useDraftStore.getState().draft, { questions: questionsRef.current });
+          const issue = parts.map((part) => decisionQuestionIssue(part.draft.name)).find(Boolean);
+          if (issue) throw new Error(issue);
+          return parts;
+        },
         sources: (part) => draftSources(part.draft),
         chainTime: async () => Number((await publicClient.getBlock({ blockTag: "latest" })).timestamp),
       }),

@@ -5,6 +5,7 @@ import { Button, TextField } from "@kleros/ui-components-library";
 import { Dialog } from "@/components/ui/Dialog";
 
 import type { SessionDraft } from "../types/draft";
+import { decisionQuestionIssue } from "../utils/assessDraft";
 import {
   MAX_SESSION_OUTCOMES,
   partSizes,
@@ -46,7 +47,8 @@ function PartQuestions({
   const [questions, setQuestions] = useState(() => Array.from({ length: parts }, () => ""));
   const [taken, setTaken] = useState(false);
   const ranges = partRanges(draft.outcomes.length, parts);
-  const answered = questions.length === parts && questions.every((q) => q.trim());
+  const issues = questions.map(decisionQuestionIssue);
+  const answered = questions.length === parts && issues.every((issue) => issue === null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -64,6 +66,8 @@ function PartQuestions({
               setQuestions((all) => all.map((q, j) => (j === i ? v : q)));
             }}
             placeholder={draft.name}
+            variant={questions[i] && issues[i] ? "error" : undefined}
+            message={questions[i] && issues[i] ? (issues[i] ?? undefined) : undefined}
           />
         </div>
       ))}

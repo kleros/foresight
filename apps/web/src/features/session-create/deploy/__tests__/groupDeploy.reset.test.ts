@@ -9,9 +9,11 @@ import { splitDraft, type SplitPart } from "../../utils/splitDraft";
 import { createGroupDeploy } from "../groupDeploy";
 import { toDeployInput, toMetadataInput } from "../toDeployInput";
 
+const sendTransaction = vi.fn(() => Promise.reject(new Error("User rejected the request.")));
+
 /** A wallet that refuses every transaction. */
 const refusingGateway: TxGateway = {
-  sendTransaction: () => Promise.reject(new Error("User rejected the request.")),
+  sendTransaction,
   waitForReceipt: () => Promise.reject(new Error("nothing mined")),
   getReceipt: () => Promise.resolve(null),
   isKnown: () => Promise.resolve(false),
@@ -53,6 +55,26 @@ describe("A group deploy", () => {
       failure: { message: expect.stringContaining("2 parts"), retryable: true },
     });
     expect(storage.keys()).toEqual([]);
+  });
+
+  it("deploys nothing when the partition cannot be stored, on the first press or the next", async () => {
+    const storage = createMemoryStorage();
+    const full = {
+      ...storage,
+      setItem: () => {
+        throw new Error("The quota has been exceeded.");
+      },
+    };
+    sendTransaction.mockClear();
+    const driver = driverOver(full, () => parts("key-a"));
+
+    driver.start();
+    expect(driver.getProgress()).toMatchObject({ stage: "halted", members: [], failure: { retryable: true } });
+    driver.start();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(driver.getProgress().members).toEqual([]);
+    expect(sendTransaction).not.toHaveBeenCalled();
   });
 
   it("forgets the group and its stopped member on reset, so the next start splits again", async () => {

@@ -117,6 +117,23 @@ describe("Deploying a split draft", () => {
   });
 });
 
+describe("A part question", () => {
+  it("cannot be confirmed when it would break the oracle question", async () => {
+    switchState.variant = "dialog";
+    const onSplitDeploy = vi.fn();
+    renderStep({ onSplitDeploy });
+
+    await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const [first, second] = dialog.getAllByRole("textbox", { name: /part \d+/i });
+    await userEvent.type(first!, 'Which "director"?');
+    await userEvent.type(second!, QUESTIONS[1]!);
+
+    expect(dialog.getByRole("button", { name: /split/i })).toBeDisabled();
+    expect(dialog.getByText(/quote or a backslash/i)).toBeInTheDocument();
+  });
+});
+
 describe("A group being deployed", () => {
   const halted: GroupDeployProgress = {
     stage: "halted",
