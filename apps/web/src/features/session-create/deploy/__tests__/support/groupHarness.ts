@@ -132,8 +132,14 @@ export function groupChain(
           if (parentAsks === opts.holdParent) {
             return new Promise<Hash>((resolve, reject) => {
               held = {
-                approve: () => resolve(execute(call, from)),
-                refuse: () => reject(new Error("User rejected the request.")),
+                approve: () => {
+                  held = null;
+                  resolve(execute(call, from));
+                },
+                refuse: () => {
+                  held = null;
+                  reject(new Error("User rejected the request."));
+                },
               };
             });
           }
