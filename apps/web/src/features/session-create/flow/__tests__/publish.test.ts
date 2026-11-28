@@ -284,6 +284,34 @@ describe("publishSessionMetadata", () => {
     await expect(failed).rejects.toThrow(/hero image uploaded earlier can no longer be found/);
   });
 
+  it("uploads the files added again in place of a carried-over hero and icon the gateway no longer serves", async () => {
+    const ipfs = fakeIpfs();
+
+    const { document } = await publishSessionMetadata({
+      uploader: ipfs.uploader,
+      images: { hero: "/ipfs/QmGoneHero", icon: "/ipfs/QmGoneIcon", fallback: { hero: hero(), icon: icon() } },
+      metadata,
+    });
+
+    expect(ipfs.filesUploaded).toEqual(["hero.jpg", "icon.png"]);
+    expect(ipfs.stored.has(document.session.heroImage)).toBe(true);
+    expect(document.session.icon && ipfs.stored.has(document.session.icon)).toBe(true);
+  });
+
+  it("keeps a carried-over hero the gateway still serves over a file added again", async () => {
+    const ipfs = fakeIpfs();
+    ipfs.stored.set("/ipfs/QmAlreadyThere", "hero-bytes");
+
+    const { document } = await publishSessionMetadata({
+      uploader: ipfs.uploader,
+      images: { hero: "/ipfs/QmAlreadyThere", fallback: { hero: hero() } },
+      metadata,
+    });
+
+    expect(ipfs.filesUploaded).toEqual([]);
+    expect(document.session.heroImage).toBe("/ipfs/QmAlreadyThere");
+  });
+
   it("names the gallery image that no longer serves by its label", async () => {
     const ipfs = fakeIpfs();
 

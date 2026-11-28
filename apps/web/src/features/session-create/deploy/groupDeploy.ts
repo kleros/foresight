@@ -186,12 +186,16 @@ export const createGroupDeploy = (args: {
   /** @returns whether the completion is stored. */
   function recordDone(index: number, progress: SessionDeployProgress): boolean {
     const held = record;
-    const fresh = reread();
+    // Not adopted on a mismatch: this tab keeps showing, and resetting, its own group.
+    const fresh = readRecord(args.storage, args.flowId);
     if (!fresh || !held || !sameGroup(fresh, held)) {
       halt("This group was reset in another tab.", false);
       return false;
     }
-    if (fresh.done[index]) return true;
+    if (fresh.done[index]) {
+      record = fresh;
+      return true;
+    }
     try {
       write({
         ...fresh,
@@ -276,6 +280,12 @@ export const createGroupDeploy = (args: {
       findSession: args.findSession,
       now: args.now,
       chainTime: args.chainTime,
+      // Another tab can finish this member, or reset the group, while this one uploads.
+      beforeOpen: () => {
+        const stored = readRecord(args.storage, args.flowId);
+        if (!stored || !sameGroup(stored, fresh)) throw new Error("This group was reset in another tab.");
+        if (stored.done[index]) throw new Error(`Session ${index + 1} was deployed in another tab.`);
+      },
     });
     current = { index, driver, unsubscribe: driver.subscribe(() => onMember(index)) };
     heldResume = false;
@@ -305,10 +315,26 @@ export const createGroupDeploy = (args: {
     start,
 
     retry() {
-      if (heldResume && current && failure?.retryable) {
-        const held = record;
+      if (!current) {
+        start();
+        return;
+      }
+      // The stopped member's driver knows nothing of what another tab did since.
+      const stored = readRecord(args.storage, args.flowId);
+      if (!stored || !record || !sameGroup(stored, record)) {
+        halt("This group was reset in another tab.", false);
+        return;
+      }
+      if (stored.done[current.index]) {
+        record = stored;
+        failure = undefined;
+        release();
+        runNext();
+        return;
+      }
+      if (heldResume && failure?.retryable) {
         try {
-          if (held) frozenCtx(held);
+          frozenCtx(record);
         } catch (error) {
           failure = { message: describeTxError(error), retryable: true };
           notify();
@@ -318,19 +344,17 @@ export const createGroupDeploy = (args: {
         current.driver.continueRecovered();
         return;
       }
-      if (!current) {
-        start();
-        return;
-      }
       current.driver.retry();
     },
 
     reset() {
       if (current) current.driver.reset();
       release();
-      const held = record?.parts ?? [];
-      for (const part of [...held, ...(reread()?.parts ?? [])]) memberStore.clear(memberFlowId(part));
-      args.storage.removeItem(recordKey(args.flowId));
+      const held = record;
+      for (const part of held?.parts ?? []) memberStore.clear(memberFlowId(part));
+      const stored = readRecord(args.storage, args.flowId);
+      // A group another tab started is not this tab's to forget.
+      if (held && stored && sameGroup(held, stored)) args.storage.removeItem(recordKey(args.flowId));
       record = null;
       failure = undefined;
       heldResume = false;

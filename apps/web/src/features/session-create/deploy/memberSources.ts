@@ -15,8 +15,9 @@ export class LostImagesError extends Error {
 
 /**
  * One member's deploy input. The text is the frozen part's; the shared images
- * are the ones earlier members published; the gallery is the live draft's, the
- * only place a creator can re-add an image lost to a reload.
+ * are the ones earlier members published, or the files picked now once the
+ * gateway no longer serves those; the gallery is the live draft's, the only
+ * place a creator can re-add an image lost to a reload.
  */
 export function memberSources(args: {
   part: SplitPart;
@@ -49,6 +50,11 @@ export function memberSources(args: {
   return {
     deploy: toDeployInput(part.draft),
     metadata: toMetadataInput(part.draft),
-    images: { hero, icon: images ? images.icon : getImageFile("icon"), gallery },
+    images: {
+      hero,
+      icon: images ? images.icon : getImageFile("icon"),
+      gallery,
+      fallback: { hero: getImageFile("hero"), icon: getImageFile("icon") },
+    },
   };
 }
