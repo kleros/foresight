@@ -4,6 +4,8 @@ import { sessionFactoryAbi } from "@/config/contracts";
 
 import type { ChildResolution, Payouts, SessionResolution } from "@/types/sessionResolution";
 
+export type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
+
 const MARKET_ABI = parseAbi([
   "function conditionId() view returns (bytes32)",
   "function numOutcomes() view returns (uint256)",
