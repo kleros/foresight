@@ -1,0 +1,55 @@
+// @vitest-environment node
+import { print, type DocumentNode } from "graphql";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fetchGraphql } from "@/lib/graphql/batcher";
+
+import { fetchSessionGroup } from "../getSessionGroup";
+
+vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
+const graphqlMock = vi.mocked(fetchGraphql);
+
+beforeEach(() => graphqlMock.mockReset());
+
+describe("fetchSessionGroup", () => {
+  it("asks for the group by its id, its sessions in the order they claim", async () => {
+    graphqlMock.mockResolvedValue({ SessionGroup: [] });
+    await fetchSessionGroup("0xd-devcon 9");
+
+    const [document, variables] = graphqlMock.mock.calls[0]!;
+    expect(variables).toEqual({ id: "0xd-devcon 9" });
+    expect(print(document as DocumentNode).replace(/\s+/g, " ")).toContain(
+      "sessions(order_by: [{groupIndex: asc}, {id: asc}])",
+    );
+  });
+
+  it("lists every member the indexer links to the group, in the order it serves them", async () => {
+    graphqlMock.mockResolvedValue({
+      SessionGroup: [
+        {
+          id: "0xd-devcon-8",
+          title: "Devcon 8 events",
+          sessions: [
+            { id: "14", parentMarket: "0xad66d2f7df4a6c6f2057c8eee61d620ec4387a44" },
+            { id: "13", parentMarket: "0x6d7b44c1904f261538d8bf36e27909c2ab420b2c" },
+          ],
+        },
+      ],
+    });
+
+    expect(await fetchSessionGroup("0xd-devcon-8")).toEqual({
+      id: "0xd-devcon-8",
+      title: "Devcon 8 events",
+      members: [
+        { id: "14", parentMarket: "0xad66d2f7df4a6c6f2057c8eee61d620ec4387a44" },
+        { id: "13", parentMarket: "0x6d7b44c1904f261538d8bf36e27909c2ab420b2c" },
+      ],
+    });
+  });
+
+  it("is null where the indexer holds no such group", async () => {
+    graphqlMock.mockResolvedValue({ SessionGroup: [] });
+
+    expect(await fetchSessionGroup("0xd-none")).toBeNull();
+  });
+});

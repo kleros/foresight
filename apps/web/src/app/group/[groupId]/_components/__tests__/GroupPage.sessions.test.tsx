@@ -278,6 +278,17 @@ describe("the group page shows each member's decision prices in its own block", 
     expect(start("Session 22")).toBe(Math.floor((NOW - 5 * DAY) / 1000));
     expect(start("Session 23")).toBe(Math.floor((NOW - DAY) / 1000));
   });
+
+  it("ends a closed member's chart at its own close, and a trading one's at now", async () => {
+    const closed = member("24", 2, { closesInDays: -1, hasLiquidity: false });
+    group("Devcon 8 events", [closed, member("25", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const end = (name: string) => within(block(name)).getByTestId("chart").getAttribute("data-end");
+    await screen.findAllByTestId("chart");
+    expect(end("Session 24")).toBe(String(Math.floor((NOW - DAY) / 1000)));
+    expect(end("Session 25")).toBe("now");
+  });
 });
 
 describe("the group page's totals", () => {
@@ -347,5 +358,19 @@ describe("the group page with hostile text", () => {
     render(<GroupPage groupId={null} />);
 
     expect(screen.getByText("No group found")).toBeTruthy();
+  });
+
+  it("shows No group found where the indexer holds no such group", () => {
+    vi.mocked(useSessionGroup).mockReturnValue({ data: null, isError: false } as never);
+    render(<GroupPage groupId="0xdeployer-none" />);
+
+    expect(screen.getByText("No group found")).toBeTruthy();
+  });
+
+  it("says the group could not be loaded where its read failed", () => {
+    vi.mocked(useSessionGroup).mockReturnValue({ data: undefined, isError: true } as never);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(screen.getByText("Could not load this group")).toBeTruthy();
   });
 });

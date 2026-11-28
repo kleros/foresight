@@ -1,9 +1,10 @@
 "use client";
 
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { isAddressEqual, parseAbi, zeroAddress, type Address, type PublicClient } from "viem";
+import { formatEther, isAddressEqual, parseAbi, zeroAddress, type Address, type PublicClient } from "viem";
 
 import { STALE_TIME } from "@/lib/query";
+import { priceFromSqrtPriceX96 } from "@/lib/swap/tickMath";
 import { publicClient } from "@/lib/web3/public-client";
 
 import { liquidityKeyPrefix } from "./getLiquidityPools";
@@ -25,13 +26,10 @@ export interface ParentPrice {
   liquidity: bigint;
 }
 
-const Q96 = 2 ** 96;
-
-/** Both tokens carry 18 decimals; the pool's sqrt price is token1 per token0. */
+/** Collateral per outcome token; Algebra orders a pool's tokens by address, token0 the lower. */
 function outcomePrice(sqrtPriceX96: bigint, outcome: Address, collateral: Address): number | null {
-  const ratio = (Number(sqrtPriceX96) / Q96) ** 2;
-  const price = BigInt(outcome) < BigInt(collateral) ? ratio : 1 / ratio;
-  return Number.isFinite(price) && price > 0 ? price : null;
+  const priceWad = priceFromSqrtPriceX96(sqrtPriceX96, BigInt(outcome) < BigInt(collateral));
+  return priceWad > 0n ? Number(formatEther(priceWad)) : null;
 }
 
 /** Each parent outcome's price, from its pool with the collateral on the allow list's factory (L5). */
