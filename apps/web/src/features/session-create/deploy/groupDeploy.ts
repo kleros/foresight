@@ -123,7 +123,13 @@ function memberState(driver: SessionDeployDriver): MarketDeployState {
 }
 
 /** Resumes that sign nothing the chain could already hold. */
-const SAFE_RESUMES: ReadonlySet<DeployResume["outcome"]> = new Set(["none", "confirmed", "pending", "reverted", "cancelled"]);
+const SAFE_RESUMES: ReadonlySet<DeployResume["outcome"]> = new Set([
+  "none",
+  "confirmed",
+  "pending",
+  "reverted",
+  "cancelled",
+]);
 
 /** Uploads a file once however many members carry it. */
 function sharedUploads(uploader: MetadataUploader): MetadataUploader {

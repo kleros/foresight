@@ -108,8 +108,7 @@ function InlineOffer({ draft, parts, onConfirm, taken, onEdit }: SplitOfferProps
           {draft.outcomes.length} outcomes is more than one session holds ({MAX_SESSION_OUTCOMES})
         </div>
         <div className="type-label text-fs-text-secondary text-pretty">
-          It deploys as {parts} sessions shown as one market. Each asks its own question over its share of the
-          outcomes.
+          It deploys as {parts} sessions shown as one market. Each asks its own question over its share of the outcomes.
         </div>
       </div>
       <PartQuestions

@@ -32,7 +32,8 @@ function partSources(part: SplitPart): DeploySources {
   const gallery = part.draft.outcomes.flatMap((outcome, outcomeIndex) =>
     outcome.images.map((image) => {
       const source = getImageFile(imageSlot(image.id));
-      if (!source) throw new Error(`The image "${image.fileName}" did not survive the last reload. Re-add or remove it.`);
+      if (!source)
+        throw new Error(`The image "${image.fileName}" did not survive the last reload. Re-add or remove it.`);
       return { outcomeIndex, label: image.title, source };
     }),
   );

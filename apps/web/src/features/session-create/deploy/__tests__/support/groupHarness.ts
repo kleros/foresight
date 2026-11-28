@@ -24,7 +24,11 @@ import { toDeployInput, toMetadataInput } from "../../toDeployInput";
 export const FLOW_ID = "session-create-group-probe";
 export const RECORD_KEY = `foresight.session-create-group.${FLOW_ID}`;
 export const OTHER_WALLET: Address = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
-export const ctxOf = (deployer: Address = DEPLOYER): SessionDeployCtx => ({ chainId: 31337, factory: FACTORY, deployer });
+export const ctxOf = (deployer: Address = DEPLOYER): SessionDeployCtx => ({
+  chainId: 31337,
+  factory: FACTORY,
+  deployer,
+});
 
 /** Phased, so each member is a parent and two batches. */
 export const MEMBER_SIZE = CHILD_BATCH_SIZE + 1;

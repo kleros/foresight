@@ -162,7 +162,9 @@ describe("A split confirmed in the dialog", () => {
 
 describe("The group panel", () => {
   it("shows a failure that stopped the group before any member existed", () => {
-    renderDeploy({ group: { stage: "halted", members: [], failure: { message: "QuotaExceededError", retryable: true } } });
+    renderDeploy({
+      group: { stage: "halted", members: [], failure: { message: "QuotaExceededError", retryable: true } },
+    });
 
     expect(screen.getByText("QuotaExceededError")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Deploy" })).toBeNull();
