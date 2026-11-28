@@ -1,9 +1,8 @@
 import { createRoot } from "react-dom/client";
 
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
+import type { OptionResult } from "@/features/resolution/utils/sessionResults";
 import type { SessionStatus } from "@/features/sessions/types";
-
-import type { OptionResult } from "@/utils/sessionResults";
 
 import { OptionCard } from "@/app/market/[parentMarket]/_components/OptionCard";
 

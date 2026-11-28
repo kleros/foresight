@@ -2,10 +2,6 @@ import { createFlowRunStore, createMemoryStorage, type FlowRunStorage, type Flow
 import { decodeFunctionData, getAddress, isAddressEqual, parseAbi, type Address, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChildResolution, ParentResolution } from "@/types/sessionResolution";
-
-import { planWalletRedeem, type TradeWalletRedeemInput } from "../plan";
-import { createRedeemRun } from "../run";
 import {
   chain,
   copyStorage,
@@ -16,6 +12,9 @@ import {
   type Chain,
   type PromptScript,
 } from "./support/world";
+import type { ChildResolution, ParentResolution } from "../../api/getSessionResolution";
+import { planWalletRedeem, type TradeWalletRedeemInput } from "../plan";
+import { createRedeemRun } from "../run";
 
 /**
  * The API these tests hold `features/resolution/redeem/run.ts` to: the connected wallet's redeem, driven by the

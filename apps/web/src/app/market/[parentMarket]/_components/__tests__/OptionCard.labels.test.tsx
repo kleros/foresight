@@ -1,9 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { OptionResult } from "@/features/resolution/utils/sessionResults";
 import type { SessionOption } from "@/features/sessions/types";
-
-import type { OptionResult } from "@/utils/sessionResults";
 
 import { addresses } from "@/testing/fixtures";
 

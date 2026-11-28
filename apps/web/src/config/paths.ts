@@ -28,10 +28,6 @@ export const paths = {
       getHref: (parentMarket: string) => `/market/${parentMarket}?${ADD_LIQUIDITY_PARAM}`,
     },
   },
-  /** A session group: its members shown as one market. The id is the indexer's, `deployer-key`. */
-  group: {
-    getHref: (groupId: string) => `/group/${encodeURIComponent(groupId)}`,
-  },
   settings: {
     getHref: (tab?: SettingsTab) => (tab ? `/settings?tab=${tab}` : "/settings"),
     /** Landing pages for the links Atlas puts in its emails. */

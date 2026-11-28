@@ -8,7 +8,7 @@ import { tradeExecutorFactoryAddress } from "@/config/contracts";
 
 import { fetchSessionResolution } from "./getSessionResolution";
 import { fetchRedeemScope } from "./getTradeWalletRedeem";
-import { realisedPnl, type RealisedPnl, type RealisedPnlInput, type SplitDeposit } from "../utils/realisedPnl";
+import { realisedPnl, type RealisedPnl, type SplitDeposit } from "../utils/realisedPnl";
 
 const REALISED_PNL = graphql(`
   query RealisedPnl($sessionId: String!, $account: String!) {
@@ -41,24 +41,6 @@ export interface RealisedPnlRequest {
  * session, valued at the resolution read on-chain.
  */
 export async function fetchRealisedPnl(client: PublicClient, request: RealisedPnlRequest): Promise<RealisedPnl> {
-  return realisedPnl(await readRealisedPnlInput(client, request));
-}
-
-export interface RealisedPortfolio {
-  pnl: RealisedPnl;
-  /** Current holdings' payout in collateral wei; excludes amounts already redeemed. */
-  positions: bigint;
-}
-
-export async function fetchRealisedPortfolio(
-  client: PublicClient,
-  request: RealisedPnlRequest,
-): Promise<RealisedPortfolio> {
-  const input = await readRealisedPnlInput(client, request);
-  return { pnl: realisedPnl(input), positions: realisedPnl({ ...input, redeems: [] }).session.payout };
-}
-
-async function readRealisedPnlInput(client: PublicClient, request: RealisedPnlRequest): Promise<RealisedPnlInput> {
   const factory = tradeExecutorFactoryAddress(request.chainId);
   if (!factory) throw new Error(`Trade wallets are not available on chain ${request.chainId}.`);
   const account = executorAddress(factory, request.owner).toLowerCase();
@@ -82,7 +64,7 @@ async function readRealisedPnlInput(client: PublicClient, request: RealisedPnlRe
   const deposits = [...splits].map(([transactionHash, amount]): SplitDeposit => ({ transactionHash, amount }));
   const charged = deposits.reduce((total, { amount }) => total + amount, 0n) < 0n ? [] : deposits;
 
-  return {
+  return realisedPnl({
     account,
     resolution,
     splits: charged,
@@ -99,5 +81,5 @@ async function readRealisedPnlInput(client: PublicClient, request: RealisedPnlRe
       payout: BigInt(row.payout),
       transactionHash: row.transactionHash,
     })),
-  };
+  });
 }

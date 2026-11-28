@@ -3,14 +3,13 @@ import { render, screen, waitFor } from "@testing-library/react";
 import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution, type ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
-import type { ParentResolution } from "@/types/sessionResolution";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
@@ -55,8 +54,7 @@ beforeEach(() => {
   resolutionMock.mockReset();
   resolutionMock.mockResolvedValue({ parent: RESOLVED, children: {} });
   graphqlMock.mockImplementation(async (document, variables) => {
-    if (queryName(document) !== "SessionWinners")
-      return { SessionCounter: [{ count: 1 }], Session: [ROW], SessionGroup: [] };
+    if (queryName(document) !== "SessionWinners") return { SessionCounter: [{ count: 1 }], Session: [ROW] };
     const indexes = (variables as { indexes: string[] }).indexes;
     return {
       Session: [

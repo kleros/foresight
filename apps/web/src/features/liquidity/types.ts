@@ -34,12 +34,6 @@ export interface SessionPools {
   branches: { up: PoolState; down: PoolState }[];
 }
 
-/** A parent outcome's pool against sDAI: sDAI per whole outcome token, 1e18-scaled, and its in-range liquidity. */
-export interface ParentPrice {
-  priceWad: bigint;
-  liquidity: bigint;
-}
-
 /**
  * A wallet's position in one of a session's pools, with what withdrawing all of it returns now: its liquidity at the
  * pool's price (rounded down) plus the tokensOwed and earned fees `collect` pays.

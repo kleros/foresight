@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChildResolution, SessionResolution } from "@/types/sessionResolution";
-
+import type { ChildResolution, SessionResolution } from "../../api/getSessionResolution";
 import { realisedPnl, type RealisedPnlInput } from "../realisedPnl";
 
 const TRADE_WALLET = "0x00000000000000000000000000000000000000e1";

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { Address } from "viem";
 import { vi } from "vitest";
 
+import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import {
   childMarket,
   OWNER,
@@ -12,8 +13,6 @@ import {
 import { planWalletRedeem, type RedeemPlan } from "@/features/resolution/redeem/plan";
 import type { RedeemProgress } from "@/features/resolution/redeem/run";
 import type { RealisedPnl } from "@/features/resolution/utils/realisedPnl";
-
-import type { ParentResolution } from "@/types/sessionResolution";
 
 import { RedeemPopup } from "../../RedeemPopup";
 import { useRedeemFromTradeWallet, useTradeWalletOwner, useTradeWalletRedeem } from "../../useTradeWalletRedeem";

@@ -6,6 +6,7 @@ import { useEstimate, useEstimateStore } from "@/features/predict/stores/estimat
 import { estimateDirection } from "@/features/predict/utils/estimates";
 import type { OptionPosition } from "@/features/predict/utils/position";
 import { PnlFlow, type PnlFigures } from "@/features/resolution/components/PnlFigure";
+import type { OptionResult } from "@/features/resolution/utils/sessionResults";
 import { DisplayBlocks } from "@/features/sessions/components/DisplayBlocks";
 import type { SessionOption, SessionStatus } from "@/features/sessions/types";
 
@@ -13,8 +14,6 @@ import { Disclosure } from "@/components/ui/Disclosure";
 
 import CheckCircle from "@/assets/svg/check-circle.svg";
 import MinusOutline from "@/assets/svg/minus-outline.svg";
-
-import { resultLabel, type OptionResult, type ResultLabel } from "@/utils/sessionResults";
 
 import { STATUS_REASON } from "./statusReason";
 
@@ -34,6 +33,29 @@ interface OptionCardProps {
   result?: OptionResult;
   /** The visitor's realised P&L in the option; undefined where there is none to show. */
   pnl?: PnlFigures;
+}
+
+interface ResultLabel {
+  text: string;
+  className: string;
+}
+
+/** The label beside the option's name for each result; none while the option's own read is out. */
+function resultLabel(result: OptionResult): ResultLabel | null {
+  switch (result.kind) {
+    case "final":
+      return { text: `Result ${result.text}`, className: "text-fs-tone-success-text" };
+    case "waiting":
+      return { text: "Waiting for result", className: "text-fs-text-secondary" };
+    case "not-selected":
+      return { text: "Not selected", className: "text-fs-text-secondary" };
+    case "invalid":
+      return { text: "Invalid", className: "text-fs-tone-warning-text" };
+    case "unread":
+      return { text: "Result unknown", className: "text-fs-tone-warning-text" };
+    case "loading":
+      return null;
+  }
 }
 
 const LOCKED: Partial<Record<SessionStatus, string>> = {

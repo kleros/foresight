@@ -7,13 +7,18 @@ import type { Address } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
-import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
+import {
+  fetchSessionResolution,
+  type ChildResolution,
+  type ParentResolution,
+  type SessionResolution,
+  type SessionResolutionRequest,
+} from "@/features/resolution/api/getSessionResolution";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
 import { addresses } from "@/testing/fixtures";
-import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 

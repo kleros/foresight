@@ -2,8 +2,7 @@ import fc from "fast-check";
 import type { Address } from "viem";
 import { describe, expect, it } from "vitest";
 
-import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
-
+import type { ChildResolution, ParentResolution, SessionResolution } from "../../api/getSessionResolution";
 import { realisedPnl, type RealisedPnlInput, type RedeemRow } from "../realisedPnl";
 
 /**

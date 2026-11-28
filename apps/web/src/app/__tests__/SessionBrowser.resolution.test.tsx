@@ -2,14 +2,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution, type ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
-import type { ParentResolution } from "@/types/sessionResolution";
 
 /**
  * The homepage lists sessions from the indexer without waiting for resolution; each session's resolution loads
@@ -76,7 +75,7 @@ const follows = (later: Element, earlier: Element) =>
 beforeEach(() => {
   graphqlMock.mockReset();
   resolutionMock.mockReset();
-  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: ROWS.length }], Session: ROWS, SessionGroup: [] });
+  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: ROWS.length }], Session: ROWS });
 });
 
 describe("A5 the homepage groups resolved sessions, loading resolution per session", () => {

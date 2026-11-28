@@ -5,7 +5,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution, type ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionResolutionKeys } from "@/features/resolution/api/useSessionResolution";
 import type { SessionStatus } from "@/features/sessions/types";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
@@ -14,7 +14,6 @@ import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
 import { addresses } from "@/testing/fixtures";
-import type { ParentResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 

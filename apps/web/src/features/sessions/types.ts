@@ -194,8 +194,6 @@ export interface SessionSummary extends SessionCore {
   winningOptionNames?: string[];
   /** True where the parent market's resolution could not be read. */
   resolutionUnknown?: boolean;
-  /** Overrides the market page link, for sessions this indexer does not hold and for a group's card. */
+  /** Overrides the market page link, for sessions this indexer does not hold. */
   href?: string;
-  /** A group card's member sessions, every one the indexer links to the group; absent on a session's own card. */
-  memberIds?: string[];
 }

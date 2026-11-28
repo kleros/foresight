@@ -9,6 +9,7 @@ import type { Address } from "viem";
 import { useAccount } from "wagmi";
 
 import { liquidityBalancesKeyPrefix } from "@/features/liquidity/api/getLiquidityBalances";
+import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { fetchWalletRedeemInput } from "@/features/resolution/api/getWalletRedeem";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import { REDEEM_ALLOW_LIST } from "@/features/resolution/oracle/allowlist";
@@ -22,8 +23,6 @@ import { STALE_TIME } from "@/lib/query";
 import { publicClient } from "@/lib/web3/public-client";
 
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
-
-import type { ParentResolution } from "@/types/sessionResolution";
 
 import { WAITING_REREAD_MS } from "./useTradeWalletRedeem";
 

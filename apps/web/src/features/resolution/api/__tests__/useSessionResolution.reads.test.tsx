@@ -7,9 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeQueryClient } from "@/lib/query";
 
-import type { ParentResolution } from "@/types/sessionResolution";
-
-import { fetchSessionResolution, type SessionResolutionRequest } from "../getSessionResolution";
+import { fetchSessionResolution, type ParentResolution, type SessionResolutionRequest } from "../getSessionResolution";
 import {
   sessionKey,
   sessionResolutionKeys,

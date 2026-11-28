@@ -9,7 +9,7 @@ import { IPFS_GATEWAY } from "@/config/ipfs";
 
 import { LISTED_PARENT_MARKETS, legacySessions } from "../utils/curatedListing";
 import { boundarySeconds, PER_PAGE, sessionWhere, type SessionFilters } from "../utils/listing";
-import { listingTotal, toListingCards } from "../utils/listingCards";
+import { toSessionSummary } from "../utils/toSessionSummary";
 
 const SESSIONS = graphql(`
   query Sessions($limit: Int!, $offset: Int!, $where: Session_bool_exp!) {
@@ -29,17 +29,6 @@ const SESSIONS = graphql(`
       outcomeCount
       keyword
       openingTime
-      group_id
-    }
-    SessionGroup(where: { sessions: $where }) {
-      id
-      title
-      sessions(order_by: [{ groupIndex: asc }, { id: asc }]) {
-        id
-        parentMarket
-        outcomeCount
-        openingTime
-      }
     }
   }
 `);
@@ -60,12 +49,12 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
       const rows = result.Session;
       const hasNextPage = rows.length > PER_PAGE;
       const legacy = legacySessions(filters, boundary);
-      const sessions = toListingCards(rows.slice(0, PER_PAGE), result.SessionGroup, IPFS_GATEWAY);
+      const sessions = rows.slice(0, PER_PAGE).map((row) => toSessionSummary(row, IPFS_GATEWAY));
 
       return {
         sessions: hasNextPage ? sessions : [...sessions, ...legacy],
         hasNextPage,
-        total: listingTotal(LISTED_PARENT_MARKETS, result.SessionGroup) + legacy.length,
+        total: LISTED_PARENT_MARKETS.length + legacy.length,
       };
     },
     placeholderData: keepPreviousData,

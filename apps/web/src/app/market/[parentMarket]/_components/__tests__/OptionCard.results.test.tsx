@@ -2,9 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { PnlFigures } from "@/features/resolution/components/PnlFigure";
+import type { OptionResult } from "@/features/resolution/utils/sessionResults";
 import type { SessionOption } from "@/features/sessions/types";
-
-import type { OptionResult } from "@/utils/sessionResults";
 
 import { addresses } from "@/testing/fixtures";
 
