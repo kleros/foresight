@@ -241,6 +241,47 @@ describe("Two tabs on one group", () => {
   );
 });
 
+describe("A held member whose hold cannot be written", () => {
+  it(
+    "is let go of unresumed, and held once the write goes through",
+    async () => {
+      const flaky = flakyStorage((r) => Boolean(r.snapshot.hold));
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ holdParent: 2 });
+      const lock = sharedLock();
+      const a = groupDriver({ gateway: chain.gateway(), storage: flaky.storage, ipfs, ownership: lock.tab("a") });
+      a.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      a.dispose();
+      lock.close("a");
+      chain.refuse();
+
+      const b = groupDriver({
+        gateway: chain.gateway(),
+        storage: flaky.storage,
+        ipfs,
+        findSession: chain.lookup,
+        ownership: lock.tab("b"),
+      });
+      const sent = chain.sent();
+      b.start();
+      await vi.waitFor(() => expect(b.getProgress().busy).toBe(false), SETTLE);
+      expect(b.getProgress().failure).toMatchObject({ retryable: true, message: expect.stringMatching(/saved/) });
+      expect(b.getProgress().held).toBeUndefined();
+      expect(chain.sent()).toBe(sent);
+
+      flaky.heal();
+      b.retry();
+      await settle(b, "halted");
+      expect(b.getProgress().held).toBe("unknown");
+      b.retry();
+      await settle(b, "complete");
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("A group left past the run's lifetime", () => {
   it(
     "resumes 73 hours after a confirmed member",
