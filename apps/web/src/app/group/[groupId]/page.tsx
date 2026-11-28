@@ -1,8 +1,8 @@
 import { GroupPage } from "./_components/GroupPage";
 
-/** Next decodes a dynamic segment once, so `groupId` is the indexer's id as `paths.group.getHref` encoded it. */
+/** Next 14 hands a dynamic segment to the page re-encoded with `encodeURIComponent`, so it is decoded here once. */
 type Props = { params: { groupId: string } };
 
 export default function Page({ params }: Props) {
-  return <GroupPage groupId={params.groupId} />;
+  return <GroupPage groupId={decodeURIComponent(params.groupId)} />;
 }

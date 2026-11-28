@@ -15,8 +15,11 @@ export interface SessionLedger {
   balances: Record<string, bigint>;
 }
 
+/** Matches every trade wallet's ledger in the session. */
+export const sessionLedgerPrefix = (sessionId?: string) => ["session-ledger", sessionId] as const;
+
 const sessionLedgerKey = (sessionId?: string, executor?: Address) =>
-  ["session-ledger", sessionId, executor?.toLowerCase()] as const;
+  [...sessionLedgerPrefix(sessionId), executor?.toLowerCase()] as const;
 
 async function fetchSessionLedger(sessionId: string, executor: Address): Promise<SessionLedger> {
   const { SessionMove } = await fetchGraphql(RealisedPnlDocument, { sessionId, account: executor.toLowerCase() });

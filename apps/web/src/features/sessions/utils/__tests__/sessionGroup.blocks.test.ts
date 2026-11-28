@@ -84,8 +84,8 @@ describe("decisionRows on a 27-event and a 24-event session whose 24-event price
     expect(rows().slice(27)).toEqual(decisionRows([large]));
   });
 
-  it("shows the raw price and no implied probability where no expected count is given", () => {
-    for (const row of rows()) expect(row.impliedProbability).toBeUndefined();
+  it("shows the raw price, with no probability field", () => {
+    for (const row of rows()) expect(row).not.toHaveProperty("impliedProbability");
     expect(rows()[0]!.price).toBe(Math.max(...small.prices!.map((each) => each.price)));
   });
 });
@@ -129,7 +129,7 @@ describe("decisionRows ties and gaps", () => {
   });
 
   it("flags every row of a member that is not trading, whichever status it has", () => {
-    for (const status of ["closed", "resolved", "setting-up", "unknown"] as const) {
+    for (const status of ["closed", "resolved", "setting-up"] as const) {
       const rows = decisionRows([member("24", scrambled(2, 1, 0.5), status)]);
       expect(
         rows.every((row) => row.closed),
@@ -137,6 +137,10 @@ describe("decisionRows ties and gaps", () => {
       ).toBe(true);
     }
     expect(decisionRows([member("24", scrambled(2, 1, 0.5))]).some((row) => row.closed)).toBe(false);
+  });
+
+  it("does not flag a member whose status is unknown as not trading", () => {
+    expect(decisionRows([member("25", scrambled(2, 1, 0.5), "unknown")]).some((row) => row.closed)).toBe(false);
   });
 });
 
@@ -190,6 +194,16 @@ describe("groupChart for a member trading past its resolution date", () => {
 
     expect(chart!.endTime).toBe(NOW);
     expect(chart!.series).toEqual(buildChartSeries(data, T0, NOW));
+  });
+
+  it("starts it at the member's opening, though its first price point comes later", () => {
+    const late = [
+      { ...data[0]!, points: data[0]!.points.map((point) => ({ ...point, timestamp: point.timestamp + 2 * H })) },
+    ];
+    const [chart] = groupChart([{ session, status: "trading", data: late }], NOW);
+
+    expect(chart!.startTime).toBe(T0);
+    expect(chart!.series).toEqual(buildChartSeries(late, T0, NOW));
   });
 
   it("ends it at its resolution date once it stops trading", () => {

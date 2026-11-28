@@ -85,3 +85,31 @@ it("values trader 0x5e7b…9fd1's recorded session ledgers at -5.33 sDAI through
   expect(totals.cost.toFixed(2)).toBe("152.80");
   expect(totals.positions.toFixed(2)).toBe("147.47");
 });
+
+it.each(["UP", "DOWN"] as const)(
+  "leaves out an option whose held %s token has no pool price, and marks the portfolio partial",
+  (unpriced) => {
+    const WAD = 10n ** 18n;
+    const session = groupSession("71", 2);
+    const [priced, held] = session.options as [(typeof session.options)[0], (typeof session.options)[0]];
+    const pool = (option: typeof priced, side: "UP" | "DOWN"): SessionPool => ({
+      id: `0x${side === "UP" ? "a" : "b"}${option.outcomeIndex}`.padEnd(42, "0") as Address,
+      market: option.market.toLowerCase() as Address,
+      side,
+      outcomeToken: (side === "UP" ? option.upToken : option.downToken)!,
+      underlyingToken: option.underlyingToken!,
+      underlyingPerOutcome: WAD / 2n,
+      volumeUnderlying: 0n,
+      volumeOutcome: 0n,
+    });
+    const pools = [pool(priced, "UP"), pool(priced, "DOWN"), pool(held, unpriced === "UP" ? "DOWN" : "UP")];
+    const heldToken = (unpriced === "UP" ? held.upToken : held.downToken)!.toLowerCase();
+
+    const portfolio = sessionPortfolio(session, pools, {
+      splitCost: 4n * WAD,
+      balances: { [priced.upToken!.toLowerCase()]: 2n * WAD, [heldToken]: 4n * WAD },
+    });
+
+    expect(portfolio).toEqual({ cost: 4n * WAD, positions: WAD, pnl: WAD - 4n * WAD, partial: true });
+  },
+);

@@ -60,7 +60,14 @@ function member(id: number) {
       invalidToken: option.invalidToken!,
     })),
   };
-  return { detail, session, sqrtPrices: [Q96 / 2n, Q96], pricesFailed: false, poolsFailed: false };
+  return {
+    detail,
+    session,
+    sqrtPrices: [Q96 / 2n, Q96],
+    pricesFailed: false,
+    poolsFailed: false,
+    unpooled: [] as number[],
+  };
 }
 
 type Member = ReturnType<typeof member>;
@@ -106,6 +113,7 @@ function serve(members: Member[]) {
           (each) => each.branch.outcome === call.args![0] && each.member.session.collateral === call.args![1],
         );
         if (pool?.member.pricesFailed) throw new Error("Parent price RPC unavailable");
+        if (pool && pool.member.unpooled.includes(pool.index)) return zeroAddress;
         return pool?.address ?? zeroAddress;
       }
       const pool = pricePools.find((each) => each.address === call.address);
@@ -223,6 +231,22 @@ describe("group member decision-price freshness", () => {
     expect(result.current.first.isError).toBe(false);
     expect(result.current.first.data?.[0]?.priceWad).toBe(WAD);
     expect(result.current.second.isError).toBe(true);
+  });
+
+  it("keeps each priced outcome on its own index where an earlier outcome has no pool", async () => {
+    const each = member(1);
+    each.unpooled = [0];
+    serve([each]);
+    const { result } = renderHook(() => useMemberStatus(each.detail, NOW), provider());
+    await advance(1);
+    await advance(1);
+
+    expect(result.current.prices).toEqual([{ outcomeIndex: 1, price: 1, liquidity: WAD }]);
+    const rows = decisionRows([{ session: each.detail, ...result.current }]);
+    expect(rows.map((row) => [row.outcomeIndex, row.price, row.leading, row.illiquid])).toEqual([
+      [1, 1, true, false],
+      [0, null, false, true],
+    ]);
   });
 
   it("reports an initial parent-price failure without inventing prices or a leader", async () => {

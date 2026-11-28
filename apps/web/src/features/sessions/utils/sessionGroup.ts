@@ -89,8 +89,6 @@ export interface DecisionPrice {
 export interface DecisionMember {
   session: GroupSession;
   status: SessionStatus;
-  /** How many of the session's outcomes its parent is expected to select; not known before it resolves. */
-  expectedRated?: number;
   /** Undefined while the prices are unread or their read failed. */
   prices: readonly DecisionPrice[] | undefined;
 }
@@ -105,18 +103,16 @@ export interface DecisionRow {
   price: number | null;
   /** The one highest price of its own session; no row leads where that price is shared. */
   leading: boolean;
-  /** Price times the member's `expectedRated`; undefined without one. */
-  impliedProbability?: number;
   /** The outcome's pool holds no in-range liquidity, or it has no pool; false while the prices are unread. */
   illiquid: boolean;
-  /** The member session is not trading. */
+  /** The member session is known not to be trading; false where its status is unknown. */
   closed: boolean;
 }
 
 const ranked = (price: number | null) => (price === null ? -1 : Number(price.toFixed(DECISION_PRICE_DIGITS)));
 
 /** One member's events, highest price first; tied and unpriced events keep their outcome order. */
-function memberDecisions({ session, status, expectedRated, prices }: DecisionMember): DecisionRow[] {
+function memberDecisions({ session, status, prices }: DecisionMember): DecisionRow[] {
   const rows = session.options.map(({ outcomeIndex }): DecisionRow => {
     const read = prices?.find((each) => each.outcomeIndex === outcomeIndex);
     return {
@@ -124,9 +120,8 @@ function memberDecisions({ session, status, expectedRated, prices }: DecisionMem
       outcomeIndex,
       price: read?.price ?? null,
       leading: false,
-      ...(read && expectedRated !== undefined ? { impliedProbability: read.price * expectedRated } : {}),
       illiquid: prices !== undefined && (read === undefined || read.liquidity === 0n),
-      closed: status !== "trading",
+      closed: status !== "trading" && status !== "unknown",
     };
   });
   rows.sort((a, b) => ranked(b.price) - ranked(a.price) || a.outcomeIndex - b.outcomeIndex);

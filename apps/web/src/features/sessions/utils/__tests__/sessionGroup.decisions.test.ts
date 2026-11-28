@@ -8,9 +8,9 @@ import { decisionRows, type DecisionMember, type DecisionPrice, type DecisionRow
 import { groupSession } from "./groupFixtures";
 
 /**
- * Acceptance A3 of issue 2026-11-26-foresight-session-groups-2-group-page: decision prices are shown as implied
- * probability with their session, not compared raw; rows with zero liquidity or a closed session are flagged.
- * Implied probability is price × the session's expected selected count (decision D30, section 11).
+ * Acceptance A3 of issue 2026-11-26-foresight-session-groups-2-group-page (amended, D36): each session is its own
+ * block, ranked and led by its own decision prices, never shown as a probability; rows with zero liquidity or a
+ * closed session are flagged.
  */
 
 /** Recorded from indexer f4792e4: every Devcon parent pool sits at 1/N with zero in-range liquidity. */
@@ -27,9 +27,9 @@ const recordedPrices = (sessionId: string): DecisionPrice[] =>
     liquidity: BigInt(row.L ?? "0"),
   }));
 
-const devconMember = (sessionId: string, expectedRated: number): DecisionMember => {
+const devconMember = (sessionId: string): DecisionMember => {
   const prices = recordedPrices(sessionId);
-  return { session: groupSession(sessionId, prices.length), status: "closed", expectedRated, prices };
+  return { session: groupSession(sessionId, prices.length), status: "closed", prices };
 };
 
 /** A session's rows by outcome index. */
@@ -45,28 +45,32 @@ describe("decisionRows on a 27-event and a 24-event session at 1/N", () => {
   });
 
   it("gives every outcome one row, carrying its session and its own index", () => {
-    const rows = decisionRows([devconMember("13", 9), devconMember("14", 8)]);
+    const rows = decisionRows([devconMember("13"), devconMember("14")]);
 
     expect(rows).toHaveLength(27 + 24);
     expect(rowsOf(rows, "13").map((row) => row.outcomeIndex)).toEqual(Array.from({ length: 27 }, (_, index) => index));
     expect(rowsOf(rows, "14").map((row) => row.outcomeIndex)).toEqual(Array.from({ length: 24 }, (_, index) => index));
   });
 
-  it("shows equal implied probability where each session selects the same share of its events", () => {
-    const rows = decisionRows([devconMember("13", 9), devconMember("14", 8)]);
+  it("keeps each session's rows in its own block, in member order, at its own raw price", () => {
+    const rows = decisionRows([devconMember("13"), devconMember("14")]);
 
-    for (const row of rows) expect(row.impliedProbability).toBeCloseTo(1 / 3, 4);
+    expect(rows.slice(0, 27).every((row) => row.sessionId === "13")).toBe(true);
+    expect(rows.slice(27).every((row) => row.sessionId === "14")).toBe(true);
+    for (const row of rows.slice(0, 27)) expect(row.price).toBeCloseTo(1 / 27, 5);
+    for (const row of rows.slice(27)) expect(row.price).toBeCloseTo(1 / 24, 5);
   });
 
-  it("scales each session's price by its own expected selected count, not a shared one", () => {
-    const rows = decisionRows([devconMember("13", 5), devconMember("14", 5)]);
+  it("names no leader in a block whose prices all tie at 1/N, though the other block prices higher", () => {
+    const rows = decisionRows([devconMember("13"), devconMember("14")]);
 
-    for (const row of rowsOf(rows, "13")) expect(row.impliedProbability).toBeCloseTo(5 / 27, 4);
-    for (const row of rowsOf(rows, "14")) expect(row.impliedProbability).toBeCloseTo(5 / 24, 4);
+    expect(rows.slice(0, 27).map((row) => row.outcomeIndex)).toEqual(Array.from({ length: 27 }, (_, index) => index));
+    expect(rows.slice(27).map((row) => row.outcomeIndex)).toEqual(Array.from({ length: 24 }, (_, index) => index));
+    expect(rows.some((row) => row.leading)).toBe(false);
   });
 
   it("flags every recorded row: zero liquidity, in a closed session", () => {
-    const rows = decisionRows([devconMember("13", 9), devconMember("14", 8)]);
+    const rows = decisionRows([devconMember("13"), devconMember("14")]);
 
     for (const row of rows) expect({ illiquid: row.illiquid, closed: row.closed }).toEqual({ illiquid: true, closed: true });
   });
@@ -76,7 +80,6 @@ describe("decisionRows flags only the rows that are illiquid or closed", () => {
   const trading: DecisionMember = {
     session: groupSession("51", 3),
     status: "trading",
-    expectedRated: 1,
     prices: [
       { outcomeIndex: 0, price: 0.5, liquidity: 10n ** 18n },
       { outcomeIndex: 1, price: 0.3, liquidity: 0n },
@@ -86,7 +89,6 @@ describe("decisionRows flags only the rows that are illiquid or closed", () => {
   const closed: DecisionMember = {
     session: groupSession("52", 2),
     status: "closed",
-    expectedRated: 1,
     prices: [
       { outcomeIndex: 0, price: 0.6, liquidity: 10n ** 18n },
       { outcomeIndex: 1, price: 0.4, liquidity: 10n ** 18n },
@@ -110,8 +112,13 @@ describe("decisionRows flags only the rows that are illiquid or closed", () => {
     expect(flags("52")).toEqual({ 0: { illiquid: false, closed: true }, 1: { illiquid: false, closed: true } });
   });
 
-  it("keeps each row's implied probability within its own session", () => {
-    expect(rowsOf(rows(), "51").map((row) => row.impliedProbability)).toEqual([0.5, 0.3, 0.2].map((p) => expect.closeTo(p, 9)));
-    expect(rowsOf(rows(), "52").map((row) => row.impliedProbability)).toEqual([0.6, 0.4].map((p) => expect.closeTo(p, 9)));
+  it("ranks and leads each block by its own prices, though the second session tops the first", () => {
+    expect(rows().map((row) => [row.sessionId, row.outcomeIndex, row.price, row.leading])).toEqual([
+      ["51", 0, 0.5, true],
+      ["51", 1, 0.3, false],
+      ["51", 2, 0.2, false],
+      ["52", 0, 0.6, true],
+      ["52", 1, 0.4, false],
+    ]);
   });
 });
