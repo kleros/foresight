@@ -1,32 +1,124 @@
-import type { FlowRunStorage, TxGateway } from "@foresight/tx-orchestrator";
+import {
+  classifyTxError,
+  createFlowRunStore,
+  createTxOrchestrator,
+  currentEntry,
+  describeTxError,
+  inFlightEntry,
+  type FlowError,
+  type FlowRunStorage,
+  type OrchestratorRun,
+  type PersistedFlowRun,
+  type StepSummary,
+  type TxGateway,
+} from "@foresight/tx-orchestrator";
 
 import type { MetadataUploader } from "@/lib/atlas/types";
 
 import type { DeploySources } from "./orchestratedDriver";
+import { IndexerNotReadyError } from "./sessionLookup";
 import type { DeployFailure, MarketDeployState } from "./types";
-import type { SessionDeployCtx } from "../flow/types";
+import {
+  createGroupHooks,
+  memberOfStep,
+  memberStepId,
+  patchMember,
+  planGroupDeploy,
+  type GroupDeploySnapshot,
+  type GroupHold,
+} from "../flow/groupPlan";
+import { deployMode } from "../flow/params";
+import { STEP_ID, witnessSession } from "../flow/plan";
+import { publishSessionMetadata, type ImageSource } from "../flow/publish";
+import type { SessionDeployCtx, SessionDeploySnapshot, SessionLookup } from "../flow/types";
 import type { SplitPart } from "../utils/splitDraft";
+
+export type GroupMemberProgress = {
+  state: MarketDeployState;
+  parentMarket?: string;
+  question?: string;
+  outcomes?: number;
+};
 
 export type GroupDeployProgress = {
   stage: "idle" | "running" | "halted" | "complete";
   /** One entry per part, in part order. */
-  members: Array<{ state: MarketDeployState; parentMarket?: string }>;
+  members: GroupMemberProgress[];
   failure?: DeployFailure;
+  /** Documents are being published; no run exists yet. */
+  preparing?: boolean;
+  /** Set while a member waits for the creator to continue past an open or lost prompt. */
+  held?: GroupHold["kind"];
+  /** The stored run cannot be rebuilt; only Start over is offered. */
+  blocked?: string;
+  /** Who the run deploys from, once one exists. */
+  ctx?: SessionDeployCtx;
+  /** Another tab holds the group: nothing here can sign or discard it. */
+  elsewhere?: boolean;
 };
 
 export type GroupDeployDriver = {
   /** Starts the group, or resumes the one held in storage. */
   start(): void;
-  /** Signs the stopped member again. */
+  /** Signs the stopped member again, or continues past a held one. */
   retry(): void;
   /** Forgets the group. Sessions already on chain stay there. */
   reset(): void;
   dispose(): void;
+  /** Rereads storage, for a group another tab changed. */
+  sync(): void;
   getProgress(): GroupDeployProgress;
   subscribe(listener: () => void): () => void;
 };
 
-export const createGroupDeploy: (args: {
+/** Which tab may drive the group. Structurally the same as predict's `RunOwnership`. */
+export type GroupOwnership = {
+  claim(flowId: string): Promise<(() => void) | null>;
+  heldHere(flowId: string): boolean;
+};
+
+/** A send this tab may not make: no claim, or a wallet or network other than the run's. */
+export class GroupSendRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GroupSendRefused";
+  }
+}
+
+type Run = OrchestratorRun<GroupDeploySnapshot, SessionDeployCtx>;
+type Stored = PersistedFlowRun<GroupDeploySnapshot, SessionDeployCtx>;
+
+const ELSEWHERE = "Another tab is deploying this group. Continue it there, or close that tab first.";
+
+const sameCtx = (a: SessionDeployCtx, b: SessionDeployCtx) =>
+  a.chainId === b.chainId &&
+  a.factory.toLowerCase() === b.factory.toLowerCase() &&
+  a.deployer.toLowerCase() === b.deployer.toLowerCase();
+
+const wrongWallet = (frozen: SessionDeployCtx) =>
+  `This group deploys from ${frozen.deployer} on chain ${frozen.chainId}. Switch back to that wallet and network to continue it.`;
+
+function checkPartition(parts: SplitPart[]): void {
+  const key = parts[0]?.group.key;
+  if (!key || parts.length < 2) throw new Error("A group needs at least two parts.");
+  parts.forEach((part, index) => {
+    if (part.group.key !== key || part.group.index !== index || part.group.count !== parts.length) {
+      throw new Error("The split's parts do not form one group. Confirm the split again.");
+    }
+  });
+}
+
+function holdMessage(hold: GroupHold): string {
+  const member = memberOfStep(hold.stepId);
+  const which = member ? `Session ${member.index + 1}` : "A session";
+  return hold.kind === "unknown"
+    ? `${which}'s wallet prompt was open when the page closed. Reject that prompt in your wallet if it is still open, then continue: the indexer is asked first, so a session that landed is not deployed again.`
+    : `${which}'s transaction is not known to the network. Continuing asks the indexer first, then signs it again.`;
+}
+
+const settled = (step: StepSummary) => step.outcome.status === "confirmed" || step.outcome.status === "skipped";
+
+export function createGroupDeploy(args: {
   gateway: TxGateway;
   uploader: MetadataUploader;
   ctx: () => SessionDeployCtx;
@@ -41,6 +133,429 @@ export const createGroupDeploy: (args: {
   now?: () => number;
   /** Seconds, off the chain. */
   chainTime?: () => Promise<number>;
-}) => GroupDeployDriver = () => {
-  throw new Error("not implemented");
-};
+  /** Without one, no session-opening step can tell it already happened. */
+  findSession?: SessionLookup;
+  /** Without one, this driver is the only one that can claim the group. */
+  ownership?: GroupOwnership;
+}): GroupDeployDriver {
+  const { flowId, findSession } = args;
+  const now = args.now ?? (() => Date.now());
+  const chainTime = args.chainTime ?? (() => Promise.resolve(Math.floor(now() / 1000)));
+  const ownership = args.ownership ?? soleOwnership();
+  const listeners = new Set<() => void>();
+
+  const store = createFlowRunStore({
+    storage: args.storage,
+    now,
+    unsettled: (run) =>
+      run.steps.some(settled) || Boolean((run.snapshot as GroupDeploySnapshot | undefined)?.hold),
+  });
+
+  /** Bumped by dispose and reset, so work begun before either stops at its next check. */
+  let token = 0;
+  let release: (() => void) | null = null;
+  /** Let go of the claim once the open prompts settle. */
+  let letGoWhenFree = false;
+  let openPrompts = 0;
+  let acting: { token: number } | null = null;
+  let preparing = false;
+  /** A stop with no run behind it: a failed prepare, recover or claim. */
+  let failure: DeployFailure | undefined;
+  let blocked: string | undefined;
+  let elsewhere = false;
+
+  function letGo() {
+    letGoWhenFree = false;
+    release?.();
+    release = null;
+  }
+
+  const gateway: TxGateway = {
+    ...args.gateway,
+    async sendTransaction(tx, opts) {
+      if (!release || !ownership.heldHere(flowId)) throw new GroupSendRefused(ELSEWHERE);
+      let live: SessionDeployCtx;
+      try {
+        live = args.ctx();
+      } catch (error) {
+        throw new GroupSendRefused(describeTxError(error));
+      }
+      const run = orchestrator.getRun();
+      if (run && !sameCtx(live, run.ctx)) throw new GroupSendRefused(wrongWallet(run.ctx));
+      openPrompts += 1;
+      try {
+        return await args.gateway.sendTransaction(tx, opts);
+      } finally {
+        openPrompts -= 1;
+        if (openPrompts === 0 && letGoWhenFree) letGo();
+      }
+    },
+  };
+
+  const hooks = createGroupHooks({ findSession });
+
+  const orchestrator = createTxOrchestrator<GroupDeploySnapshot, SessionDeployCtx>({
+    adapterId: "session-create-group",
+    gateway,
+    hooks,
+    store,
+    now,
+    classifyError: (error) =>
+      error instanceof IndexerNotReadyError || error instanceof GroupSendRefused ? "rpc" : classifyTxError(error),
+  });
+
+  let cached: GroupDeployProgress;
+  const notify = () => {
+    cached = buildProgress();
+    for (const listener of listeners) listener();
+  };
+  orchestrator.subscribe(notify);
+
+  function memberState(index: number, source: Run | Stored, error: FlowError | undefined): MarketDeployState {
+    const steps: StepSummary[] = source.steps.filter((step) => memberOfStep(step.stepId)?.index === index);
+    if (steps.length > 0 && steps.every(settled)) return "success";
+    const live = "status" in source && source.status === "running" && orchestrator.getRun() === source;
+    if (live && memberOfStep(currentEntry(source.steps as Run["steps"])?.stepId ?? "")?.index === index) {
+      return "running";
+    }
+    const stoppedAt = source.snapshot.hold?.stepId ?? error?.stepId;
+    if (stoppedAt && memberOfStep(stoppedAt)?.index === index) return "error";
+    return "pending";
+  }
+
+  function runFailure(source: Run | Stored): DeployFailure | undefined {
+    if (source.snapshot.hold) return { message: holdMessage(source.snapshot.hold), retryable: true };
+    if (source.status === "failed") return { message: source.error.message, retryable: false, hash: source.error.hash };
+    if (source.status === "paused" && source.error) {
+      return { message: source.error.message, retryable: true, hash: source.error.hash };
+    }
+    return undefined;
+  }
+
+  function buildProgress(): GroupDeployProgress {
+    const run = orchestrator.getRun();
+    const source: Run | Stored | null = run ?? store.load<GroupDeploySnapshot, SessionDeployCtx>(flowId);
+    if (!source) {
+      return {
+        stage: preparing ? "running" : failure ? "halted" : "idle",
+        members: [],
+        failure,
+        preparing,
+        elsewhere,
+      };
+    }
+
+    const error = source.status === "paused" || source.status === "failed" ? source.error : undefined;
+    const shown = failure ?? (blocked ? { message: blocked, retryable: false } : runFailure(source));
+    const stage: GroupDeployProgress["stage"] = !run
+      ? shown
+        ? "halted"
+        : "idle"
+      : run.status === "completed"
+        ? "complete"
+        : run.status === "running"
+          ? "running"
+          : "halted";
+
+    return {
+      stage,
+      members: source.snapshot.members.map((member, index) => ({
+        state: memberState(index, source, error),
+        parentMarket: member.parentMarket,
+        question: member.deploy.parent.marketName,
+        outcomes: member.deploy.parent.outcomes.length,
+      })),
+      failure: shown,
+      held: source.snapshot.hold?.kind,
+      blocked,
+      ctx: source.ctx,
+      elsewhere,
+    };
+  }
+  cached = buildProgress();
+
+  function report(next: DeployFailure | undefined) {
+    failure = next;
+    notify();
+  }
+
+  /** Runs `work` holding the claim. The claim is kept until reset or dispose. */
+  function claimed(work: (mine: number) => Promise<void>) {
+    if (acting && acting.token === token) return;
+    const mine = token;
+    const marker = { token: mine };
+    acting = marker;
+    void (async () => {
+      if (!release) {
+        const taken = await ownership.claim(flowId);
+        if (mine !== token) {
+          taken?.();
+          return;
+        }
+        if (!taken) {
+          elsewhere = true;
+          notify();
+          return;
+        }
+        release = taken;
+        elsewhere = false;
+      }
+      letGoWhenFree = false;
+      await work(mine);
+    })()
+      .catch((error: unknown) => {
+        if (mine === token) report({ message: describeTxError(error), retryable: true });
+      })
+      .finally(() => {
+        if (acting === marker) acting = null;
+      });
+  }
+
+  async function uploadShared(image: ImageSource | undefined): Promise<string | undefined> {
+    if (image === undefined || typeof image === "string") return image;
+    return args.uploader.uploadFile(image);
+  }
+
+  async function prepare(mine: number) {
+    report(undefined);
+    preparing = true;
+    notify();
+
+    let snapshot: GroupDeploySnapshot;
+    let ctx: SessionDeployCtx;
+    try {
+      const parts = args.partition();
+      checkPartition(parts);
+      ctx = args.ctx();
+      const startedAt = await chainTime();
+      const sources = parts.map((part) => args.sources(part));
+      const first = sources[0]!.images;
+      const hero = await uploadShared(first.hero);
+      const icon = await uploadShared(first.icon);
+      const members: SessionDeploySnapshot[] = [];
+      for (const [index, part] of parts.entries()) {
+        if (mine !== token) return;
+        const own = sources[index]!;
+        const metadata = { ...own.metadata, group: part.group };
+        const published = await publishSessionMetadata({
+          uploader: args.uploader,
+          images: { hero: hero!, icon, gallery: own.images.gallery },
+          metadata,
+        });
+        members.push({
+          deploy: own.deploy,
+          metadata: { ...metadata, heroImage: "", icon: undefined },
+          metadataUri: published.uri,
+          images: { hero: published.document.session.heroImage, icon: published.document.session.icon },
+          childMarkets: [],
+          mode: deployMode(own.deploy.children.length),
+          startedAt,
+        });
+      }
+      snapshot = { key: parts[0]!.group.key, startedAt, members };
+    } catch (error) {
+      if (mine !== token) return;
+      preparing = false;
+      report({ message: describeTxError(error), retryable: false });
+      return;
+    }
+
+    if (mine !== token) return;
+    let steps;
+    try {
+      steps = planGroupDeploy(snapshot, { now: now(), findSession, initial: true });
+    } catch (error) {
+      preparing = false;
+      report({ message: describeTxError(error), retryable: false });
+      return;
+    }
+    preparing = false;
+    await orchestrator.start({ flowId, snapshot, ctx, steps });
+  }
+
+  /** Fills in a member's session id lost with a failed write, from its parent's receipt or the indexer. */
+  async function witnessMissing(mine: number): Promise<boolean> {
+    const run = orchestrator.getRun();
+    if (!run) return false;
+    for (const [index, member] of run.snapshot.members.entries()) {
+      if (member.sessionId !== undefined) continue;
+      const parentStep = run.steps.find(
+        (step) => step.stepId === memberStepId(index, STEP_ID.parent) || step.stepId === memberStepId(index, STEP_ID.atomic),
+      );
+      if (!parentStep || !settled(parentStep)) continue;
+
+      if (parentStep.outcome.status === "confirmed") {
+        const receipt = await args.gateway.getReceipt(parentStep.outcome.hash).catch(() => null);
+        if (mine !== token) return false;
+        const live = orchestrator.getRun();
+        if (receipt && live && hooks.afterStep) {
+          const result = await hooks.afterStep({
+            ctx: live.ctx,
+            snapshot: live.snapshot,
+            completed: parentStep,
+            receipt,
+            pending: [],
+          });
+          if (mine !== token) return false;
+          if (result?.snapshotPatch) orchestrator.updateSnapshot(result.snapshotPatch, { source: "receipt" });
+        }
+      }
+      const after = orchestrator.getRun();
+      if (findSession && after && after.snapshot.members[index]?.sessionId === undefined) {
+        const seen = await witnessSession(findSession, after.ctx, after.snapshot.members[index]!).catch(() => null);
+        if (mine !== token) return false;
+        if (seen) orchestrator.updateSnapshot(patchMember(index, seen.snapshot), { source: "adapter" });
+      }
+      if (orchestrator.getRun()?.snapshot.members[index]?.sessionId === undefined) {
+        report({
+          message: `Session ${index + 1} is on chain, but its id could not be read back yet. Try again in a moment.`,
+          retryable: true,
+        });
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function setHold(hold: GroupHold | undefined) {
+    orchestrator.updateSnapshot(
+      (prev) => {
+        const next = { ...prev, hold };
+        if (!hold) delete next.hold;
+        return next;
+      },
+      { source: "adapter", durable: true },
+    );
+  }
+
+  /** Lets go of a restored run whose checks failed, leaving its record for the next attempt. */
+  function abandonRestore(error: unknown) {
+    orchestrator.dispose();
+    report({ message: describeTxError(error), retryable: true });
+  }
+
+  async function recover(mine: number, stored: Stored) {
+    report(undefined);
+    blocked = undefined;
+    try {
+      orchestrator.restore({
+        flowId,
+        steps: planGroupDeploy(stored.snapshot, { now: now(), findSession, initial: false }),
+      });
+    } catch (error) {
+      blocked = describeTxError(error);
+      notify();
+      return;
+    }
+
+    const flying = inFlightEntry(orchestrator.getRun()?.steps ?? []);
+    if (flying?.outcome.status === "awaiting-signature" && !orchestrator.getRun()?.snapshot.hold) {
+      try {
+        setHold({ stepId: flying.stepId, kind: "unknown" });
+      } catch (error) {
+        abandonRestore(error);
+        return;
+      }
+    }
+
+    let reconciled;
+    try {
+      reconciled = await orchestrator.reconcileInFlight();
+    } catch (error) {
+      if (mine === token) abandonRestore(error);
+      return;
+    }
+    if (mine !== token || !orchestrator.getRun()) return;
+
+    if (reconciled.outcome === "unseen" && reconciled.stepId) {
+      try {
+        setHold({ stepId: reconciled.stepId, kind: "dropped" });
+      } catch (error) {
+        abandonRestore(error);
+        return;
+      }
+      orchestrator.releaseInFlight();
+    }
+
+    if (!(await witnessMissing(mine))) return;
+    await decide(mine);
+  }
+
+  async function decide(mine: number) {
+    const run = orchestrator.getRun();
+    if (mine !== token || !run) return;
+    if (run.status === "failed" || run.snapshot.hold) {
+      notify();
+      return;
+    }
+    if (run.status === "paused") await orchestrator.resume();
+  }
+
+  function startOrRecover(mine: number) {
+    const stored = store.load<GroupDeploySnapshot, SessionDeployCtx>(flowId);
+    return stored ? recover(mine, stored) : prepare(mine);
+  }
+
+  return {
+    start() {
+      if (orchestrator.getRun() || preparing) return;
+      claimed(startOrRecover);
+    },
+
+    retry() {
+      claimed(async (mine) => {
+        const run = orchestrator.getRun();
+        if (!run) return startOrRecover(mine);
+        if (run.status !== "paused") return;
+        report(undefined);
+        if (run.snapshot.hold) setHold(undefined);
+        if (!(await witnessMissing(mine))) return;
+        await decide(mine);
+      });
+    },
+
+    reset() {
+      token += 1;
+      preparing = false;
+      claimed(async () => {
+        orchestrator.trash(flowId);
+        failure = undefined;
+        blocked = undefined;
+        notify();
+        if (openPrompts === 0) letGo();
+        else letGoWhenFree = true;
+      });
+    },
+
+    dispose() {
+      token += 1;
+      preparing = false;
+      orchestrator.dispose();
+      if (openPrompts === 0) letGo();
+      else letGoWhenFree = true;
+      notify();
+    },
+
+    sync: notify,
+
+    getProgress: () => cached,
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+/** One driver, one claim: for a caller that has no way to tell tabs apart. */
+function soleOwnership(): GroupOwnership {
+  const held = new Set<string>();
+  return {
+    async claim(flowId) {
+      if (held.has(flowId)) return null;
+      held.add(flowId);
+      return () => void held.delete(flowId);
+    },
+    heldHere: (flowId) => held.has(flowId),
+  };
+}

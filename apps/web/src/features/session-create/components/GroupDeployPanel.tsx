@@ -21,18 +21,33 @@ const MEMBER_STATE: Record<
 };
 
 /** A split draft's deploy: one row per session of the group, and what can be done next. */
+/** Whether the connected wallet and network are not the ones the group deploys from. */
+export function otherWallet(
+  progress: GroupDeployProgress,
+  live: { address?: string; chainId?: number },
+): boolean {
+  const { ctx } = progress;
+  if (!ctx) return false;
+  return live.address?.toLowerCase() !== ctx.deployer.toLowerCase() || live.chainId !== ctx.chainId;
+}
+
 export function GroupDeployPanel({
   progress,
   driver,
   blocked,
+  live,
 }: {
   progress: GroupDeployProgress;
   driver: GroupDeployDriver;
-  /** Set while the wallet or sign-in holds every action that could sign. */
+  /** Set while the wallet holds every action that could sign. */
   blocked: boolean;
+  /** The connected wallet, compared against the one the group deploys from. */
+  live: { address?: string; chainId?: number };
 }) {
   const { members, failure, stage } = progress;
   const created = members.filter((m) => m.state === "success").length;
+  const mismatch = otherWallet(progress, live);
+  const cannotSign = blocked || mismatch;
 
   return (
     <div className="flex flex-col gap-4">
@@ -76,7 +91,20 @@ export function GroupDeployPanel({
         </div>
       ) : null}
 
-      {progress.uploading ? (
+      {progress.elsewhere ? (
+        <div className="type-label text-fs-tone-warning" role="status">
+          Another tab is deploying this group. Continue it there, or close that tab first.
+        </div>
+      ) : null}
+
+      {mismatch && progress.ctx ? (
+        <div className="type-label text-fs-tone-warning" role="status">
+          This group deploys from {progress.ctx.deployer} on chain {progress.ctx.chainId}. Switch back to that wallet
+          and network to continue it.
+        </div>
+      ) : null}
+
+      {progress.preparing ? (
         <div className="type-label text-fs-text-secondary" role="status">
           Uploading every session&apos;s details before the first signature.
         </div>
@@ -92,7 +120,12 @@ export function GroupDeployPanel({
             <div className="type-label text-fs-text-primary text-pretty break-words">{failure.message}</div>
             <div className="flex flex-wrap items-center gap-4 pt-3">
               {failure.retryable ? (
-                <Button text="Try again" small isDisabled={blocked} onPress={() => driver.retry()} />
+                <Button
+                  text={progress.held ? "Continue" : "Try again"}
+                  small
+                  isDisabled={cannotSign}
+                  onPress={() => driver.retry()}
+                />
               ) : null}
               <Button
                 text="Start over"
@@ -112,7 +145,7 @@ export function GroupDeployPanel({
 
       {stage === "idle" && members.length > 0 ? (
         <div className="flex flex-wrap items-center gap-4">
-          <Button text="Continue" isDisabled={blocked} onPress={() => driver.start()} />
+          <Button text="Continue" isDisabled={cannotSign} onPress={() => driver.start()} />
           <span className="type-caption text-fs-text-secondary">
             {created} of {members.length} sessions are on chain. Continuing deploys only the rest.
           </span>
