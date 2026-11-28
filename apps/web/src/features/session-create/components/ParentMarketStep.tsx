@@ -45,8 +45,8 @@ export function ParentMarketStep({
   now: Date;
   /** Empty until mounted: the server sits in a zone of its own. */
   zone: string;
-  /** The questions of a split the creator took, one per part. */
-  onSplit?: (questions: string[]) => void;
+  /** The questions of a split the creator took, one per part, or null once one is edited. */
+  onSplit?: (questions: string[] | null) => void;
 }) {
   const { draft, setDraftField, patchOutcome, setOutcomeToken, addOutcome, removeOutcome, moveOutcome } =
     useDraftStore();
@@ -194,7 +194,12 @@ export function ParentMarketStep({
           </div>
           {SPLIT_OFFER_VARIANT === "inline" && splitVerdict(draft).kind !== "fits" ? (
             <div className="pt-4">
-              <SplitOffer variant="inline" draft={draft} onConfirm={(questions) => onSplit?.(questions)} />
+              <SplitOffer
+                variant="inline"
+                draft={draft}
+                onConfirm={(questions) => onSplit?.(questions)}
+                onRevoke={() => onSplit?.(null)}
+              />
             </div>
           ) : null}
         </div>

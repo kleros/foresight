@@ -99,7 +99,16 @@ function StageFiles({ files, gateway }: { files: NonNullable<DeployStage["files"
 }
 
 /** The members of a split draft, deployed one after another. */
-function GroupDeployPanel({ progress, driver }: { progress: GroupDeployProgress; driver: GroupDeployDriver }) {
+function GroupDeployPanel({
+  progress,
+  driver,
+  blocked,
+}: {
+  progress: GroupDeployProgress;
+  driver: GroupDeployDriver;
+  /** Something above has to be done first, as for the single deploy. */
+  blocked: boolean;
+}) {
   const count = progress.members.length;
   const deployed = progress.members.filter((m) => m.state === "success").length;
 
@@ -142,9 +151,11 @@ function GroupDeployPanel({ progress, driver }: { progress: GroupDeployProgress;
       ) : null}
 
       <div className="flex flex-wrap items-center gap-4">
-        {progress.stage === "idle" ? <Button text="Continue" small onPress={() => driver.start()} /> : null}
+        {progress.stage === "idle" ? (
+          <Button text="Continue" small isDisabled={blocked} onPress={() => driver.start()} />
+        ) : null}
         {progress.stage === "halted" && progress.failure?.retryable ? (
-          <Button text="Try again" small onPress={() => driver.retry()} />
+          <Button text="Try again" small isDisabled={blocked} onPress={() => driver.retry()} />
         ) : null}
         {progress.stage !== "running" ? (
           <button
@@ -340,7 +351,7 @@ export function DeployStep({
           active={active}
         />
         {blockerBanner}
-        <GroupDeployPanel progress={group.progress} driver={group.driver} />
+        <GroupDeployPanel progress={group.progress} driver={group.driver} blocked={!!blocker} />
       </section>
     );
   }
@@ -391,6 +402,11 @@ export function DeployStep({
             ) : splits && splitQuestions ? (
               <span className="type-label text-fs-text-secondary text-pretty">
                 Deploys {splitQuestions.length} sessions: {splitQuestions.join(" · ")}
+              </span>
+            ) : null}
+            {group?.progress.failure ? (
+              <span role="alert" className="type-label text-fs-tone-error text-pretty break-words">
+                {group.progress.failure.message}
               </span>
             ) : null}
           </div>

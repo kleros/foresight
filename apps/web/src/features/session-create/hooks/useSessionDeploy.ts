@@ -51,7 +51,7 @@ export function deployCtx(address: Address | undefined, chainId: number | undefi
 }
 
 /** The deploy input for `draft`, with the image files picked for it. */
-export function draftSources(draft: SessionDraft): DeploySources {
+function draftSources(draft: SessionDraft): DeploySources {
   const hero = getImageFile("hero");
   if (!hero) throw new Error("Pick a hero image before deploying.");
   const gallery = draft.outcomes.flatMap((outcome, outcomeIndex) =>

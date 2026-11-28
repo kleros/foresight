@@ -165,3 +165,43 @@ describe("A group being deployed", () => {
     expect(driver.start).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("A group held back", () => {
+  const stopped: GroupDeployProgress = {
+    stage: "halted",
+    members: [
+      { state: "success", question: QUESTIONS[0]! },
+      { state: "error", question: QUESTIONS[1]! },
+    ],
+    failure: { message: "User rejected the request.", retryable: true },
+  };
+
+  it("offers neither Continue nor Try again while no wallet is connected", () => {
+    const driver = groupDriver();
+    renderStep({
+      walletConnected: false,
+      group: { progress: { ...stopped, stage: "idle", failure: undefined }, driver },
+    });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  });
+
+  it("does not sign the stopped member again while signed out", () => {
+    const driver = groupDriver();
+    renderStep({ signedIn: false, group: { progress: stopped, driver } });
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDisabled();
+  });
+
+  it("says why a split that could not be stored did not deploy, beside the Deploy button", () => {
+    switchState.variant = "inline";
+    const driver = groupDriver();
+    const failed: GroupDeployProgress = {
+      stage: "halted",
+      members: [],
+      failure: { message: "The split partition cannot be stored.", retryable: true },
+    };
+    renderStep({ splitQuestions: QUESTIONS, onSplitDeploy: vi.fn(), group: { progress: failed, driver } });
+
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("The split partition cannot be stored.");
+  });
+});

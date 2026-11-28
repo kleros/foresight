@@ -20,6 +20,8 @@ export type SplitOfferProps = {
   variant?: SplitOfferVariant;
   /** One question per part, in part order. */
   onConfirm: (questions: string[]) => void;
+  /** A question was edited after the split was taken. */
+  onRevoke?: () => void;
   onCancel?: () => void;
 };
 
@@ -37,11 +39,13 @@ function PartQuestions({
   draft,
   parts,
   onConfirm,
+  onRevoke,
   onCancel,
 }: {
   draft: SessionDraft;
   parts: number;
   onConfirm: (questions: string[]) => void;
+  onRevoke?: () => void;
   onCancel?: () => void;
 }) {
   const [questions, setQuestions] = useState(() => Array.from({ length: parts }, () => ""));
@@ -62,6 +66,7 @@ function PartQuestions({
             aria-label={`Question for part ${i + 1}`}
             value={questions[i] ?? ""}
             onChange={(v) => {
+              if (taken) onRevoke?.();
               setTaken(false);
               setQuestions((all) => all.map((q, j) => (j === i ? v : q)));
             }}
@@ -93,8 +98,10 @@ function PartQuestions({
 }
 
 /** Offers a draft over the outcome cap a split into one group, or says why it cannot have one. */
-export function SplitOffer({ draft, variant = SPLIT_OFFER_VARIANT, onConfirm, onCancel }: SplitOfferProps) {
+export function SplitOffer({ draft, variant = SPLIT_OFFER_VARIANT, onConfirm, onRevoke, onCancel }: SplitOfferProps) {
   const verdict = splitVerdict(draft);
+  // Questions belong to the outcomes each part held when they were typed.
+  const partsKey = draft.outcomes.map((o) => o.id).join("|");
   if (verdict.kind === "fits") return null;
 
   if (verdict.kind === "blocked") {
@@ -117,10 +124,11 @@ export function SplitOffer({ draft, variant = SPLIT_OFFER_VARIANT, onConfirm, on
     return (
       <Dialog isOpen onClose={() => onCancel?.()} title="Split into sessions" hint={hint} className="w-120">
         <PartQuestions
-          key={verdict.parts}
+          key={partsKey}
           draft={draft}
           parts={verdict.parts}
           onConfirm={onConfirm}
+          onRevoke={onRevoke}
           onCancel={() => onCancel?.()}
         />
       </Dialog>
@@ -134,10 +142,11 @@ export function SplitOffer({ draft, variant = SPLIT_OFFER_VARIANT, onConfirm, on
         <div className="type-label text-fs-text-secondary text-pretty">{hint}</div>
       </div>
       <PartQuestions
-        key={verdict.parts}
+        key={partsKey}
         draft={draft}
         parts={verdict.parts}
         onConfirm={onConfirm}
+        onRevoke={onRevoke}
         onCancel={onCancel}
       />
     </div>
