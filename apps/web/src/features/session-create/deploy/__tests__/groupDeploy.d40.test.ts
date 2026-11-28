@@ -312,12 +312,11 @@ describe("A group whose wallet switches after member 2", () => {
       const chain = groupChain();
       let switched = false;
       let back = false;
-      let driver: GroupDeployDriver | undefined;
       const ctx = () => {
-        if (!switched && driver?.getProgress().members[1]?.state === "success") switched = true;
+        if (!switched && driver.getProgress().members[1]?.state === "success") switched = true;
         return ctxOf(switched && !back ? OTHER_WALLET : DEPLOYER);
       };
-      driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, ctx });
+      const driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, ctx });
 
       driver.start();
       await settle(driver, "halted");
