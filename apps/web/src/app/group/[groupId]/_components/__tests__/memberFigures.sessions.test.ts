@@ -241,4 +241,17 @@ describe("figuresKey", () => {
 
     expect(figuresKey({ ...figures, session: groupSession("41", 3) })).not.toBe(figuresKey(figures));
   });
+
+  it("changes when only the market figures change", () => {
+    const figures = memberFigures(reads());
+
+    expect(figuresKey({ ...figures, market: { volume: 7n * WAD, notional: 2n * WAD } })).not.toBe(figuresKey(figures));
+    expect(figuresKey({ ...figures, market: "failed" })).not.toBe(figuresKey(figures));
+  });
+
+  it("changes when only the symbol changes", () => {
+    const figures = memberFigures(reads());
+
+    expect(figuresKey({ ...figures, symbol: "WXDAI" })).not.toBe(figuresKey(figures));
+  });
 });

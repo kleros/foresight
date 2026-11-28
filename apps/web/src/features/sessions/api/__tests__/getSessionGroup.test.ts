@@ -47,6 +47,13 @@ describe("fetchSessionGroup", () => {
     });
   });
 
+  it("lists all of a group's three sessions, in the order it serves them", async () => {
+    const sessions = ["15", "13", "14"].map((id) => ({ id, parentMarket: `0x${id.padStart(40, "a")}` }));
+    graphqlMock.mockResolvedValue({ SessionGroup: [{ id: "0xd-devcon-8", title: "Devcon 8 events", sessions }] });
+
+    expect((await fetchSessionGroup("0xd-devcon-8"))?.members).toEqual(sessions);
+  });
+
   it("is null where the indexer holds no such group", async () => {
     graphqlMock.mockResolvedValue({ SessionGroup: [] });
 

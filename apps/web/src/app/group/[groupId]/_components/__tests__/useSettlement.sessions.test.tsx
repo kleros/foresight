@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
-import type { Address } from "viem";
+import { getAddress, type Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchRealisedPnlInput } from "@/features/resolution/api/getRealisedPnl";
@@ -13,7 +13,7 @@ import { DEFAULT_CHAIN_ID } from "@/config/chains";
 import { realisedPnlKeyPrefix, WAITING_REREAD_MS } from "@/app/market/[parentMarket]/_components/useTradeWalletRedeem";
 import type { ParentResolution } from "@/types/sessionResolution";
 
-import { useSettlement } from "../useSettlement";
+import { settlementKey, useSettlement } from "../useSettlement";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
@@ -117,5 +117,12 @@ describe("useSettlement", () => {
     expect(inputMock).toHaveBeenCalledTimes(2);
     await settle(WAITING_REREAD_MS * 3);
     expect(inputMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("settlementKey", () => {
+  it("is the same for a checksummed and a lowercase owner", () => {
+    expect(getAddress(OWNER)).not.toBe(OWNER.toLowerCase());
+    expect(settlementKey(getAddress(OWNER), SESSION)).toEqual(settlementKey(OWNER.toLowerCase() as Address, SESSION));
   });
 });

@@ -297,6 +297,49 @@ describe("the group page shows each member's decision prices in its own block", 
     }
   });
 
+  it("flags every row of a resolved member as not trading, priced or not", () => {
+    const resolved = member("48", 2, {
+      parent: {
+        resolved: true,
+        invalid: false,
+        winningOutcomes: [0],
+        payoutNumerators: [1n, 0n, 0n],
+        payoutDenominator: 1n,
+      },
+    });
+    resolved.prices = [
+      { outcomeIndex: 0, price: 0.8, liquidity: WAD },
+      { outcomeIndex: 1, price: null, liquidity: WAD },
+    ];
+    group("Devcon 8 events", [resolved]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(within(block("Session 48")).getByText("Resolved")).toBeTruthy();
+    const rows = events("Session 48");
+    expect(within(rows[0]!).getByText("0.8000 sDAI")).toBeTruthy();
+    expect(within(rows[1]!).getByText("No price")).toBeTruthy();
+    for (const row of rows) expect(within(row).getByText("Not trading")).toBeTruthy();
+  });
+
+  it("does not flag a pool with 1 wei of liquidity as having none", () => {
+    group("Devcon 8 events", [member("49", 2, { liquidity: 1n })]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(events("Session 49")).toHaveLength(2);
+    expect(screen.queryByText("No liquidity")).toBeNull();
+  });
+
+  it("counts a setting-up member's events by its outcome count, though fewer are listed", () => {
+    const setting = member("50", 5);
+    setting.detail = { ...setting.detail!, setupComplete: false, options: setting.detail!.options.slice(0, 3) };
+    group("Devcon 8 events", [setting]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(within(block("Session 50")).getByText("Setting up")).toBeTruthy();
+    expect(within(block("Session 50")).getByText("5 events")).toBeTruthy();
+    expect(events("Session 50")).toHaveLength(3);
+  });
+
   it("does not flag a member whose status is unknown, or whose pools read failed before its resolution date", () => {
     const unknown = member("17", 2, { parent: new Error("rpc") });
     const unread = { ...member("18", 2), pools: { data: undefined, isError: true } };

@@ -45,6 +45,19 @@ describe("groupRows reads a member's results by its checksummed markets", () => 
   });
 });
 
+describe("groupRows keys each row by its option's own outcome index", () => {
+  it("keeps the index where options are shuffled and not dense", () => {
+    const options = [3, 0, 2].map((index) => groupOption("82", index));
+    const rows = groupRows([{ session: groupSession("82", 4, { options }) }]);
+
+    expect(rows.map((row) => [row.option.name, row.outcomeIndex])).toEqual([
+      ["Event 82.3", 3],
+      ["Event 82.0", 0],
+      ["Event 82.2", 2],
+    ]);
+  });
+});
+
 const prices = (values: number[], skip: number[] = []) =>
   values.flatMap((price, outcomeIndex) =>
     skip.includes(outcomeIndex) ? [] : [{ outcomeIndex, price, liquidity: 1n }],
@@ -124,6 +137,21 @@ describe("decisionRows names a leader by the price as shown", () => {
     }
     expect(decisionRows([{ ...member([0.5, 0.5]), status: "resolved" }]).every((row) => row.closed)).toBe(true);
   });
+
+  it("flags only a pool with no liquidity at all as illiquid", () => {
+    const pooled = (liquidity: bigint) => [
+      { outcomeIndex: 0, price: 0.6, liquidity },
+      { outcomeIndex: 1, price: 0.4, liquidity: 0n },
+    ];
+    const rows = (liquidity: bigint) => decisionRows([{ ...member([0.6, 0.4]), prices: pooled(liquidity) }]);
+
+    for (const liquidity of [1n, 4n]) {
+      expect(rows(liquidity).map((row) => [row.outcomeIndex, row.illiquid])).toEqual([
+        [0, false],
+        [1, true],
+      ]);
+    }
+  });
 });
 
 describe("groupChart starts a member at its opening, though its first price comes later", () => {
@@ -140,5 +168,39 @@ describe("groupChart starts a member at its opening, though its first price come
 
     expect(chart!.startTime).toBe(T0);
     expect(chart!.series[0]!.points[0]!.timestamp).toBe(T0);
+  });
+});
+
+describe("groupChart ends each member by its own status and close", () => {
+  const H = GRID_STEP_SECONDS;
+  const T0 = 1_793_000_000 - (1_793_000_000 % H);
+  const chartOf = (id: string): SessionChartData => [
+    {
+      option: { ...groupSession(id, 1).options[0]!, lowerBound: 0, upperBound: 100 },
+      points: [{ timestamp: T0 + H, value: 40 }],
+    },
+  ];
+  const at = (id: string, closesAfter: number) =>
+    groupSession(id, 1, { openedAt: new Date(T0 * 1000), closesAt: new Date((T0 + closesAfter * H) * 1000) });
+  const now = T0 + 20 * H;
+
+  it("ends a trading member past its close at now", () => {
+    const [chart] = groupChart([{ session: at("96", 5), status: "trading", data: chartOf("96") }], now);
+
+    expect(chart!.endTime).toBe(now);
+  });
+
+  it("ends each non-trading member at its own close, in either group order", () => {
+    const closed = { session: at("97", 5), status: "closed" as const, data: chartOf("97") };
+    const resolved = { session: at("98", 9), status: "resolved" as const, data: chartOf("98") };
+    const ends = (members: (typeof closed | typeof resolved)[]) =>
+      Object.fromEntries(groupChart(members, now).map((chart) => [chart.sessionId, chart.endTime]));
+
+    for (const members of [
+      [closed, resolved],
+      [resolved, closed],
+    ]) {
+      expect(ends(members)).toEqual({ "97": T0 + 5 * H, "98": T0 + 9 * H });
+    }
   });
 });
