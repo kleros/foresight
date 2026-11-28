@@ -103,7 +103,7 @@ describe("decisionRows names a leader by the price as shown", () => {
   });
 
   it("names none where the top two differ only past the shown places", () => {
-    const rows = decisionRows([member([0.04171, 0.04174, 0.01])]);
+    const rows = decisionRows([member([0.04174, 0.04171, 0.01])]);
 
     expect(formatDecisionPrice(0.04171)).toBe(formatDecisionPrice(0.04174));
     expect(rows.some((row) => row.leading)).toBe(false);
