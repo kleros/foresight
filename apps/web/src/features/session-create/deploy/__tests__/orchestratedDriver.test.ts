@@ -331,6 +331,39 @@ describe("The orchestrated deploy, when a run stops", () => {
     // Past the upload this time, and asking for the parent signature.
     await vi.waitFor(() => expect(sent).toHaveLength(1));
   });
+
+  it("signs nothing once it is let go of during the upload", async () => {
+    const { gateway, sent } = gatewayConfirming([]);
+    const working = fakeIpfs().uploader;
+    let finishUpload = () => {};
+    const uploading = new Promise<void>((resolve) => (finishUpload = resolve));
+    const uploader: MetadataUploader = {
+      ...working,
+      async uploadJson(name, value) {
+        await uploading;
+        return working.uploadJson(name, value);
+      },
+    };
+    const driver = deployDriver({ gateway, uploader });
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("uploading"));
+
+    driver.dispose();
+    finishUpload();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(sent).toHaveLength(0);
+  });
+
+  it("deploys after a dispose that came before the start, as a strict-mode remount does", async () => {
+    const { gateway, sent } = gatewayConfirming([]);
+    const driver = deployDriver({ gateway });
+
+    driver.dispose();
+    driver.start();
+
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+  });
 });
 
 /** A second `openPhasedSession` mints a second session id, so it is not idempotent. */

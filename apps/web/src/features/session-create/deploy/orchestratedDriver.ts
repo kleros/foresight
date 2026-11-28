@@ -99,8 +99,11 @@ export function createOrchestratedDeploy(args: {
   let retryFailed: (() => void) | undefined;
   let resume: DeployResume | undefined;
   let indexing = false;
-  /** An upload still running when the driver is let go of opens no run. */
-  let disposed = false;
+  /**
+   * Bumped on dispose, so an upload started before it opens no run. A count, not
+   * a flag: a strict-mode remount disposes the driver and goes on using it.
+   */
+  let disposals = 0;
   let outcomeCount = args.outcomeCount;
   /** Transactions the indexer witnessed, for markets this driver never saw confirm. */
   let witnessed: { parent?: string; children: (string | undefined)[] } = { children: [] };
@@ -279,6 +282,7 @@ export function createOrchestratedDeploy(args: {
   cached = buildProgress();
 
   async function run() {
+    const disposalsAtStart = disposals;
     report(undefined);
 
     let snapshot: SessionDeploySnapshot;
@@ -324,7 +328,7 @@ export function createOrchestratedDeploy(args: {
       return;
     }
 
-    if (disposed) return;
+    if (disposals !== disposalsAtStart) return;
     uploadPhase = "done";
     notify();
 
@@ -478,7 +482,7 @@ export function createOrchestratedDeploy(args: {
     },
 
     dispose() {
-      disposed = true;
+      disposals += 1;
       orchestrator.dispose();
     },
 
