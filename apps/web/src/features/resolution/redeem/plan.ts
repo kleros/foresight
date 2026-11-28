@@ -78,12 +78,14 @@ interface PlannedCalls {
   waiting: number[];
   /** Approve and redeem calls, in order, as the holder of the balances sends them. */
   calls: ExecutorCall[];
+  /** Tokens the calls redeem; each is redeemed in full. */
+  spent: Address[];
 }
 
 /** What the holder of `input`'s balances can redeem now (oracle R1 to R5), and the calls that redeem it. */
-function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
+export function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
   const { parent, children } = input.resolution;
-  if (!parent.resolved) return { parts: [], waiting: [], calls: [] };
+  if (!parent.resolved) return { parts: [], waiting: [], calls: [], spent: [] };
   const list = REDEEM_ALLOW_LIST[input.chainId];
   if (!list) throw new Error(`Redeem is not available on chain ${input.chainId}.`);
   if (input.parentTokens.length !== parent.payoutNumerators.length) {
@@ -95,8 +97,11 @@ function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
   const parts: RedeemPart[] = [];
   const calls: ExecutorCall[] = [];
   const waiting: number[] = [];
-  const redeemWith = (router: Address, redeemed: Redeemed[], data: `0x${string}`) =>
+  const spent: Address[] = [];
+  const redeemWith = (router: Address, redeemed: Redeemed[], data: `0x${string}`) => {
+    spent.push(...redeemed.map(({ token }) => token));
     calls.push(...redeemed.map(({ token, amount }) => approveCall(token, router, amount)), { to: router, data });
+  };
 
   const parentRedeemed = paying(
     input.parentTokens,
@@ -157,7 +162,7 @@ function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
     );
   }
 
-  return { parts, waiting, calls };
+  return { parts, waiting, calls, spent };
 }
 
 /** What the trade wallet can redeem now (oracle R1 to R5), and the one batch that redeems it into the trade wallet. */
