@@ -1,3 +1,4 @@
+import type { SessionGroupRef } from "@foresight/session-metadata";
 import type { Address } from "viem";
 
 /**
@@ -50,6 +51,8 @@ export type SessionMetadataInput = {
   icon?: string;
   sections?: string[];
   children: ChildMetadataInput[];
+  /** Set on each session of a split draft. */
+  group?: SessionGroupRef;
 };
 
 /** One gallery image, already uploaded. */

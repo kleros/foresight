@@ -84,5 +84,6 @@ export function buildSessionMetadata(input: SessionMetadataInput): SessionMetada
         blocks: childBlocks,
       };
     }),
+    ...(input.group ? { group: input.group } : {}),
   };
 }

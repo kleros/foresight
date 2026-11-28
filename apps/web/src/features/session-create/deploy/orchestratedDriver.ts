@@ -52,6 +52,24 @@ export type DeploySources = {
   images: { hero: ImageSource; icon?: ImageSource; gallery?: GalleryImageSource[] };
 };
 
+/** A deploy whose document is already on IPFS and read back, so nothing is uploaded. */
+export type PublishedSources = {
+  deploy: SessionDeployInput;
+  metadata: UnpublishedMetadata;
+  metadataUri: string;
+  images: { hero: string; icon?: string };
+  /** Seconds, off the chain. */
+  startedAt: number;
+};
+
+/** A send refused before the wallet opened. It pauses the run rather than failing it. */
+export class DeployHeldError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DeployHeldError";
+  }
+}
+
 export function createOrchestratedDeploy(args: {
   gateway: TxGateway;
   uploader: MetadataUploader;
@@ -62,7 +80,7 @@ export function createOrchestratedDeploy(args: {
   flowId: string;
   outcomeCount: number;
   /** Called only at `start()`, so the run locks the draft as it stands then. */
-  sources: () => DeploySources;
+  sources: () => DeploySources | PublishedSources;
   /** Without one, a closed tab loses a run whose parent is already paid for. */
   store?: FlowRunStore;
   /** Shared so the rest of the app can tell a transaction owns the screen. */
@@ -126,7 +144,8 @@ export function createOrchestratedDeploy(args: {
     store: args.store,
     scope: args.scope,
     now,
-    classifyError: (error) => (error instanceof IndexerNotReadyError ? "rpc" : classifyTxError(error)),
+    classifyError: (error) =>
+      error instanceof IndexerNotReadyError || error instanceof DeployHeldError ? "rpc" : classifyTxError(error),
   });
 
   const startRun = detached(() => run());
@@ -279,6 +298,22 @@ export function createOrchestratedDeploy(args: {
 
   cached = buildProgress();
 
+  async function publish(sources: DeploySources) {
+    const startedAt = await chainTime();
+    const published = await publishSessionMetadata({
+      uploader: args.uploader,
+      images: sources.images,
+      metadata: sources.metadata,
+      onProgress: (phase, images) => {
+        uploadPhase = phase === "verifying" ? "verifying" : "uploading";
+        if (images) uploadCount = images;
+        notify();
+      },
+    });
+    const { heroImage, icon } = published.document.session;
+    return { uri: published.uri, images: { hero: heroImage, icon }, startedAt };
+  }
+
   async function run() {
     report(undefined);
 
@@ -297,26 +332,19 @@ export function createOrchestratedDeploy(args: {
       uploadCount = undefined;
       notify();
 
-      const startedAt = await chainTime();
-      const published = await publishSessionMetadata({
-        uploader: args.uploader,
-        images: sources.images,
-        metadata: sources.metadata,
-        onProgress: (phase, images) => {
-          uploadPhase = phase === "verifying" ? "verifying" : "uploading";
-          if (images) uploadCount = images;
-          notify();
-        },
-      });
+      const published =
+        "metadataUri" in sources
+          ? { uri: sources.metadataUri, images: sources.images, startedAt: sources.startedAt }
+          : await publish(sources);
 
       snapshot = {
         deploy: sources.deploy,
         metadata: { ...sources.metadata, heroImage: "", icon: undefined },
         metadataUri: published.uri,
-        images: { hero: published.document.session.heroImage, icon: published.document.session.icon },
+        images: published.images,
         childMarkets: [],
         mode: deployMode(sources.deploy.children.length),
-        startedAt,
+        startedAt: published.startedAt,
       };
     } catch (error) {
       uploadPhase = "idle";
