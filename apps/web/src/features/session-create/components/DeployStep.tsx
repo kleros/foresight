@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Accordion, Button, Copiable, CustomTimeline } from "@kleros/ui-components-library";
 import clsx from "clsx";
@@ -15,14 +15,20 @@ import { LIQUIDITY_CLOSED_REASON } from "@/config/liquidity";
 import { paths } from "@/config/paths";
 import { seerMarketUrl } from "@/config/site";
 
+import { GroupDeployPanel } from "./GroupDeployPanel";
 import { RecoveredRunBanner } from "./RecoveredRunBanner";
 import { SectionHeader } from "./SectionHeader";
+import { SplitOffer } from "./SplitOffer";
 import { TxHashLink } from "./TxHashLink";
+import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
 import type { MarketDeployState, SessionDeployDriver, SessionDeployProgress } from "../deploy/types";
 import { useDraftStore } from "../stores/draftStore";
+import { takenQuestions, useSplitStore } from "../stores/splitStore";
 import type { DraftAssessment } from "../types/draft";
 import { branchDisplayName, branchMarketName } from "../utils/branchFields";
 import { stagesFor, unfinished, type DeployStage, type StageState } from "../utils/deployStages";
+import { deploySubject, isDraftSubject } from "../utils/deploySubject";
+import { SPLIT_OFFER_VARIANT } from "../utils/splitDraft";
 
 const MARKET_STATE: Record<
   MarketDeployState,
@@ -105,6 +111,8 @@ export function DeployStep({
   signedIn,
   signInSlot,
   gateway,
+  group,
+  wallet = {},
 }: {
   assessment: DraftAssessment;
   active: boolean;
@@ -116,8 +124,24 @@ export function DeployStep({
   signInSlot: React.ReactNode;
   /** Where the uploaded files are read back from. */
   gateway: string;
+  /** The deploy of a split draft. Without it a split is offered but cannot start. */
+  group?: { driver: GroupDeployDriver; progress: GroupDeployProgress };
+  /** The connected wallet, which a group must deploy from throughout. */
+  wallet?: { address?: string; chainId?: number };
 }) {
   const { draft } = useDraftStore();
+  const { taken, take } = useSplitStore();
+  const [askingSplit, setAskingSplit] = useState(false);
+  const subject = deploySubject({
+    single: progress,
+    group: group?.progress,
+    draft,
+    questions: takenQuestions(taken, draft),
+  });
+  const groupRun = subject.kind === "group-run";
+  const preparing = !!group?.progress.preparing;
+  // A failure before the group's run exists belongs to the draft, and the next Deploy reads the draft again.
+  const groupPrepareFailure = !groupRun && !preparing ? group?.progress.failure : undefined;
   const unit = draft.unit.trim();
   const hasMissing = assessment.issues.length > 0;
   const closesAt = utcInstant(draft.decisionDate, draft.decisionTime);
@@ -227,7 +251,7 @@ export function DeployStep({
         body: "Everything you have typed stays in this browser until you deploy.",
         slot: walletSlot,
       }
-    : !signedIn && !progress.metadataUri
+    : !signedIn && !progress.metadataUri && !groupRun
       ? {
           title: "Sign in to continue.",
           body: "Your images and session details are uploaded when you deploy, and signing in is what allows that.",
@@ -241,7 +265,7 @@ export function DeployStep({
         step={5}
         kicker="Deploy"
         title="Sign it into existence"
-        ok={progress.stage === "complete"}
+        ok={progress.stage === "complete" || (groupRun && group?.progress.stage === "complete")}
         active={active}
       />
 
@@ -256,27 +280,78 @@ export function DeployStep({
       ) : null}
 
       <div className="fs-card flex flex-col gap-6 px-8 py-7">
-        <div>
-          <div className="type-label text-fs-text-secondary pb-3">Deploy progress</div>
-          <div className="fs-narrative" role="status" aria-live="polite">
-            <CustomTimeline items={[timelineItem(stages[0]), ...stages.slice(1).map((s) => timelineItem(s))]} />
+        {groupRun && group ? (
+          <GroupDeployPanel progress={group.progress} driver={group.driver} blocked={!walletConnected} live={wallet} />
+        ) : (
+          <div>
+            <div className="type-label text-fs-text-secondary pb-3">Deploy progress</div>
+            <div className="fs-narrative" role="status" aria-live="polite">
+              <CustomTimeline items={[timelineItem(stages[0]), ...stages.slice(1).map((s) => timelineItem(s))]} />
+            </div>
           </div>
-        </div>
+        )}
 
-        {progress.stage === "idle" ? (
-          <div className="flex flex-wrap items-center gap-4">
-            <Button text="Deploy" isDisabled={hasMissing || !!blocker} onPress={() => driver.start()} />
-            {hasMissing ? (
-              <span className="type-label text-fs-tone-warning">
-                {assessment.issues.length} unresolved above. The rail marks which.
-              </span>
+        {preparing && !groupRun ? (
+          <div className="type-label text-fs-text-secondary" role="status">
+            Uploading every session&apos;s details before the first signature.
+          </div>
+        ) : null}
+
+        {isDraftSubject(subject) && !preparing ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <Button
+                text="Deploy"
+                isDisabled={
+                  hasMissing ||
+                  !!blocker ||
+                  subject.kind === "draft-blocked" ||
+                  (subject.kind === "split-unconfirmed" && SPLIT_OFFER_VARIANT === "inline")
+                }
+                onPress={() => {
+                  if (subject.kind === "draft-fits") driver.start();
+                  else if (subject.kind === "split-unconfirmed" || subject.kind === "split-ready") {
+                    if (SPLIT_OFFER_VARIANT === "dialog") setAskingSplit(true);
+                    else if (subject.kind === "split-ready") group?.driver.start();
+                  }
+                }}
+              />
+              {hasMissing ? (
+                <span className="type-label text-fs-tone-warning">
+                  {assessment.issues.length} unresolved above. The rail marks which.
+                </span>
+              ) : subject.kind === "split-unconfirmed" && SPLIT_OFFER_VARIANT === "inline" ? (
+                <span className="type-label text-fs-tone-warning">
+                  Too many outcomes for one session. Confirm the split in step 1 first.
+                </span>
+              ) : subject.kind === "split-ready" && SPLIT_OFFER_VARIANT === "inline" ? (
+                <span className="type-label text-fs-text-secondary">Deploys as {subject.parts} sessions.</span>
+              ) : null}
+            </div>
+            {groupPrepareFailure ? (
+              <div className="type-label text-fs-tone-error text-pretty break-words" role="alert">
+                The group was not deployed: {groupPrepareFailure.message} Nothing was signed.
+              </div>
             ) : null}
           </div>
         ) : null}
 
+        {askingSplit ? (
+          <SplitOffer
+            variant="dialog"
+            draft={draft}
+            onConfirm={(questions) => {
+              setAskingSplit(false);
+              take(draft, questions);
+              group?.driver.start();
+            }}
+            onCancel={() => setAskingSplit(false)}
+          />
+        ) : null}
+
         {/* The recovered-run banner below says all this and offers the actions,
             so this only speaks when there is no run being offered back. */}
-        {unfinished(progress) && !progress.resume ? (
+        {!groupRun && unfinished(progress) && !progress.resume ? (
           <div className="rounded-fs bg-fs-tone-error-bg border-fs-tone-error flex gap-3.5 border px-4.5 py-4">
             <ForesightIcon name="alert" size={20} className="text-fs-tone-error" />
             <div className="min-w-0 flex-1">
@@ -295,9 +370,9 @@ export function DeployStep({
           </div>
         ) : null}
 
-        {progress.resume ? <RecoveredRunBanner resume={progress.resume} driver={driver} /> : null}
+        {!groupRun && progress.resume ? <RecoveredRunBanner resume={progress.resume} driver={driver} /> : null}
 
-        {progress.failure ? (
+        {!groupRun && progress.failure ? (
           <div className="rounded-fs bg-fs-tone-error-bg border-fs-tone-error flex gap-3.5 border px-4.5 py-4">
             <ForesightIcon name="cross" size={20} className="text-fs-tone-error" />
             <div className="min-w-0 flex-1">
@@ -324,7 +399,7 @@ export function DeployStep({
           </div>
         ) : null}
 
-        {progress.stage !== "idle" ? (
+        {!groupRun && progress.stage !== "idle" ? (
           <div className="rounded-fs border-fs-border overflow-hidden border">
             <div className="bg-fs-surface-sunken border-fs-border flex items-baseline gap-2.5 border-b px-4 py-3">
               <span className="text-fs-text-primary text-sm font-semibold">Markets</span>
@@ -370,7 +445,7 @@ export function DeployStep({
           </div>
         ) : null}
 
-        {progress.stage === "indexing" ? (
+        {!groupRun && progress.stage === "indexing" ? (
           <div className="rounded-fs bg-fs-surface-tint border-fs-border flex items-center gap-3.5 border px-4.5 py-4">
             <ForesightIcon name="indexing" size={20} state="pending" className="text-fs-accent" />
             <div className="min-w-0 flex-1">
@@ -382,7 +457,7 @@ export function DeployStep({
           </div>
         ) : null}
 
-        {progress.stage === "complete" ? (
+        {!groupRun && progress.stage === "complete" ? (
           <div className="fs-spawn flex flex-col gap-4">
             <div className="rounded-fs bg-fs-tone-warning-bg border-fs-tone-warning flex flex-col gap-3.5 border px-5 py-4.5">
               <div>

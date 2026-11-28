@@ -147,8 +147,7 @@ export function createGroupDeploy(args: {
   const store = createFlowRunStore({
     storage: args.storage,
     now,
-    unsettled: (run) =>
-      run.steps.some(settled) || Boolean((run.snapshot as GroupDeploySnapshot | undefined)?.hold),
+    unsettled: (run) => run.steps.some(settled) || Boolean((run.snapshot as GroupDeploySnapshot | undefined)?.hold),
   });
 
   /** Bumped by dispose and reset, so work begun before either stops at its next check. */
@@ -380,7 +379,8 @@ export function createGroupDeploy(args: {
     for (const [index, member] of run.snapshot.members.entries()) {
       if (member.sessionId !== undefined) continue;
       const parentStep = run.steps.find(
-        (step) => step.stepId === memberStepId(index, STEP_ID.parent) || step.stepId === memberStepId(index, STEP_ID.atomic),
+        (step) =>
+          step.stepId === memberStepId(index, STEP_ID.parent) || step.stepId === memberStepId(index, STEP_ID.atomic),
       );
       if (!parentStep || !settled(parentStep)) continue;
 

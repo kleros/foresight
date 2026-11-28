@@ -22,10 +22,7 @@ const MEMBER_STATE: Record<
 
 /** A split draft's deploy: one row per session of the group, and what can be done next. */
 /** Whether the connected wallet and network are not the ones the group deploys from. */
-export function otherWallet(
-  progress: GroupDeployProgress,
-  live: { address?: string; chainId?: number },
-): boolean {
+export function otherWallet(progress: GroupDeployProgress, live: { address?: string; chainId?: number }): boolean {
   const { ctx } = progress;
   if (!ctx) return false;
   return live.address?.toLowerCase() !== ctx.deployer.toLowerCase() || live.chainId !== ctx.chainId;

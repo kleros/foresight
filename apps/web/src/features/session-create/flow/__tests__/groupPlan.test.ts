@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { DEPLOYER, FACTORY, minedReceipt, parentDeployedLog } from "./support/chainLogs";
-import { deploySnapshot, NOW_MS } from "./support/deployFixtures";
 import {
   createGroupHooks,
   memberOfStep,
@@ -13,6 +11,8 @@ import {
 import { CHILD_BATCH_SIZE } from "../params";
 import { STEP_ID } from "../plan";
 import type { SessionDeployCtx } from "../types";
+import { DEPLOYER, FACTORY, minedReceipt, parentDeployedLog } from "./support/chainLogs";
+import { deploySnapshot, NOW_MS } from "./support/deployFixtures";
 
 const ctx: SessionDeployCtx = { chainId: 31337, factory: FACTORY, deployer: DEPLOYER };
 

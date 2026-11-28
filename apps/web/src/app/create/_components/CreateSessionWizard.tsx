@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAtlasProvider } from "@kleros/kleros-app";
 import { useAccount } from "wagmi";
 
+import { tabOwnership } from "@/features/predict/run/ownership";
 import { ChildMarketsStep } from "@/features/session-create/components/ChildMarketsStep";
 import { DeployStep } from "@/features/session-create/components/DeployStep";
 import { DisplayMetadataStep } from "@/features/session-create/components/DisplayMetadataStep";
@@ -14,13 +15,16 @@ import { ResumeBanner } from "@/features/session-create/components/ResumeBanner"
 import { ReviewStep } from "@/features/session-create/components/ReviewStep";
 import { SessionPreview } from "@/features/session-create/components/SessionPreview";
 import { railState, StepRail, StepRailMobile, type RailEntry } from "@/features/session-create/components/StepRail";
+import { useGroupDeploy } from "@/features/session-create/hooks/useGroupDeploy";
 import { useScrollSpy } from "@/features/session-create/hooks/useScrollSpy";
 import { useSessionDeploy } from "@/features/session-create/hooks/useSessionDeploy";
 import { useDraftStore } from "@/features/session-create/stores/draftStore";
 import { imageIdOf, imageSlot, reconcileImageNames, setImageFile } from "@/features/session-create/stores/imageStore";
+import { takenQuestions, useSplitStore } from "@/features/session-create/stores/splitStore";
 import type { WizardStep } from "@/features/session-create/types/draft";
 import { assessDraft } from "@/features/session-create/utils/assessDraft";
 import { interrupted } from "@/features/session-create/utils/deployStages";
+import { deploySubject } from "@/features/session-create/utils/deploySubject";
 
 import EnsureAuth from "@/components/auth/EnsureAuth";
 import { ConnectWallet } from "@/components/wallet/ConnectWallet";
@@ -56,6 +60,16 @@ export function CreateSessionWizard() {
 
   const assessment = useMemo(() => assessDraft(draft, now), [draft, now]);
   const { driver, progress } = useSessionDeploy(draft.outcomes.length);
+  const group = useGroupDeploy(tabOwnership());
+  const { taken } = useSplitStore();
+  const subject = deploySubject({
+    single: progress,
+    group: group.progress,
+    draft,
+    questions: takenQuestions(taken, draft),
+  });
+  const deployed =
+    progress.stage === "complete" || (subject.kind === "group-run" && group.progress.stage === "complete");
 
   const railEntries = useMemo<RailEntry[]>(() => {
     const warned = (step: WizardStep) => assessment.warnings.some((w) => w.step === step);
@@ -104,10 +118,10 @@ export function CreateSessionWizard() {
       num: "5",
       label: "Deploy",
       elementId: "sec5",
-      state: railState(progress.stage === "complete", false),
+      state: railState(deployed, false),
     });
     return entries;
-  }, [draft.outcomes, assessment, progress.stage]);
+  }, [draft.outcomes, assessment, deployed]);
 
   // Only the steps are spied on: a branch is picked, never scrolled onto.
   const { index: stepIndex, goTo } = useScrollSpy(SECTION_IDS);
@@ -150,6 +164,9 @@ export function CreateSessionWizard() {
     setImageFile("hero", null);
     setImageFile("icon", null);
     driver.reset();
+    // Refused while another tab holds the group, which the deploy step then says.
+    group.driver.reset();
+    useSplitStore.getState().withdraw();
     setPickedBranch(null);
     goToStep(1);
   };
@@ -220,6 +237,8 @@ export function CreateSessionWizard() {
           // it, not behind it.
           signInSlot={<EnsureAuth text="Sign in">{null}</EnsureAuth>}
           gateway={IPFS_GATEWAY}
+          group={group}
+          wallet={{ address, chainId }}
         />
       </div>
 
