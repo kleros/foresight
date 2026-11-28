@@ -1,10 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { print, type DocumentNode, type OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
+import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 import { PER_PAGE } from "@/features/sessions/utils/listing";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
@@ -127,5 +129,50 @@ describe("the homepage lists each session group as one card", () => {
     await screen.findByRole("link", { name: /Devcon 8 events/ }, { timeout: 4_000 });
     await screen.findByRole("link", { name: /DevCon Side Event - Attendance/ });
     expect(resolutionMock.mock.calls.map(([, request]) => String(request.sessionId))).toEqual(["9"]);
+  });
+
+  it("reaches every group-only search page without repeating earlier cards", async () => {
+    const user = userEvent.setup();
+    const groups = Array.from({ length: PER_PAGE * 2 + 1 }, (_, index) => ({
+      id: `${DEPLOYER}-conference-${index}`,
+      title: `Conference ${index + 1}`,
+      sessions: [row(String(100 + index), `Conference session ${index + 1}`, 3)],
+    }));
+    indexerHolds(groups, []);
+    renderHomepage();
+    fireEvent.change(screen.getByPlaceholderText("Search sessions"), { target: { value: "conference" } });
+
+    await screen.findByText(`${PER_PAGE}+ matching sessions`);
+    expect(screen.getAllByRole("link").map((card) => card.getAttribute("href"))).toEqual(
+      groups.slice(0, PER_PAGE).map((group) => `/group/${encodeURIComponent(group.id)}`),
+    );
+
+    await user.click(screen.getByRole("button", { name: "2" }));
+
+    await screen.findByText(`${PER_PAGE * 2}+ matching sessions`);
+    expect(screen.getAllByRole("link").map((card) => card.getAttribute("href"))).toEqual(
+      groups.slice(PER_PAGE, PER_PAGE * 2).map((group) => `/group/${encodeURIComponent(group.id)}`),
+    );
+
+    await user.click(screen.getByRole("button", { name: "3" }));
+
+    await screen.findByText(`${groups.length} matching sessions`);
+    expect(screen.getAllByRole("link").map((card) => card.getAttribute("href"))).toEqual([
+      `/group/${encodeURIComponent(groups.at(-1)!.id)}`,
+    ]);
+    expect(screen.queryByRole("button", { name: "4" })).toBeNull();
+  });
+
+  it("counts a group card once in the displayed total, replacing its listed members", async () => {
+    const listed = LISTED_PARENT_MARKETS.map((parentMarket, index) => ({
+      ...row(String(100 + index), `Listed session ${index + 1}`, 3),
+      parentMarket,
+    }));
+    indexerHolds([{ ...DEVCON, sessions: listed.slice(2) }], listed.slice(0, 2));
+    renderHomepage();
+
+    await screen.findByRole("link", { name: /Devcon 8 events/ });
+    const cards = screen.getAllByRole("link");
+    expect(screen.getByText(`1–${cards.length} of ${cards.length} sessions`)).toBeInTheDocument();
   });
 });

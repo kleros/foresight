@@ -158,6 +158,26 @@ describe("memberFigures, the visitor part of a resolved member", () => {
     expect(resolved(waiting).visitor).toMatchObject({ partial: true });
   });
 
+  it("keeps zero-cost waiting holdings in the group's partial totals", () => {
+    const waiting = settled({
+      splits: [],
+      resolution: {
+        parent: RESOLVED,
+        children: { 0: { deployed: true, market: option.market, resolved: false } },
+      },
+      holdings: { parent: [0n, 0n, 0n], children: { 0: [WAD, 0n, 0n] } },
+    });
+    const figures = resolved(waiting);
+
+    expect(figures.visitor).toEqual({ cost: 0n, positions: 0n, pnl: 0n, partial: true });
+    expect(groupTotals([figures]).visitor).toMatchObject({ state: "read", partial: true });
+    expect(groupTotals([resolved(settled()), figures]).visitor).toEqual({
+      state: "read",
+      partial: true,
+      amounts: { cost: 10, positions: 10, pnl: 0, volume: 0, notional: 0 },
+    });
+  });
+
   it("is failed on a failed settlement refetch, and unread before it answers", () => {
     const data = settlementOf(settled());
 

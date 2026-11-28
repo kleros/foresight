@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import type { Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -63,6 +63,40 @@ describe("fetchSessionLedger", () => {
     graphqlMock.mockResolvedValue({ SessionMove: [{ token: UP, amount: "0", cost: String(-WAD) }] });
 
     expect((await fetchSessionLedger(SESSION, WALLET)).splitCost).toBe(0n);
+  });
+});
+
+describe.each(["amount", "cost"])("useSessionLedger with invalid %s", (field) => {
+  beforeEach(() => graphqlMock.mockReset());
+
+  it.each([
+    ["an empty string", ""],
+    ["whitespace", " \t\n"],
+    ["a padded string", " 1 "],
+    ["a trailing newline", "1\n"],
+    ["false", false],
+    ["true", true],
+    ["null", null],
+    ["a missing value", undefined],
+    ["a JSON number", 1],
+    ["a fractional string", "1.5"],
+    ["a hexadecimal string", "0x10"],
+    ["an exponent string", "1e3"],
+  ])("reports %s as unavailable instead of publishing a ledger", async (_label, value) => {
+    graphqlMock.mockResolvedValue({
+      SessionMove: [{ token: UP, amount: String(3n * WAD), cost: String(WAD), [field]: value }],
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useSessionLedger(SESSION, WALLET), { wrapper });
+
+    await waitFor(() => expect(result.current.isFetched).toBe(true));
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.error).toBeInstanceOf(Error);
   });
 });
 

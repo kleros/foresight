@@ -1,12 +1,22 @@
-// @vitest-environment node
+import { createElement, type ReactNode } from "react";
+
+import { QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
 import { zeroAddress, type Address, type PublicClient } from "viem";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
+import { makeQueryClient } from "@/lib/query";
+
+const current = vi.hoisted(() => ({ client: undefined as unknown as PublicClient }));
+vi.mock("@/lib/web3/public-client", () => ({
+  get publicClient() {
+    return current.client;
+  },
+}));
 
 import { LIQUIDITY_ALLOW_LIST } from "../../oracle/allowlist";
 import type { LiquiditySession } from "../../types";
-import { fetchParentPrices } from "../getParentPrices";
+import { fetchParentPrices, useParentPrices } from "../getParentPrices";
 
 const Q96 = 2n ** 96n;
 const at = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as Address;
@@ -93,5 +103,38 @@ describe("fetchParentPrices", () => {
     expect(
       (await fetchParentPrices(chain(pools), session(HIGH_COLLATERAL, outcomes.slice(0, 1))))[0]!.price,
     ).toBeNull();
+  });
+});
+
+describe("useParentPrices", () => {
+  it("keeps each session's prices when both parents share a query client", async () => {
+    const first = session(HIGH_COLLATERAL, [at(0x10), at(0x11)]);
+    const second = { ...session(HIGH_COLLATERAL, [at(0x20), at(0x21)]), parentMarket: at(0xdef) };
+    current.client = chain(
+      new Map([
+        [at(0x10), { pool: at(0x900), sqrtPriceX96: sqrtOf(1n, 2n), liquidity: 11n }],
+        [at(0x11), { pool: at(0x901), sqrtPriceX96: sqrtOf(1n, 4n), liquidity: 12n }],
+        [at(0x20), { pool: at(0x902), sqrtPriceX96: sqrtOf(1n, 4n), liquidity: 21n }],
+        [at(0x21), { pool: at(0x903), sqrtPriceX96: sqrtOf(1n, 2n), liquidity: 22n }],
+      ]),
+    );
+    const client = makeQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+    const firstHook = renderHook(() => useParentPrices(first), { wrapper });
+    const firstPrices = [
+      { outcomeIndex: 0, price: 0.25, liquidity: 11n },
+      { outcomeIndex: 1, price: 0.0625, liquidity: 12n },
+    ];
+    await waitFor(() => expect(firstHook.result.current.data).toEqual(firstPrices));
+
+    const secondHook = renderHook(() => useParentPrices(second), { wrapper });
+
+    await waitFor(() =>
+      expect(secondHook.result.current.data).toEqual([
+        { outcomeIndex: 0, price: 0.0625, liquidity: 21n },
+        { outcomeIndex: 1, price: 0.25, liquidity: 22n },
+      ]),
+    );
+    expect(firstHook.result.current.data).toEqual(firstPrices);
   });
 });

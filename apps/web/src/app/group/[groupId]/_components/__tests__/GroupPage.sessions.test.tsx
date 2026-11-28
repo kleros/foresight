@@ -12,12 +12,15 @@ import { useSessionChart } from "@/features/sessions/api/getSessionChart";
 import { useSessionGroup, type SessionGroup } from "@/features/sessions/api/getSessionGroup";
 import { useSessionLedger, type SessionLedger } from "@/features/sessions/api/getSessionLedger";
 import { useSessionStats } from "@/features/sessions/api/getSessionStats";
-import type { SessionDetail, SessionPool, SessionStats } from "@/features/sessions/types";
+import type { SessionChartData, SessionDetail, SessionPool, SessionStats } from "@/features/sessions/types";
 import { groupOption, groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
 
-import type { ParentResolution } from "@/types/sessionResolution";
+import { executorAddress } from "@/lib/trade-executor/executor";
+
+import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import { GroupPage } from "../GroupPage";
+import { settlementOf, type Settlement } from "../settlement";
 import { useSettlement } from "../useSettlement";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
@@ -26,6 +29,7 @@ vi.mock("wagmi", () => ({ useAccount: vi.fn() }));
 vi.mock("@/config/contracts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/contracts")>()),
   sessionFactoryAddress: () => "0xfac7000000000000000000000000000000000001",
+  tradeExecutorFactoryAddress: () => "0xfac7000000000000000000000000000000000002",
 }));
 vi.mock("@/features/sessions/api/getSessionGroup", () => ({ useSessionGroup: vi.fn() }));
 vi.mock("@/features/sessions/api/getSession", () => ({ useSession: vi.fn() }));
@@ -50,6 +54,7 @@ vi.mock("@/features/sessions/components/SessionChart", () => ({
 
 const WAD = 10n ** 18n;
 const OWNER = "0x5e7b645d5bf86750cb1913122ba8a8545e2a9fd1" as Address;
+const TRADE_FACTORY = "0xfac7000000000000000000000000000000000002" as Address;
 const DAY = 86_400_000;
 const NOW = Date.now();
 
@@ -59,7 +64,10 @@ interface Member {
   pools: { data: SessionPools | undefined; isError: boolean };
   prices: ParentPrice[];
   parent: ParentResolution | Error;
+  children: SessionResolution["children"];
+  chart: SessionChartData;
   ledger: SessionLedger;
+  settlement?: Settlement;
 }
 
 const world: { group: SessionGroup; members: Map<string, Member>; connected: boolean } = {
@@ -146,6 +154,8 @@ function member(
     },
     prices: prices.map((price, outcomeIndex) => ({ outcomeIndex, price, liquidity })),
     parent,
+    children: {},
+    chart: [],
     ledger,
   };
 }
@@ -173,7 +183,7 @@ beforeEach(() => {
   vi.mocked(useSessionGroup).mockImplementation(() => ok(world.group) as never);
   vi.mocked(useSession).mockImplementation((parentMarket) => ok(of(parentMarket)?.detail) as never);
   vi.mocked(useSessionStats).mockImplementation((id) => ok(byId(id)?.stats) as never);
-  vi.mocked(useSessionChart).mockImplementation((session) => ok(session ? [] : undefined) as never);
+  vi.mocked(useSessionChart).mockImplementation((session) => ok(byId(session?.id)?.chart) as never);
   vi.mocked(useLiquidityPools).mockImplementation(
     (markets) => (of(markets?.parentMarket)?.pools ?? ok(undefined)) as never,
   );
@@ -182,12 +192,16 @@ beforeEach(() => {
     (read) =>
       ({
         parent: [...world.members.values()].find((each) => each.detail?.id === String(read?.sessionId))?.parent,
-        children: {},
+        children: byId(String(read?.sessionId))?.children,
         recheckParent: undefined,
       }) as never,
   );
-  vi.mocked(useSessionLedger).mockImplementation((id) => ok(byId(id)?.ledger) as never);
-  vi.mocked(useSettlement).mockImplementation(() => ok(undefined) as never);
+  vi.mocked(useSessionLedger).mockImplementation(
+    (id, executor) => ok(executor === executorAddress(TRADE_FACTORY, OWNER) ? byId(id)?.ledger : undefined) as never,
+  );
+  vi.mocked(useSettlement).mockImplementation(
+    (owner, session) => ok(owner === OWNER ? byId(String(session?.sessionId))?.settlement : undefined) as never,
+  );
 });
 
 const block = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!;
@@ -240,6 +254,49 @@ describe("the group page shows each member's decision prices in its own block", 
     }
   });
 
+  it("keeps missing-price flags and preserves the priced outcomes' indexes", () => {
+    const sparse = member("39", 4);
+    sparse.prices = [
+      { outcomeIndex: 0, price: null, liquidity: 0n },
+      { outcomeIndex: 1, price: 0.2, liquidity: WAD },
+      { outcomeIndex: 2, price: 0.7, liquidity: WAD },
+      { outcomeIndex: 3, price: null, liquidity: WAD },
+    ];
+    group("Devcon 8 events", [sparse]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const rows = events("Session 39");
+    expect(rows.map((row) => within(row).getByText(/^Event /).textContent)).toEqual([
+      "Event 39.2",
+      "Event 39.1",
+      "Event 39.0",
+      "Event 39.3",
+    ]);
+    expect(within(rows[0]!).getByText("0.7000 sDAI")).toBeTruthy();
+    expect(within(rows[0]!).getByText("Leads this session")).toBeTruthy();
+    expect(within(rows[1]!).getByText("0.2000 sDAI")).toBeTruthy();
+    expect(within(rows[1]!).queryByText("Leads this session")).toBeNull();
+    expect(within(rows[2]!).getByText("No price")).toBeTruthy();
+    expect(within(rows[2]!).getByText("No liquidity")).toBeTruthy();
+    expect(within(rows[2]!).queryByText("Not trading")).toBeNull();
+    expect(within(rows[3]!).getByText("No price")).toBeTruthy();
+    expect(within(rows[3]!).queryByText("No liquidity")).toBeNull();
+  });
+
+  it("flags every closed row when none of its parent pools has a price", () => {
+    const closed = member("40", 2, { closesInDays: -1, hasLiquidity: false });
+    closed.prices = closed.prices.map((price) => ({ ...price, price: null, liquidity: 0n }));
+    group("Devcon 8 events", [closed]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    for (const row of events("Session 40")) {
+      expect(within(row).getByText("No price")).toBeTruthy();
+      expect(within(row).getByText("Not trading")).toBeTruthy();
+      expect(within(row).getByText("No liquidity")).toBeTruthy();
+      expect(within(row).queryByText("Leads this session")).toBeNull();
+    }
+  });
+
   it("does not flag a member whose status is unknown, or whose pools read failed before its resolution date", () => {
     const unknown = member("17", 2, { parent: new Error("rpc") });
     const unread = { ...member("18", 2), pools: { data: undefined, isError: true } };
@@ -249,6 +306,16 @@ describe("the group page shows each member's decision prices in its own block", 
     expect(within(block("Session 17")).getByText("Status unknown")).toBeTruthy();
     expect(within(block("Session 18")).getByText("Trading")).toBeTruthy();
     expect(screen.queryByText("Not trading")).toBeNull();
+  });
+
+  it.each([false, true])("keeps trading after closesAt while pools are unread (isError: %s)", (isError) => {
+    const unread = { ...member("41", 2, { closesInDays: -1 }), pools: { data: undefined, isError } };
+    group("Devcon 8 events", [unread]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(within(block("Session 41")).getByText("Trading")).toBeTruthy();
+    expect(screen.queryByText("Not trading")).toBeNull();
+    expect(screen.queryByText("No liquidity")).toBeNull();
   });
 
   it("reads an INVALID member's events as Invalid, and leaves the open members' without a result", () => {
@@ -270,7 +337,16 @@ describe("the group page shows each member's decision prices in its own block", 
   });
 
   it("charts each member from its own opening", async () => {
-    group("Devcon 8 events", [member("22", 2, { opensAgoDays: 5 }), member("23", 2, { opensAgoDays: 1 })]);
+    const members = [member("22", 2, { opensAgoDays: 5 }), member("23", 2, { opensAgoDays: 1 })];
+    for (const each of members) {
+      each.chart = [
+        {
+          option: each.detail!.options[0]!,
+          points: [{ timestamp: Math.floor((each.detail!.openedAt.getTime() + DAY / 4) / 1000), value: 40 }],
+        },
+      ];
+    }
+    group("Devcon 8 events", members);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
     const start = (name: string) => Number(within(block(name)).getByTestId("chart").getAttribute("data-start"));
@@ -289,6 +365,62 @@ describe("the group page shows each member's decision prices in its own block", 
     expect(end("Session 24")).toBe(String(Math.floor((NOW - DAY) / 1000)));
     expect(end("Session 25")).toBe("now");
   });
+
+  it("ends a resolved member's chart at its own close", async () => {
+    const resolved = member("42", 2, {
+      closesInDays: -2,
+      parent: {
+        resolved: true,
+        invalid: false,
+        winningOutcomes: [0],
+        payoutNumerators: [1n, 0n, 0n],
+        payoutDenominator: 1n,
+      },
+    });
+    resolved.chart = [
+      {
+        option: resolved.detail!.options[0]!,
+        points: [{ timestamp: Math.floor((NOW - 2.5 * DAY) / 1000), value: 40 }],
+      },
+    ];
+    group("Devcon 8 events", [resolved]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const chart = await within(block("Session 42")).findByTestId("chart");
+    expect(chart.getAttribute("data-end")).toBe(String(Math.floor((NOW - 2 * DAY) / 1000)));
+  });
+
+  it("renders each selected child's numeric result without assigning it to another member", () => {
+    const resolved = member("43", 2, {
+      parent: {
+        resolved: true,
+        invalid: false,
+        winningOutcomes: [1],
+        payoutNumerators: [0n, 1n, 0n],
+        payoutDenominator: 1n,
+      },
+    });
+    resolved.children = {
+      1: {
+        deployed: true,
+        market: resolved.detail!.options[1]!.market,
+        resolved: true,
+        invalid: false,
+        finalValue: 42.5,
+        payoutNumerators: [575n, 425n, 0n],
+        payoutDenominator: 1000n,
+      },
+    };
+    group("Devcon 8 events", [resolved, member("44", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const selected = within(block("Session 43")).getByText("Event 43.1").closest("li")!;
+    const unselected = within(block("Session 43")).getByText("Event 43.0").closest("li")!;
+    expect(within(selected).getByText("42.5")).toBeTruthy();
+    expect(within(unselected).getByText("Not selected")).toBeTruthy();
+    expect(within(block("Session 44")).queryByText("42.5")).toBeNull();
+    expect(within(block("Session 44")).queryByText("Not selected")).toBeNull();
+  });
 });
 
 describe("the group page's totals", () => {
@@ -296,14 +428,86 @@ describe("the group page's totals", () => {
   const figure = (label: string) => within(totals()).getByText(label).nextElementSibling?.textContent;
 
   it("adds each member's volume in sDAI at its own outcome count", () => {
-    group("Devcon 8 events", [
+    const members = [
       member("31", 5, { volume: 100n * WAD }),
       member("32", 10, { volume: 100n * WAD }),
       member("33", 4, { volume: 100n * WAD }),
-    ]);
+    ];
+    for (const each of members) each.stats.volumeOutcome = 200n * WAD;
+    group("Devcon 8 events", members);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
     expect(figure("Volume")).toBe("~55 sDAI");
+    expect(figure("Notional volume")).toBe("~110 sDAI");
+  });
+
+  it("reads the connected wallet's ledger from its factory-derived executor", () => {
+    group("Devcon 8 events", [member("45", 2, { ledger: { splitCost: WAD, balances: {} } })]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(useSessionLedger).toHaveBeenCalledWith("45", executorAddress(TRADE_FACTORY, OWNER));
+    expect(figure("Put in")).toBe("~1 sDAI");
+  });
+
+  it("renders the negative sign on the trader's combined -5.33 sDAI P&L", () => {
+    group("Devcon 8 events", [
+      member("13", 27, { ledger: { splitCost: (435n * WAD) / 100n, balances: {} } }),
+      member("14", 24, { ledger: { splitCost: (58n * WAD) / 100n, balances: {} } }),
+      member("15", 24, { ledger: { splitCost: (40n * WAD) / 100n, balances: {} } }),
+    ]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(figure("P&L")).toBe("~-5.33 sDAI");
+  });
+
+  it("reads a resolved member's settlement for the connected owner", () => {
+    const parent: ParentResolution = {
+      resolved: true,
+      invalid: false,
+      winningOutcomes: [0],
+      payoutNumerators: [1n, 0n, 0n],
+      payoutDenominator: 1n,
+    };
+    const resolved = member("46", 2, { parent });
+    resolved.settlement = settlementOf({
+      account: OWNER,
+      resolution: { parent, children: {} },
+      splits: [{ transactionHash: "0xs", amount: 3n * WAD }],
+      holdings: { parent: [7n * WAD, 0n, 0n], children: {} },
+      redeems: [],
+    });
+    group("Devcon 8 events", [resolved]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(figure("Put in")).toBe("~3 sDAI");
+    expect(figure("Positions")).toBe("~7 sDAI");
+    expect(figure("P&L")).toBe("~+4 sDAI");
+    expect(within(totals()).queryByLabelText("Loading")).toBeNull();
+  });
+
+  it("shows partial totals for zero-cost holdings waiting on a winning child", () => {
+    const parent: ParentResolution = {
+      resolved: true,
+      invalid: false,
+      winningOutcomes: [0],
+      payoutNumerators: [1n, 0n, 0n],
+      payoutDenominator: 1n,
+    };
+    const waiting = member("47", 2, { parent });
+    waiting.children = { 0: { deployed: true, market: waiting.detail!.options[0]!.market, resolved: false } };
+    waiting.settlement = settlementOf({
+      account: OWNER,
+      resolution: { parent, children: waiting.children },
+      splits: [],
+      holdings: { parent: [0n, 0n, 0n], children: { 0: [WAD, 0n, 0n] } },
+      redeems: [],
+    });
+    group("Devcon 8 events", [waiting]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(figure("Positions")).toBe("~0 sDAI");
+    expect(within(totals()).getByText(/Leaves out what could not be valued yet/)).toBeTruthy();
+    expect(within(totals()).queryByText("You have not traded in this group.")).toBeNull();
   });
 
   it("values checksummed tokens off the ledger's lowercase balances, and follows a changed amount", () => {

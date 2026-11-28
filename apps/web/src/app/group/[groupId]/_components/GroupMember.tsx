@@ -171,6 +171,10 @@ export function GroupMember({
             key={row.option.market}
             row={row}
             decision={decisions.find((decision) => decision.outcomeIndex === row.outcomeIndex)}
+            illiquid={
+              !pricesFailed && prices.data?.find((price) => price.outcomeIndex === row.outcomeIndex)?.liquidity === 0n
+            }
+            closed={status === "closed" || status === "resolved"}
             pricePending={!pricesFailed && priced === undefined}
             symbol={detail.collateralSymbol}
           />
@@ -200,11 +204,15 @@ const RESULT_TEXT: Record<OptionResult["kind"], string | null> = {
 function EventRow({
   row,
   decision,
+  illiquid,
+  closed,
   pricePending,
   symbol,
 }: {
   row: GroupRow;
   decision: DecisionRow | undefined;
+  illiquid: boolean;
+  closed: boolean;
   pricePending: boolean;
   symbol: SessionDetail["collateralSymbol"];
 }) {
@@ -217,8 +225,8 @@ function EventRow({
         {decision?.leading ? <StatusChip tone="done" label="Leads this session" /> : null}
       </span>
       <span className="flex flex-wrap items-center gap-2">
-        {decision?.illiquid ? <Flag>No liquidity</Flag> : null}
-        {decision?.closed ? <Flag>Not trading</Flag> : null}
+        {illiquid ? <Flag>No liquidity</Flag> : null}
+        {closed ? <Flag>Not trading</Flag> : null}
         {result ? <span className="text-fs-text-secondary">{result}</span> : null}
         <span className={clsx("tabular-nums", decision ? "text-fs-text-primary" : "text-fs-text-secondary")}>
           {decision

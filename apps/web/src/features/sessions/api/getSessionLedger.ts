@@ -31,14 +31,21 @@ export interface SessionLedger {
 export const sessionLedgerKey = (sessionId: string | undefined, account: Address | undefined) =>
   [...sessionTradesKey(sessionId), "ledger", account?.toLowerCase()] as const;
 
+function ledgerInteger(value: unknown, field: "amount" | "cost"): bigint {
+  if (typeof value !== "string" || !/^-?\d+$/.test(value)) {
+    throw new Error(`Invalid session ledger ${field}`);
+  }
+  return BigInt(value);
+}
+
 export async function fetchSessionLedger(sessionId: string, account: Address): Promise<SessionLedger> {
   const { SessionMove } = await fetchGraphql(SESSION_LEDGER, { sessionId, account: account.toLowerCase() });
   const balances: Record<string, bigint> = {};
   let cost = 0n;
   for (const move of SessionMove) {
     const token = move.token.toLowerCase();
-    balances[token] = (balances[token] ?? 0n) + BigInt(move.amount);
-    cost += BigInt(move.cost);
+    balances[token] = (balances[token] ?? 0n) + ledgerInteger(move.amount, "amount");
+    cost += ledgerInteger(move.cost, "cost");
   }
   return { splitCost: cost < 0n ? 0n : cost, balances };
 }

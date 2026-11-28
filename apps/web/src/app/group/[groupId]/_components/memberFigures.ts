@@ -46,7 +46,7 @@ export interface MemberReads {
 
 /** Realised figures are sDAI; one sDAI is outcomeCount of the member's underlying. */
 function settledFigures(session: GroupSession, { pnl, held }: Settlement): VisitorFigures | "none" {
-  if (held === 0n && !Object.values(pnl.options).some(traded)) return "none";
+  if (held === 0n && pnl.session.waiting.length === 0 && !Object.values(pnl.options).some(traded)) return "none";
   const underlying = (sdai: bigint) => sdai * BigInt(session.outcomeCount);
   return {
     cost: underlying(pnl.session.cost),
