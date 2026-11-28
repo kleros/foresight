@@ -19,14 +19,6 @@ export type GalleryImageSource = {
   source: ImageSource;
 };
 
-export type PublishImages = {
-  hero: ImageSource;
-  icon?: ImageSource;
-  gallery?: GalleryImageSource[];
-  /** Uploaded in place of a hero or icon uri the gateway no longer serves. */
-  fallback?: { hero?: File; icon?: File };
-};
-
 /** The metadata before its uploads: image locations exist only once this runs. */
 export type UnpublishedMetadata = Omit<SessionMetadataInput, "heroImage" | "icon" | "children"> & {
   children: Array<Omit<ChildMetadataInput, "gallery">>;
@@ -52,7 +44,7 @@ const isUploaded = (image: ImageSource): image is string => typeof image === "st
 
 export async function publishSessionMetadata(args: {
   uploader: MetadataUploader;
-  images: PublishImages;
+  images: { hero: ImageSource; icon?: ImageSource; gallery?: GalleryImageSource[] };
   metadata: UnpublishedMetadata;
   onProgress?: (stage: PublishStage, images?: ImageCount) => void;
   /** How many times to ask the gateway before giving up. */
@@ -66,22 +58,23 @@ export async function publishSessionMetadata(args: {
 
   const count: ImageCount = { done: 0, total: 1 + (images.icon ? 1 : 0) + (images.gallery?.length ?? 0) };
   onProgress?.("images", { ...count });
-  // A uri carried over from an earlier attempt that the gateway no longer serves is
-  // replaced by its fallback file, or stops the deploy here rather than go into the document.
-  const putOne = async (image: ImageSource, what: string, fallback?: File) => {
+  // A uri carried over from an earlier attempt has no bytes to fall back on, so a
+  // dead one has to stop the deploy here rather than go into the document.
+  const putOne = async (image: ImageSource, what: string) => {
     if (!isUploaded(image)) return uploader.uploadFile(image);
-    if (await uploader.isServed(image)) return image;
-    if (fallback) return uploader.uploadFile(fallback);
-    throw new Error(`The ${what} uploaded earlier can no longer be found. Add it again and redeploy.`);
+    if (!(await uploader.isServed(image))) {
+      throw new Error(`The ${what} uploaded earlier can no longer be found. Add it again and redeploy.`);
+    }
+    return image;
   };
-  const put = async (image: ImageSource, what: string, fallback?: File) => {
-    const uri = await putOne(image, what, fallback);
+  const put = async (image: ImageSource, what: string) => {
+    const uri = await putOne(image, what);
     count.done += 1;
     onProgress?.("images", { ...count });
     return uri;
   };
-  const heroImage = await put(images.hero, "hero image", images.fallback?.hero);
-  const icon = images.icon ? await put(images.icon, "icon", images.fallback?.icon) : undefined;
+  const heroImage = await put(images.hero, "hero image");
+  const icon = images.icon ? await put(images.icon, "icon") : undefined;
   const uploaded: Array<GalleryImage & { outcomeIndex: number }> = [];
   for (const image of images.gallery ?? []) {
     uploaded.push({

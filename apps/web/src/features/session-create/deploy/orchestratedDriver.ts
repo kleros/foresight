@@ -18,7 +18,12 @@ import { IndexerNotReadyError } from "./sessionLookup";
 import type { DeployFailure, DeployResume, MarketProgress, SessionDeployDriver, SessionDeployProgress } from "./types";
 import { batchCount, CHILD_BATCH_SIZE, deployMode } from "../flow/params";
 import { batchNumberOf, createSessionCreateHooks, planSessionDeploy, STEP_ID, witnessSession } from "../flow/plan";
-import { publishSessionMetadata, type PublishImages, type UnpublishedMetadata } from "../flow/publish";
+import {
+  publishSessionMetadata,
+  type GalleryImageSource,
+  type ImageSource,
+  type UnpublishedMetadata,
+} from "../flow/publish";
 import type { SessionDeployCtx, SessionDeployInput, SessionDeploySnapshot, SessionLookup } from "../flow/types";
 
 function errorOf(run: OrchestratorRun<SessionDeploySnapshot, SessionDeployCtx> | null): FlowError | undefined {
@@ -44,7 +49,7 @@ function blockedResume(
 export type DeploySources = {
   deploy: SessionDeployInput;
   metadata: UnpublishedMetadata;
-  images: PublishImages;
+  images: { hero: ImageSource; icon?: ImageSource; gallery?: GalleryImageSource[] };
 };
 
 export function createOrchestratedDeploy(args: {
@@ -73,8 +78,6 @@ export function createOrchestratedDeploy(args: {
   findSession?: SessionLookup;
   /** Without one, the screen calls a deploy done before the session page can render. */
   awaitIndexed?: (snapshot: SessionDeploySnapshot) => Promise<void>;
-  /** Called after the upload, just before the run opens. A throw stops it with nothing signed. */
-  beforeOpen?: () => void;
 }): SessionDeployDriver {
   const now = args.now ?? (() => Date.now());
   const chainTime = args.chainTime ?? (() => Promise.resolve(Math.floor(now() / 1000)));
@@ -99,11 +102,6 @@ export function createOrchestratedDeploy(args: {
   let retryFailed: (() => void) | undefined;
   let resume: DeployResume | undefined;
   let indexing = false;
-  /**
-   * Bumped on dispose, so an upload started before it opens no run. A count, not
-   * a flag: a strict-mode remount disposes the driver and goes on using it.
-   */
-  let disposals = 0;
   let outcomeCount = args.outcomeCount;
   /** Transactions the indexer witnessed, for markets this driver never saw confirm. */
   let witnessed: { parent?: string; children: (string | undefined)[] } = { children: [] };
@@ -282,7 +280,6 @@ export function createOrchestratedDeploy(args: {
   cached = buildProgress();
 
   async function run() {
-    const disposalsAtStart = disposals;
     report(undefined);
 
     let snapshot: SessionDeploySnapshot;
@@ -328,16 +325,10 @@ export function createOrchestratedDeploy(args: {
       return;
     }
 
-    if (disposals !== disposalsAtStart) {
-      uploadPhase = "idle";
-      notify();
-      return;
-    }
     uploadPhase = "done";
     notify();
 
     try {
-      args.beforeOpen?.();
       await orchestrator.start({
         flowId: args.flowId,
         snapshot,
@@ -345,7 +336,7 @@ export function createOrchestratedDeploy(args: {
         steps: planSessionDeploy(snapshot, { now: now(), findSession: args.findSession }),
       });
     } catch (error) {
-      // Planning can refuse a stale draft, and `beforeOpen` the run, before anything is signed.
+      // Planning can refuse a stale draft, before anything is signed.
       uploadPhase = "idle";
       report({ message: describeTxError(error) }, startRun);
     }
@@ -486,7 +477,6 @@ export function createOrchestratedDeploy(args: {
     },
 
     dispose() {
-      disposals += 1;
       orchestrator.dispose();
     },
 

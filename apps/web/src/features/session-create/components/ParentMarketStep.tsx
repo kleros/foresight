@@ -13,7 +13,6 @@ import { formatUtcInstant, utcInstant } from "@/utils/date";
 
 import { AdvancedToggle, FieldLabel, InfoTip } from "./fields";
 import { SectionHeader } from "./SectionHeader";
-import { SplitOffer } from "./SplitOffer";
 import { useTouched } from "../hooks/useTouched";
 import { useDraftStore } from "../stores/draftStore";
 import type { DraftAssessment } from "../types/draft";
@@ -28,7 +27,6 @@ import {
 import { CATEGORIES, LANGUAGES } from "../utils/marketOptions";
 import { scaleToWei } from "../utils/scaleToWei";
 import { slugToken } from "../utils/slugToken";
-import { SPLIT_OFFER_VARIANT, splitVerdict } from "../utils/splitDraft";
 
 const hasBrackets = (s: string) => /[[\]]/.test(s);
 
@@ -38,15 +36,12 @@ export function ParentMarketStep({
   active,
   now,
   zone,
-  onSplit,
 }: {
   assessment: DraftAssessment;
   active: boolean;
   now: Date;
   /** Empty until mounted: the server sits in a zone of its own. */
   zone: string;
-  /** The questions of a split the creator took, one per part, or null once one is edited. */
-  onSplit?: (questions: string[] | null) => void;
 }) {
   const { draft, setDraftField, patchOutcome, setOutcomeToken, addOutcome, removeOutcome, moveOutcome } =
     useDraftStore();
@@ -192,16 +187,6 @@ export function ParentMarketStep({
               className="text-fs-accent"
             />
           </div>
-          {SPLIT_OFFER_VARIANT === "inline" && splitVerdict(draft).kind !== "fits" ? (
-            <div className="pt-4">
-              <SplitOffer
-                variant="inline"
-                draft={draft}
-                onConfirm={(questions) => onSplit?.(questions)}
-                onRevoke={() => onSplit?.(null)}
-              />
-            </div>
-          ) : null}
         </div>
 
         <div>

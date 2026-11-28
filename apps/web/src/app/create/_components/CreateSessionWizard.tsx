@@ -14,10 +14,8 @@ import { ResumeBanner } from "@/features/session-create/components/ResumeBanner"
 import { ReviewStep } from "@/features/session-create/components/ReviewStep";
 import { SessionPreview } from "@/features/session-create/components/SessionPreview";
 import { railState, StepRail, StepRailMobile, type RailEntry } from "@/features/session-create/components/StepRail";
-import { useGroupDeploy } from "@/features/session-create/hooks/useGroupDeploy";
 import { useScrollSpy } from "@/features/session-create/hooks/useScrollSpy";
 import { useSessionDeploy } from "@/features/session-create/hooks/useSessionDeploy";
-import { useTakenSplit } from "@/features/session-create/hooks/useTakenSplit";
 import { useDraftStore } from "@/features/session-create/stores/draftStore";
 import { imageIdOf, imageSlot, reconcileImageNames, setImageFile } from "@/features/session-create/stores/imageStore";
 import type { WizardStep } from "@/features/session-create/types/draft";
@@ -58,9 +56,6 @@ export function CreateSessionWizard() {
 
   const assessment = useMemo(() => assessDraft(draft, now), [draft, now]);
   const { driver, progress } = useSessionDeploy(draft.outcomes.length);
-  const group = useGroupDeploy();
-
-  const split = useTakenSplit(draft);
 
   const railEntries = useMemo<RailEntry[]>(() => {
     const warned = (step: WizardStep) => assessment.warnings.some((w) => w.step === step);
@@ -155,8 +150,6 @@ export function CreateSessionWizard() {
     setImageFile("hero", null);
     setImageFile("icon", null);
     driver.reset();
-    group.driver.reset();
-    split.take(null);
     setPickedBranch(null);
     goToStep(1);
   };
@@ -204,7 +197,7 @@ export function CreateSessionWizard() {
 
         {interrupted(progress) ? <ResumeBanner progress={progress} onContinue={() => goToStep(5)} /> : null}
 
-        <ParentMarketStep assessment={assessment} active={step === 1} now={now} zone={zone} onSplit={split.take} />
+        <ParentMarketStep assessment={assessment} active={step === 1} now={now} zone={zone} />
         <ChildMarketsStep
           assessment={assessment}
           active={step === 2}
@@ -227,10 +220,6 @@ export function CreateSessionWizard() {
           // it, not behind it.
           signInSlot={<EnsureAuth text="Sign in">{null}</EnsureAuth>}
           gateway={IPFS_GATEWAY}
-          splitQuestions={split.questions}
-          onSplitDeploy={group.start}
-          // The stored group is read from this browser, so the server render cannot show it.
-          group={hydrated ? group : undefined}
         />
       </div>
 
