@@ -41,6 +41,11 @@ export interface GroupRedeemPlan {
 
 const sum = (values: bigint[]) => values.reduce((total, each) => total + each, 0n);
 
+const holdingsOf = (each: GroupRedeemMember): RedeemHolding[] => [
+  ...each.parentTokens,
+  ...Object.values(each.childTokens).flatMap((holdings) => holdings ?? []),
+];
+
 /** What the trade wallet can redeem now across a group's members (oracle R10, R11), in one batch. */
 export function planGroupTradeWalletRedeem({ chainId, owner, members }: GroupTradeWalletRedeemInput): GroupRedeemPlan {
   const factory = tradeExecutorFactoryAddress(chainId);
@@ -48,11 +53,20 @@ export function planGroupTradeWalletRedeem({ chainId, owner, members }: GroupTra
     throw new Error(`Redeem is not available on chain ${chainId}.`);
   }
 
+  // Members may read one token's balance at different times; plan from the lowest read (R11).
+  const lowest = new Map<string, bigint>();
+  for (const each of members) {
+    for (const { token, balance } of holdingsOf(each)) {
+      const key = token.toLowerCase();
+      const seen = lowest.get(key);
+      if (seen === undefined || balance < seen) lowest.set(key, balance);
+    }
+  }
   // A member redeems a token's full balance, so a token an earlier member redeemed has none left (R11).
   const spent = new Set<string>();
-  const left = ({ token, balance }: RedeemHolding): RedeemHolding => ({
+  const left = ({ token }: RedeemHolding): RedeemHolding => ({
     token,
-    balance: spent.has(token.toLowerCase()) ? 0n : balance,
+    balance: spent.has(token.toLowerCase()) ? 0n : lowest.get(token.toLowerCase())!,
   });
   const calls: ExecutorCall[] = [];
   const plans = members.map(({ sessionId, ...each }): GroupRedeemMemberPlan => {
