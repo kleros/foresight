@@ -249,20 +249,28 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
     expect(screen.getByText(/Could not read every session/)).toBeInTheDocument();
   });
 
-  it("totals a member whose indexed parent market is lowercase and whose session detail is checksummed", async () => {
-    const parentMarket = getAddress("0x6d7b44c1904f261538d8bf36e27909c2ab420b2c");
-    expect(parentMarket).not.toBe(parentMarket.toLowerCase());
-    const detail = memberDetail("81", 2, { parentMarket });
-    holds([{ detail, stats: stats(20n * WAD), ledger: holding(detail, 8n * WAD, 9n * WAD) }]);
-    const group = world.group as SessionGroup;
-    group.members = group.members.map((member) => ({ ...member, parentMarket: parentMarket.toLowerCase() as Address }));
-    renderGroup();
+  it.each([
+    { indexed: "lowercase", detail: "checksummed" },
+    { indexed: "checksummed", detail: "lowercase" },
+  ] as const)(
+    "totals a member whose indexed parent market is $indexed and whose session detail is $detail",
+    async (casing) => {
+      const checksummed = getAddress("0x6d7b44c1904f261538d8bf36e27909c2ab420b2c");
+      expect(checksummed).not.toBe(checksummed.toLowerCase());
+      const cased = (form: "lowercase" | "checksummed") =>
+        form === "lowercase" ? (checksummed.toLowerCase() as Address) : checksummed;
+      const detail = memberDetail("81", 2, { parentMarket: cased(casing.detail) });
+      holds([{ detail, stats: stats(20n * WAD), ledger: holding(detail, 8n * WAD, 9n * WAD) }]);
+      const group = world.group as SessionGroup;
+      group.members = group.members.map((member) => ({ ...member, parentMarket: cased(casing.indexed) }));
+      renderGroup();
 
-    await waitFor(() => expect(stat("Volume")).toBe("~10 sDAI"));
-    expect(stat("Your cost")).toBe("~4 sDAI");
-    expect(stat("Your positions")).toBe("~4.5 sDAI");
-    expect(stat("Your P&L")).toBe("+0.5 sDAI");
-  });
+      await waitFor(() => expect(stat("Volume")).toBe("~10 sDAI"));
+      expect(stat("Your cost")).toBe("~4 sDAI");
+      expect(stat("Your positions")).toBe("~4.5 sDAI");
+      expect(stat("Your P&L")).toBe("+0.5 sDAI");
+    },
+  );
 
   it("withholds the visitor totals when one member's ledger cannot be read", async () => {
     const member36 = memberDetail("36", 2);

@@ -73,7 +73,10 @@ const cases: Case[] = [
   },
   {
     name: "a ledger with no cost that still holds tokens",
-    ledger: { data: holding(detail, 0n, 9n * WAD), isError: false },
+    ledger: {
+      data: { splitCost: 0n, balances: { ...holding(detail, 0n, 9n * WAD).balances, "0xaa": 0n } },
+      isError: false,
+    },
     visitor: { cost: 0n, positions: 9n * WAD, pnl: 9n * WAD, partial: false },
   },
   {
