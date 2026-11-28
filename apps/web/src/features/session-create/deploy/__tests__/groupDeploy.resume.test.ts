@@ -262,6 +262,26 @@ describe("A resumed group deploys only the members still missing", () => {
   );
 
   it(
+    "continues the first tab's group from a second tab opened before it was split",
+    async () => {
+      const storage = createMemoryStorage();
+      const chain = fakeChain({ reject: 7 });
+      const b = groupDriver({ chain, storage });
+      const a = groupDriver({ chain, storage });
+
+      a.start();
+      await vi.waitFor(() => expect(a.getProgress()).toMatchObject({ stage: "halted" }), SETTLE);
+      a.dispose();
+
+      b.start();
+      await vi.waitFor(() => expect(b.getProgress()).toMatchObject({ stage: "complete" }), SETTLE);
+
+      expect(firstOutcomes(chain)).toEqual(MEMBER_FIRSTS);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     "deploys nothing from a second tab once the first finished the group",
     async () => {
       const storage = createMemoryStorage();

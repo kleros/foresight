@@ -240,7 +240,7 @@ export const createGroupDeploy = (args: {
   }
 
   function runNext() {
-    const fresh = reread();
+    const fresh = record;
     if (!fresh) {
       notify();
       return;
@@ -268,13 +268,8 @@ export const createGroupDeploy = (args: {
       flowId,
       outcomeCount: part.draft.outcomes.length,
       sources: () => {
-        const images = readRecord(args.storage, args.flowId)?.images;
-        const sources = args.sources(part, images);
-        return {
-          ...sources,
-          metadata: { ...sources.metadata, group: part.group },
-          images: images ? { ...sources.images, hero: images.hero, icon: images.icon } : sources.images,
-        };
+        const sources = args.sources(part, readRecord(args.storage, args.flowId)?.images);
+        return { ...sources, metadata: { ...sources.metadata, group: part.group } };
       },
       store,
       findSession: args.findSession,
