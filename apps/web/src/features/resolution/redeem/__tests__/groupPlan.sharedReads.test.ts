@@ -3,11 +3,13 @@ import { isAddressEqual, type Address } from "viem";
 import { describe, expect, it } from "vitest";
 
 import { planGroupTradeWalletRedeem, type GroupRedeemMember, type GroupRedeemPlan } from "../groupPlan";
+import type { RedeemHolding } from "../plan";
 import {
   CHAIN_ID,
   childTokenOf,
   innerCalls,
   member,
+  OPEN,
   OWNER,
   parentTokenOf,
   standalone,
@@ -18,7 +20,7 @@ import {
   type MemberSpec,
 } from "./support/group";
 
-/** R10 and R11 when two members read one shared token's balance as different amounts. */
+/** R10 and R11 when members read one shared token's balance differently, or spell its address differently. */
 
 const RUNS = { seed: 20261129, numRuns: 150 } as const;
 
@@ -74,6 +76,41 @@ describe("a shared resolved token read as 8 by one member and 5 by the other", (
     const low = member(reads(1, 0, 5n * WAD));
     for (const pair of both([member(reads(0, 0, 8n * WAD)), low])) {
       expect(planGroup(pair).payout).toBe(standalone(low).payout);
+    }
+  });
+
+  it("plans at most an open member's lower read, in either member order", () => {
+    const open: MemberSpec = { ...reads(1, 0, 5n * WAD), parent: OPEN };
+    for (const pair of both([member(reads(0, 0, 8n * WAD)), member(open)])) {
+      const plan = planGroup(pair);
+
+      expectWithinLowestRead(pair, plan);
+      expect(spentOf(pair, plan, parentTokenOf(0, 0)).redeemed).toBe(5n * WAD);
+    }
+  });
+});
+
+describe("a shared token one member names in lower case", () => {
+  const lower = ({ token, balance }: RedeemHolding): RedeemHolding => ({
+    token: token.toLowerCase() as Address,
+    balance,
+  });
+
+  it("is redeemed once, in either member order", () => {
+    const own = member(twoWinners(0));
+    const named = member({ ...twoWinners(1), parentKey: 0, childKey: 0 });
+    const lowered: GroupRedeemMember = {
+      ...named,
+      parentTokens: named.parentTokens.map(lower),
+      childTokens: Object.fromEntries(
+        Object.entries(named.childTokens).map(([option, rows]) => [option, rows?.map(lower)]),
+      ),
+    };
+    for (const pair of both([own, lowered])) {
+      const plan = planGroup(pair);
+
+      expectWithinLowestRead(pair, plan);
+      expect(plan.payout).toBe(standalone(own).payout);
     }
   });
 });
