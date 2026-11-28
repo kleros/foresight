@@ -53,7 +53,7 @@ function answer(byId: Record<string, ParentResolution | Error>) {
 }
 
 function renderHomepage(rows: ReturnType<typeof row>[]) {
-  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: rows.length }], Session: rows });
+  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: rows.length }], Session: rows, SessionGroup: [] });
   render(
     <QueryClientProvider client={makeQueryClient()}>
       <SessionBrowser />

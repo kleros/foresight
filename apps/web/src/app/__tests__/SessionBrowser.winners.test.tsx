@@ -55,7 +55,8 @@ beforeEach(() => {
   resolutionMock.mockReset();
   resolutionMock.mockResolvedValue({ parent: RESOLVED, children: {} });
   graphqlMock.mockImplementation(async (document, variables) => {
-    if (queryName(document) !== "SessionWinners") return { SessionCounter: [{ count: 1 }], Session: [ROW] };
+    if (queryName(document) !== "SessionWinners")
+      return { SessionCounter: [{ count: 1 }], Session: [ROW], SessionGroup: [] };
     const indexes = (variables as { indexes: string[] }).indexes;
     return {
       Session: [

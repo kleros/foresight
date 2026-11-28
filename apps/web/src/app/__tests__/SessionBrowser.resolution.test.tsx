@@ -76,7 +76,7 @@ const follows = (later: Element, earlier: Element) =>
 beforeEach(() => {
   graphqlMock.mockReset();
   resolutionMock.mockReset();
-  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: ROWS.length }], Session: ROWS });
+  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: ROWS.length }], Session: ROWS, SessionGroup: [] });
 });
 
 describe("A5 the homepage groups resolved sessions, loading resolution per session", () => {
