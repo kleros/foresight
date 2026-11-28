@@ -42,10 +42,15 @@ type Call = ReturnType<typeof decodeFunctionData<typeof sessionFactoryAbi>>;
 /**
  * A factory that mines what it is sent, and an indexer over what it mined.
  * `holdParent` leaves that decision market's prompt open (1-based) until `approve` or `refuse`.
+ * `dropParent` hands back that decision market's hash, which no node knows until `land`.
  * `refuse` decides, per call, whether the wallet declines it once.
  */
 export function groupChain(
-  opts: { holdParent?: number; refuse?: (call: Call["functionName"], ask: number) => boolean } = {},
+  opts: {
+    holdParent?: number;
+    dropParent?: number;
+    refuse?: (call: Call["functionName"], ask: number) => boolean;
+  } = {},
 ) {
   const parents: SentParent[] = [];
   const receipts = new Map<Hash, TransactionReceipt>();
@@ -57,15 +62,36 @@ export function groupChain(
   let parentAsks = 0;
   let nextSession = 0n;
   let held: { approve: () => void; refuse: () => void } | null = null;
+  let dropped: (() => void) | null = null;
+  const landed = new Map<Hash, () => void>();
 
-  const mine = (logs: Parameters<typeof minedReceipt>[0]): Hash => {
+  const nextHash = (): Hash => {
     sends += 1;
-    const hash: Hash = `0x${sends.toString(16).padStart(64, "0")}`;
+    return `0x${sends.toString(16).padStart(64, "0")}`;
+  };
+
+  let mining: Hash | null = null;
+  const mine = (logs: Parameters<typeof minedReceipt>[0]): Hash => {
+    const hash = mining ?? nextHash();
     receipts.set(hash, { ...minedReceipt(logs), transactionHash: hash });
+    landed.get(hash)?.();
     return hash;
   };
 
   function execute(call: Call, from: Address): Hash {
+    if (call.functionName === "deploySession") {
+      const [config] = call.args;
+      parents.push({ metadataUri: config.metadataUri, outcomes: [...config.parent.outcomes], from });
+      nextSession += 1n;
+      const sessionId = nextSession;
+      const children = config.children.map((child) => Number(child.parentOutcomeIndex));
+      sessions.set(config.metadataUri, { sessionId, deployer: from, children });
+      byId.set(sessionId, config.metadataUri);
+      return mine([
+        parentDeployedLog({ sessionId }),
+        ...config.children.map((child) => childDeployedLog({ sessionId, outcomeIndex: child.parentOutcomeIndex })),
+      ]);
+    }
     if (call.functionName === "openPhasedSession") {
       const [parent, , metadataUri] = call.args;
       parents.push({ metadataUri, outcomes: [...parent.outcomes], from });
@@ -95,6 +121,15 @@ export function groupChain(
         }
         if (call.functionName === "openPhasedSession") {
           parentAsks += 1;
+          if (parentAsks === opts.dropParent) {
+            const hash = nextHash();
+            dropped = () => {
+              mining = hash;
+              execute(call, from);
+              mining = null;
+            };
+            return hash;
+          }
           if (parentAsks === opts.holdParent) {
             return new Promise<Hash>((resolve, reject) => {
               held = {
@@ -106,10 +141,13 @@ export function groupChain(
         }
         return execute(call, from);
       },
-      waitForReceipt: async ({ hash }) => {
+      waitForReceipt: ({ hash, signal }) => {
         const receipt = receipts.get(hash);
-        if (!receipt) throw new Error(`nothing mined at ${hash}`);
-        return receipt;
+        if (receipt) return Promise.resolve(receipt);
+        return new Promise((resolve, reject) => {
+          landed.set(hash, () => resolve(receipts.get(hash)!));
+          signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        });
       },
       getReceipt: async (hash) => receipts.get(hash) ?? null,
       isKnown: async (hash) => receipts.has(hash),
@@ -136,6 +174,9 @@ export function groupChain(
     parents,
     /** Whether the held prompt is open. */
     prompting: () => held !== null,
+    /** Whether the dropped hash was handed out. */
+    droppedOut: () => dropped !== null,
+    land: () => dropped?.(),
     approve: () => held?.approve(),
     refuse: () => held?.refuse(),
     sent: () => sends,

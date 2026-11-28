@@ -13,7 +13,7 @@ import type { MetadataUploader } from "@/lib/atlas/types";
 
 import { createGroupClaim } from "./groupClaim";
 import { createOrchestratedDeploy, DeployHeldError, type DeploySources } from "./orchestratedDriver";
-import type { DeployFailure, DeployResume, MarketDeployState, SessionDeployDriver } from "./types";
+import type { DeployFailure, MarketDeployState, SessionDeployDriver } from "./types";
 import { publishSessionMetadata, type UnpublishedMetadata } from "../flow/publish";
 import type { SessionDeployCtx, SessionDeployInput, SessionLookup } from "../flow/types";
 import type { SplitPart } from "../utils/splitDraft";
@@ -39,6 +39,9 @@ export type GroupDeployDriver = {
   subscribe(listener: () => void): () => void;
 };
 
+/** Why a member waits on the creator: its prompt was open, or its hash was dropped. */
+type HoldKind = "unknown" | "dropped";
+
 /** One member, with everything its deploy needs already on IPFS. */
 type FrozenMember = {
   group: SessionGroupRef;
@@ -49,6 +52,8 @@ type FrozenMember = {
   images: { hero: string; icon?: string };
   /** Set before the member's first run, so a lost run is not mistaken for one never started. */
   attempted?: true;
+  /** Set while the member waits on the creator, since resuming can clear the run's own trace of it. */
+  held?: HoldKind;
   done?: { parentMarket?: string };
 };
 
@@ -121,15 +126,6 @@ function memberState(driver: SessionDeployDriver): MarketDeployState {
       return "running";
   }
 }
-
-/** Resumes that sign nothing the chain could already hold. */
-const SAFE_RESUMES: ReadonlySet<DeployResume["outcome"]> = new Set([
-  "none",
-  "confirmed",
-  "pending",
-  "reverted",
-  "cancelled",
-]);
 
 /** Uploads a file once however many members carry it. */
 function sharedUploads(uploader: MetadataUploader): MetadataUploader {
@@ -390,11 +386,11 @@ export const createGroupDeploy = (args: {
     notify();
   }
 
-  function heldMessage(index: number, resume: DeployResume): string {
+  function heldMessage(index: number, kind: HoldKind): string {
     const check = args.findSession
       ? "Continuing asks the indexer first, and skips the session if it finds it."
       : "Continuing could pay for it twice.";
-    if (resume.outcome === "unknown") {
+    if (kind === "unknown") {
       return (
         `Session ${index + 1}'s wallet prompt was open when its page closed, so it may already be on chain. ` +
         `Reject that prompt in your wallet if it is still open. ${check}`
@@ -420,20 +416,41 @@ export const createGroupDeploy = (args: {
         halt(resume.blocked, false);
         return;
       }
-      if (SAFE_RESUMES.has(resume.outcome) || chosen) {
+      const stored = read();
+      const mark = stored?.key === key ? stored.members[index]?.held : undefined;
+      const kind: HoldKind | undefined =
+        resume.outcome === "unknown" || resume.outcome === "dropped"
+          ? resume.outcome
+          : resume.outcome === "none"
+            ? mark
+            : undefined;
+      if (!kind || chosen) {
         confirmed = null;
+        if (mark) markHeld(key, index, undefined);
         queueMicrotask(() => {
           if (member?.driver === driver && !disposed) driver.continueRecovered();
         });
       } else {
         confirmed = { key, index, stepId: resume.stepId };
-        halt(heldMessage(index, resume), true);
+        if (mark !== kind) markHeld(key, index, kind);
+        halt(heldMessage(index, kind), true);
         return;
       }
     }
 
     if (progress.stage === "halted" && progress.failure) letGo();
     notify();
+  }
+
+  /** Best effort: a hold that fails to store is still shown on this page. */
+  function markHeld(key: string, index: number, kind: HoldKind | undefined) {
+    const stored = read();
+    if (!stored || stored.key !== key) return;
+    try {
+      write({ ...stored, members: stored.members.map((m, i) => (i === index ? { ...m, held: kind } : m)) });
+    } catch {
+      // a mark left behind asks the creator once more; one never stored is still shown here
+    }
   }
 
   function runNext() {
@@ -557,7 +574,8 @@ export const createGroupDeploy = (args: {
   }
 
   function begin() {
-    if (disposed || uploading || sending > 0) return;
+    if (uploading || sending > 0) return;
+    disposed = false;
     if (member && !failure && member.driver.getProgress().stage !== "halted") return;
     epoch += 1;
     const token = epoch;
@@ -610,7 +628,8 @@ export const createGroupDeploy = (args: {
     retry: begin,
 
     reset() {
-      if (disposed || sending > 0) return;
+      if (sending > 0) return;
+      disposed = false;
       if (!claim.take()) {
         failure = { message: `${ELSEWHERE} Stop it there before starting over.`, retryable: true };
         follow();
@@ -643,6 +662,7 @@ export const createGroupDeploy = (args: {
     dispose() {
       disposed = true;
       epoch += 1;
+      uploading = false;
       stopPolling();
       if (sending === 0) {
         dropMember();

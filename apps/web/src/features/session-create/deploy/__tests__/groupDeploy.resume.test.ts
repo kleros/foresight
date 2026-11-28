@@ -111,6 +111,55 @@ describe("A second tab on a group whose wallet prompt is open", () => {
   );
 });
 
+describe("A member whose hash no node knows", () => {
+  it(
+    "is held on every reload until the creator continues, then found by the lookup",
+    async () => {
+      const storage = createMemoryStorage();
+      const chain = groupChain({ dropParent: 3 });
+      const a = groupDriver({ gateway: chain.gateway(), storage, findSession: chain.lookup });
+      a.start();
+      await vi.waitFor(() => expect(chain.droppedOut()).toBe(true), SETTLE);
+      a.dispose();
+
+      for (const reload of [1, 2]) {
+        const b = groupDriver({ gateway: chain.gateway(), storage, findSession: chain.lookup });
+        b.start();
+        await vi.waitFor(() => expect(b.getProgress().failure?.message, `reload ${reload}`).toMatch(/dropped/), SETTLE);
+        b.dispose();
+      }
+      expect(chain.parents).toHaveLength(2);
+
+      chain.land();
+      const c = groupDriver({ gateway: chain.gateway(), storage, findSession: chain.lookup });
+      c.start();
+      await vi.waitFor(() => expect(c.getProgress().failure?.message).toMatch(/dropped/), SETTLE);
+      c.retry();
+      await vi.waitFor(() => expect(stageOf(c)).toBe("complete"), SETTLE);
+
+      expect(chain.parents.map((p) => p.outcomes)).toEqual(everyMember);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A driver started again after a dispose", () => {
+  it(
+    "deploys, as a remounted page's does",
+    async () => {
+      const chain = groupChain();
+      const driver = groupDriver({ gateway: chain.gateway(), storage: createMemoryStorage() });
+
+      driver.dispose();
+      driver.start();
+      await vi.waitFor(() => expect(stageOf(driver)).toBe("complete"), SETTLE);
+
+      expect(chain.parents.map((p) => p.outcomes)).toEqual(everyMember);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("A stale tab", () => {
   it(
     "built before the group was split, adopts the finished group instead of deploying it again",

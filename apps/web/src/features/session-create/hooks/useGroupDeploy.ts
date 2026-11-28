@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 
 import { createMemoryStorage, createViemTxGateway, fromWebStorage } from "@foresight/tx-orchestrator";
 import { useAtlasProvider } from "@kleros/kleros-app";
-import { sendTransaction } from "@wagmi/core";
+import { getAccount, sendTransaction } from "@wagmi/core";
 import { useAccount } from "wagmi";
 
 import { createMetadataUploader } from "@/lib/atlas/ipfs";
@@ -18,31 +18,13 @@ import { sessionFactoryAddress } from "@/config/contracts";
 import { IPFS_GATEWAY } from "@/config/ipfs";
 
 import { createGroupDeploy, type GroupDeployDriver, type GroupDeployProgress } from "../deploy/groupDeploy";
-import type { DeploySources } from "../deploy/orchestratedDriver";
+import { partSources } from "../deploy/partSources";
 import { createIndexerSessionLookup } from "../deploy/sessionLookup";
-import { toDeployInput, toMetadataInput } from "../deploy/toDeployInput";
 import { useDraftStore } from "../stores/draftStore";
-import { getImageFile, imageSlot } from "../stores/imageStore";
-import { splitDraft, splitLayout, type SplitPart } from "../utils/splitDraft";
+import { splitDraft, splitLayout } from "../utils/splitDraft";
 
-/** One member's deploy input, read from the image store while the partition is being frozen. */
-function partSources(part: SplitPart): DeploySources {
-  const hero = getImageFile("hero");
-  if (!hero) throw new Error("Pick a hero image before deploying.");
-  const gallery = part.draft.outcomes.flatMap((outcome, outcomeIndex) =>
-    outcome.images.map((image) => {
-      const source = getImageFile(imageSlot(image.id));
-      if (!source)
-        throw new Error(`The image "${image.fileName}" did not survive the last reload. Re-add or remove it.`);
-      return { outcomeIndex, label: image.title, source };
-    }),
-  );
-  return {
-    deploy: toDeployInput(part.draft),
-    metadata: toMetadataInput(part.draft),
-    images: { hero, icon: getImageFile("icon"), gallery },
-  };
-}
+/** The server has no storage, so the first client render must not read it either. */
+const SERVER_PROGRESS: GroupDeployProgress = { stage: "idle", members: [] };
 
 export function useGroupDeploy(): {
   driver: GroupDeployDriver;
@@ -51,7 +33,6 @@ export function useGroupDeploy(): {
   startSplit: (questions: string[]) => void;
 } {
   const { address, chainId } = useAccount();
-  const factory = sessionFactoryAddress(chainId ?? DEFAULT_CHAIN_ID);
 
   const atlas = useAtlasProvider();
   const atlasRef = useRef(atlas);
@@ -74,10 +55,14 @@ export function useGroupDeploy(): {
           uploadDocument: (file) => atlasRef.current.uploadFile(file, DOCUMENT_UPLOAD_ROLE),
           gateway: IPFS_GATEWAY,
         }),
+        // Read at call time: wagmi signs with whichever account is connected then.
         ctx: () => {
-          if (!address) throw new Error("Connect the wallet you want to deploy from.");
-          if (!factory) throw new Error("There is no session factory on this network.");
-          return { chainId: chainId ?? DEFAULT_CHAIN_ID, factory, deployer: address };
+          const live = getAccount(wagmiConfig);
+          const liveChain = live.chainId ?? DEFAULT_CHAIN_ID;
+          const liveFactory = sessionFactoryAddress(liveChain);
+          if (!live.address) throw new Error("Connect the wallet you want to deploy from.");
+          if (!liveFactory) throw new Error("There is no session factory on this network.");
+          return { chainId: liveChain, factory: liveFactory, deployer: live.address };
         },
         storage: typeof window === "undefined" ? createMemoryStorage() : fromWebStorage(window.localStorage),
         flowId: "session-create-group",
@@ -94,9 +79,9 @@ export function useGroupDeploy(): {
         findSession: createIndexerSessionLookup(fetchGraphql, () => publicClient.getBlockNumber({ cacheTime: 0 })),
         chainTime: async () => Number((await publicClient.getBlock({ blockTag: "latest" })).timestamp),
       }),
-    // `generation` rebuilds a driver let go of on `pagehide`.
+    // Rebuilt on a wallet change, and for a page back from the back-forward cache.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [address, chainId, factory, generation],
+    [address, chainId, generation],
   );
 
   useEffect(() => {
@@ -117,7 +102,7 @@ export function useGroupDeploy(): {
   const progress = useSyncExternalStore(
     (cb) => driver.subscribe(cb),
     () => driver.getProgress(),
-    () => driver.getProgress(),
+    () => SERVER_PROGRESS,
   );
 
   return {
