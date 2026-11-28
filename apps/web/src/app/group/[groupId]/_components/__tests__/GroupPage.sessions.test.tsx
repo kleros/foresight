@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { getAddress, type Address } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionMarkets } from "@/features/liquidity/api/getLiquidityPools";
 import type { LiquiditySession } from "@/features/liquidity/types";
 import type { SessionResolutionRead } from "@/features/resolution/api/useSessionResolution";
+import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
 import type { SessionDetail } from "@/features/sessions/types";
 
 import {
@@ -227,6 +229,41 @@ describe("the group totals, each member converted to sDAI at its own outcome cou
     }
   });
 
+  it("withholds every total and says so where the indexer holds no session for a listed member", async () => {
+    const member36 = memberDetail("36", 2);
+    holds([{ detail: member36, stats: stats(20n * WAD), ledger: holding(member36, 8n * WAD, 9n * WAD) }]);
+    const group = world.group as SessionGroup;
+    group.members.push({
+      sessionId: "99",
+      parentMarket: memberDetail("99", 2).parentMarket,
+      name: "Session 99",
+      outcomeCount: 2,
+    });
+    renderGroup();
+
+    await waitFor(() => expect(screen.getByText("Could not load Session 99. Reload in a moment.")).toBeInTheDocument());
+    expect(rowsIn("Session 36")).toHaveLength(2);
+    for (const label of ["Volume", "Notional volume", "Your cost", "Your positions", "Your P&L"]) {
+      expect(stat(label)).toBe("-");
+    }
+    expect(screen.getByText(/Could not read every session/)).toBeInTheDocument();
+  });
+
+  it("totals a member whose indexed parent market is lowercase and whose session detail is checksummed", async () => {
+    const parentMarket = getAddress("0x6d7b44c1904f261538d8bf36e27909c2ab420b2c");
+    expect(parentMarket).not.toBe(parentMarket.toLowerCase());
+    const detail = memberDetail("81", 2, { parentMarket });
+    holds([{ detail, stats: stats(20n * WAD), ledger: holding(detail, 8n * WAD, 9n * WAD) }]);
+    const group = world.group as SessionGroup;
+    group.members = group.members.map((member) => ({ ...member, parentMarket: parentMarket.toLowerCase() as Address }));
+    renderGroup();
+
+    await waitFor(() => expect(stat("Volume")).toBe("~10 sDAI"));
+    expect(stat("Your cost")).toBe("~4 sDAI");
+    expect(stat("Your positions")).toBe("~4.5 sDAI");
+    expect(stat("Your P&L")).toBe("+0.5 sDAI");
+  });
+
   it("withholds the visitor totals when one member's ledger cannot be read", async () => {
     const member36 = memberDetail("36", 2);
     holds([
@@ -402,6 +439,18 @@ describe("decision prices shown per session", () => {
     expect(within(block("Session 14")).getByText("Leading in this session")).toBeInTheDocument();
   });
 
+  it("marks no leader when the highest prices differ only past the places shown", async () => {
+    holds([{ detail: memberDetail("13", 3), prices: [price(0.03701), price(0.03704), price(0.02)] }]);
+    renderGroup();
+
+    await waitFor(() => expect(rowsIn("Session 13")).toHaveLength(3));
+    expect(shownOrder("Session 13")).toEqual(["Event 13.0", "Event 13.1", "Event 13.2"]);
+    const [first, second] = rowsIn("Session 13");
+    expect(within(first!).getByText("0.037 sDAI")).toBeInTheDocument();
+    expect(within(second!).getByText("0.037 sDAI")).toBeInTheDocument();
+    expect(within(block("Session 13")).queryByText("Leading in this session")).toBeNull();
+  });
+
   it("warns when a member's decision prices fail even though liquidity was read", async () => {
     holds([{ detail: memberDetail("13", 2), pools: "live", pricesFailed: true }]);
     renderGroup();
@@ -510,6 +559,14 @@ describe("a member whose pools cannot be read", () => {
     expect(screen.getByText(/Could not read this session's decision prices/)).toBeInTheDocument();
     const chart = await screen.findByTestId("session-chart");
     expect(chart.dataset.end).toBe(String(NOW - 6 * HOUR));
+  });
+
+  it("shows it as trading before its resolution date", async () => {
+    holds([{ detail: memberDetail("72", 1), pools: "failed" }]);
+    renderGroup();
+
+    await waitFor(() => expect(within(block("Session 72")).getByText("Trading")).toBeInTheDocument());
+    expect(within(block("Session 72")).queryByText("Status unknown")).toBeNull();
   });
 });
 

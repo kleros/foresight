@@ -56,13 +56,15 @@ const figuresKey = (figures: MemberFigures | "failed") =>
 
 export function GroupPage({ groupId }: { groupId: string }) {
   const group = useSessionGroup(groupId);
+  // keyed by lowercase parent market: the indexer serves it lowercase, the verified session detail checksummed
   const [figures, setFigures] = useState<Record<string, MemberFigures | "failed">>({});
   const [charted, setCharted] = useState(0);
   const report = useCallback<Report>(
     (parentMarket, next) =>
       setFigures((known) => {
-        const was = known[parentMarket];
-        return was !== undefined && figuresKey(was) === figuresKey(next) ? known : { ...known, [parentMarket]: next };
+        const key = parentMarket.toLowerCase();
+        const was = known[key];
+        return was !== undefined && figuresKey(was) === figuresKey(next) ? known : { ...known, [key]: next };
       }),
     [],
   );
@@ -105,7 +107,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
           {events} events in {members.length} {members.length === 1 ? "session" : "sessions"}. Each session prices,
           trades and resolves on its own; prices compare only within a session.
         </p>
-        <Totals members={members.map((member) => figures[member.parentMarket])} />
+        <Totals members={members.map((member) => figures[member.parentMarket.toLowerCase()])} />
       </header>
 
       {chartMember ? (

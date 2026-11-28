@@ -19,6 +19,7 @@ import {
   txHash,
   wei,
 } from "@/features/sessions/api/__tests__/support/tradeHistoryFixtures";
+import { sessionLedgerPrefix } from "@/features/sessions/api/getSessionLedger";
 import type { SessionDetail } from "@/features/sessions/types";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
@@ -26,6 +27,7 @@ import { fetchGraphql } from "@/lib/graphql/batcher";
 import { addresses } from "@/testing/fixtures";
 import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
+import { WAITING_REREAD_MS } from "../../../../market/[parentMarket]/_components/useTradeWalletRedeem";
 import { GroupPage } from "../GroupPage";
 import { groupTotals } from "../memberFigures";
 import { useMemberFigures } from "../useMemberFigures";
@@ -229,6 +231,11 @@ function read(tables = ledger(), failing?: string, parent: ParentResolution = { 
   return { ...view, client };
 }
 
+/** Lets the mocked reads answer under fake timers, where waitFor would never tick. */
+async function settle() {
+  for (let tick = 0; tick < 20; tick++) await act(() => vi.advanceTimersByTimeAsync(1));
+}
+
 function redeemedLedger() {
   const tables = ledger();
   tables.Position = [position(villeneuve.underlyingToken, "10")];
@@ -281,6 +288,14 @@ describe("group totals from the indexed trade wallet ledger", () => {
 
   it("fails visitor totals when the split ledger cannot be read", async () => {
     const { result } = read(ledger(), "RealisedPnl");
+    await waitFor(() => expect(result.current.visitor.state).toBe("failed"));
+  });
+
+  it("hides cached open amounts when the ledger refresh fails", async () => {
+    const { result, client } = read();
+    await waitFor(() => expect(result.current.visitor).toMatchObject({ state: "read", amounts: { cost: 10 } }));
+    serve(ledger(), "RealisedPnl");
+    await act(() => client.invalidateQueries({ queryKey: sessionLedgerPrefix(SESSION_ID) }));
     await waitFor(() => expect(result.current.visitor.state).toBe("failed"));
   });
 
@@ -360,6 +375,29 @@ describe("group totals from the indexed trade wallet ledger", () => {
     expect(result.current.partial).toBe(true);
   });
 
+  it("re-reads a waiting child's payout every 30 s and clears the partial mark once it is paid", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      vi.mocked(fetchSessionResolution).mockResolvedValue({
+        ...resolved,
+        children: { ...resolved.children, 0: { deployed: true, market: gerwig.id as Address, resolved: false } },
+      });
+      const { result } = read(ledger(), undefined, resolved.parent);
+      await settle();
+      expect(result.current.visitor).toMatchObject({ state: "read", amounts: { cost: 5, positions: 0, pnl: -5 } });
+      expect(result.current.partial).toBe(true);
+
+      vi.mocked(fetchSessionResolution).mockResolvedValue(resolved);
+      await act(() => vi.advanceTimersByTimeAsync(WAITING_REREAD_MS));
+      await settle();
+
+      expect(result.current.visitor).toMatchObject({ state: "read", amounts: { cost: 10, positions: 14, pnl: 4 } });
+      expect(result.current.partial).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("fails settled totals when the payout read fails", async () => {
     vi.mocked(fetchSessionResolution).mockRejectedValue(new Error("RPC unavailable"));
     const { result } = read(ledger(), undefined, resolved.parent);
@@ -389,5 +427,26 @@ describe("group totals from the indexed trade wallet ledger", () => {
     await waitFor(() => expect(stat("Your P&L")).toBe("Your P&L:+4 sDAI"));
     expect(stat("Your cost")).toBe("Your cost:~10 sDAI");
     expect(stat("Your positions")).toBe(`Your positions:${positions}`);
+  });
+
+  it("replaces an open member's amounts with a warning in GroupPage when the ledger refresh fails", async () => {
+    shownResolution = { parent: { resolved: false }, children: {} };
+    const client = serve();
+    render(
+      <QueryClientProvider client={client}>
+        <GroupPage groupId="group" />
+      </QueryClientProvider>,
+    );
+    const stat = (label: string) =>
+      within(screen.getByRole("group", { name: "Group totals" })).getByText(`${label}:`).parentElement!.textContent;
+    await waitFor(() => expect(stat("Your cost")).toBe("Your cost:~10 sDAI"));
+
+    serve(ledger(), "RealisedPnl");
+    await act(() => client.invalidateQueries({ queryKey: sessionLedgerPrefix(SESSION_ID) }));
+
+    await waitFor(() => expect(stat("Your cost")).toBe("Your cost:-"));
+    expect(stat("Your positions")).toBe("Your positions:-");
+    expect(stat("Your P&L")).toBe("Your P&L:-");
+    expect(screen.getByText(/Could not read every session/)).toBeInTheDocument();
   });
 });

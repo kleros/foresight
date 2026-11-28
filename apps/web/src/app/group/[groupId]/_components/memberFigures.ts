@@ -27,9 +27,9 @@ export interface VisitorReads {
 
 type Read<T> = { data: T | undefined; isError: boolean };
 
-/** A read's data where it has any, else why not; a failed refetch keeps the data it had. */
+/** A read's data, or why there is none; a failed refetch is "failed" though the query keeps its cached data. */
 const known = <T>(read: Read<T>): T | "unread" | "failed" =>
-  read.data !== undefined ? read.data : read.isError ? "failed" : "unread";
+  read.isError ? "failed" : read.data !== undefined ? read.data : "unread";
 
 export function memberFigures(
   session: SessionDetail,
