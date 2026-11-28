@@ -328,7 +328,11 @@ export function createOrchestratedDeploy(args: {
       return;
     }
 
-    if (disposals !== disposalsAtStart) return;
+    if (disposals !== disposalsAtStart) {
+      uploadPhase = "idle";
+      notify();
+      return;
+    }
     uploadPhase = "done";
     notify();
 

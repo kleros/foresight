@@ -353,6 +353,9 @@ describe("The orchestrated deploy, when a run stops", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(sent).toHaveLength(0);
+    expect(driver.getProgress().stage).toBe("idle");
+    driver.start();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
   });
 
   it("deploys after a dispose that came before the start, as a strict-mode remount does", async () => {
