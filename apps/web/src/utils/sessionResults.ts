@@ -1,8 +1,7 @@
 import { formatEstimate } from "@/utils/formatEstimate";
 
 import type { OptionScale } from "@/types/optionScale";
-
-import type { ChildResolution, ParentResolution, SessionResolution } from "../api/getSessionResolution";
+import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 type Scale = Pick<OptionScale, "lowerBound" | "upperBound" | "unit">;
 

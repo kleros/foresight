@@ -5,6 +5,14 @@ import { describe, expect, it } from "vitest";
 
 import { batchExecuteTx, batchValueExecuteTx, type ExecutorCall } from "@/lib/trade-executor/executor";
 
+import type { ChildResolution } from "@/types/sessionResolution";
+
+import {
+  assertRedeemBatchAllowed,
+  redeemBatchDepartures,
+  redeemCallsDepartures,
+  UnlistedRedeemError,
+} from "../tradeWalletBatchAllowed";
 import {
   approve,
   CHAIN_ID,
@@ -26,13 +34,6 @@ import {
   UP,
   valuedChild,
 } from "./support/session";
-import type { ChildResolution } from "../../api/getSessionResolution";
-import {
-  assertRedeemBatchAllowed,
-  redeemBatchDepartures,
-  redeemCallsDepartures,
-  UnlistedRedeemError,
-} from "../tradeWalletBatchAllowed";
 
 const A = 5n * 10n ** 18n + 1n;
 const B = 4n * 10n ** 18n;

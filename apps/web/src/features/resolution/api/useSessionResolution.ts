@@ -6,7 +6,9 @@ import type { Address } from "viem";
 import { STALE_TIME } from "@/lib/query";
 import { publicClient } from "@/lib/web3/public-client";
 
-import { fetchSessionResolution, type ParentResolution, type SessionResolution } from "./getSessionResolution";
+import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
+
+import { fetchSessionResolution } from "./getSessionResolution";
 
 export interface SessionResolutionRead {
   sessionFactory: Address;

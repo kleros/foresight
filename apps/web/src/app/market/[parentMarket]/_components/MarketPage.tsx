@@ -15,7 +15,6 @@ import { EstimateCsvDialog } from "@/features/predict/components/EstimateCsvDial
 import { useEstimateHydration } from "@/features/predict/hooks/useEstimateHydration";
 import { snapEstimate } from "@/features/predict/utils/estimates";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
-import { sessionResults } from "@/features/resolution/utils/sessionResults";
 import { usePoolBalances, useSDaiUsdPrice } from "@/features/sessions/api/getPoolBalances";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
@@ -30,6 +29,8 @@ import { fundsKeyPrefix } from "@/features/trade-executor/api/getFunds";
 import { TradeWallet } from "@/features/trade-executor/components/TradeWallet/TradeWallet";
 
 import { PageMessage } from "@/components/layout/PageMessage";
+
+import { sessionResults } from "@/utils/sessionResults";
 
 import { sessionFactoryAddress } from "@/config/contracts";
 import { ADD_LIQUIDITY_PARAM } from "@/config/paths";

@@ -8,13 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OptionPosition } from "@/features/predict/utils/position";
 import { fetchRealisedPnl } from "@/features/resolution/api/getRealisedPnl";
-import {
-  fetchSessionResolution,
-  type ChildResolution,
-  type ParentResolution,
-  type SessionResolution,
-  type SessionResolutionRequest,
-} from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution, type SessionResolutionRequest } from "@/features/resolution/api/getSessionResolution";
 import { fetchTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import type { OptionRealisedPnl, RealisedPnl } from "@/features/resolution/utils/realisedPnl";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
@@ -22,6 +16,7 @@ import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
 import { addresses } from "@/testing/fixtures";
+import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import { MarketPage } from "../MarketPage";
 

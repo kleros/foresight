@@ -7,7 +7,6 @@ import { sendTransaction } from "@wagmi/core";
 import { isAddressEqual, type Address } from "viem";
 import { useAccount } from "wagmi";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { fetchTradeWalletRedeem, readTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import { readTradeWalletRedeemToOwner } from "@/features/resolution/api/getTradeWalletRedeemToOwner";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
@@ -29,6 +28,8 @@ import { publicClient } from "@/lib/web3/public-client";
 
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
 import { tradeExecutorAbi, tradeExecutorFactoryAddress } from "@/config/contracts";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 /** What the trade wallet can redeem changed after it was shown (oracle R6), so nothing is sent. */
 export class RedeemPlanChangedError extends Error {

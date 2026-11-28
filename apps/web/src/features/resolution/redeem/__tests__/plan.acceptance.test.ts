@@ -16,7 +16,8 @@ import { executorAddress } from "@/lib/trade-executor/executor";
 
 import { tradeExecutorAbi, tradeExecutorFactoryAddress } from "@/config/contracts";
 
-import type { ChildResolution, ParentResolution, SessionResolution } from "../../api/getSessionResolution";
+import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
+
 import { REDEEM_ALLOW_LIST } from "../../oracle/allowlist";
 import { planTradeWalletRedeem, type TradeWalletRedeemInput } from "../plan";
 
