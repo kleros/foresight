@@ -8,7 +8,7 @@ import { tradeExecutorFactoryAddress } from "@/config/contracts";
 
 import { fetchSessionResolution } from "./getSessionResolution";
 import { fetchRedeemScope } from "./getTradeWalletRedeem";
-import { realisedPnl, type RealisedPnl, type SplitDeposit } from "../utils/realisedPnl";
+import { realisedPnl, type RealisedPnl, type RealisedPnlInput, type SplitDeposit } from "../utils/realisedPnl";
 
 const REALISED_PNL = graphql(`
   query RealisedPnl($sessionId: String!, $account: String!) {
@@ -36,11 +36,11 @@ export interface RealisedPnlRequest {
   sessionId: bigint;
 }
 
-/**
- * The trade wallet's realised P&L in one session: its cost, balances and redeems as the indexer credits them to this
- * session, valued at the resolution read on-chain.
- */
-export async function fetchRealisedPnl(client: PublicClient, request: RealisedPnlRequest): Promise<RealisedPnl> {
+/** The trade wallet's cost, balances and redeems as the indexer credits them to this session, and its resolution. */
+export async function fetchRealisedPnlInput(
+  client: PublicClient,
+  request: RealisedPnlRequest,
+): Promise<RealisedPnlInput> {
   const factory = tradeExecutorFactoryAddress(request.chainId);
   if (!factory) throw new Error(`Trade wallets are not available on chain ${request.chainId}.`);
   const account = executorAddress(factory, request.owner).toLowerCase();
@@ -64,7 +64,7 @@ export async function fetchRealisedPnl(client: PublicClient, request: RealisedPn
   const deposits = [...splits].map(([transactionHash, amount]): SplitDeposit => ({ transactionHash, amount }));
   const charged = deposits.reduce((total, { amount }) => total + amount, 0n) < 0n ? [] : deposits;
 
-  return realisedPnl({
+  return {
     account,
     resolution,
     splits: charged,
@@ -81,5 +81,10 @@ export async function fetchRealisedPnl(client: PublicClient, request: RealisedPn
       payout: BigInt(row.payout),
       transactionHash: row.transactionHash,
     })),
-  });
+  };
+}
+
+/** The trade wallet's realised P&L in one session, valued at the resolution read on-chain. */
+export async function fetchRealisedPnl(client: PublicClient, request: RealisedPnlRequest): Promise<RealisedPnl> {
+  return realisedPnl(await fetchRealisedPnlInput(client, request));
 }
