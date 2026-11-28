@@ -67,7 +67,7 @@ export function GroupMember({
     detail?.setupComplete
       ? { parentMarket: detail.parentMarket, childMarkets: detail.options.map((option) => option.market) }
       : undefined,
-    // past the resolution date the session trades only while a pool holds liquidity, as its page polls for
+    // as the session page does: past the resolution date the session trades only while a pool holds liquidity
     { poll: resolutionOpened(detail?.closesAt ?? null, now) },
   );
   const prices = useParentPrices(pools.data?.session);
