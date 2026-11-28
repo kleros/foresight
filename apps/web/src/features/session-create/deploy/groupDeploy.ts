@@ -159,7 +159,7 @@ export const createGroupDeploy = (args: {
   partition: () => SplitPart[];
   /** One member's deploy input, built from its part. Read only before the partition is stored. */
   sources: (part: SplitPart) => DeploySources;
-  /** Without one, a member whose run was lost or whose prompt was open is held for the creator. */
+  /** Without one, a member whose run was lost is held for the creator rather than opened again. */
   findSession?: SessionLookup;
   /** Milliseconds. */
   now?: () => number;
