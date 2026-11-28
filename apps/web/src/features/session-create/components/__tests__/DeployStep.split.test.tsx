@@ -80,6 +80,14 @@ beforeEach(() => {
 });
 
 describe("Deploying a split draft", () => {
+  it("holds the deploy back until the split is taken in the draft step, inline", () => {
+    switchState.variant = "inline";
+    renderStep({ onSplitDeploy: vi.fn() });
+
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeDisabled();
+    expect(screen.getByText(/take the split in step 1/i)).toBeInTheDocument();
+  });
+
   it("deploys the split taken in the draft step as a group, inline", async () => {
     switchState.variant = "inline";
     const onSplitDeploy = vi.fn();
