@@ -7,7 +7,7 @@ import { ForesightIcon, type ForesightIconName, type ForesightIconState } from "
 import { DEFAULT_CHAIN } from "@/config/chains";
 import { seerMarketUrl } from "@/config/site";
 
-import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
+import { ELSEWHERE, wrongWallet, type GroupDeployDriver, type GroupDeployProgress } from "../deploy/groupDeploy";
 import type { MarketDeployState } from "../deploy/types";
 
 const MEMBER_STATE: Record<
@@ -45,6 +45,8 @@ export function GroupDeployPanel({
   const created = members.filter((m) => m.state === "success").length;
   const mismatch = otherWallet(progress, live);
   const cannotSign = blocked || mismatch || !!progress.busy;
+  // A refused send carries the same sentence as its banner, and the failure box already shows it.
+  const walletNotice = mismatch && progress.ctx ? wrongWallet(progress.ctx) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -88,16 +90,15 @@ export function GroupDeployPanel({
         </div>
       ) : null}
 
-      {progress.elsewhere ? (
+      {progress.elsewhere && failure?.message !== ELSEWHERE ? (
         <div className="type-label text-fs-tone-warning" role="status">
-          Another tab is deploying this group. Continue it there, or close that tab first.
+          {ELSEWHERE}
         </div>
       ) : null}
 
-      {mismatch && progress.ctx ? (
+      {walletNotice && failure?.message !== walletNotice ? (
         <div className="type-label text-fs-tone-warning" role="status">
-          This group deploys from {progress.ctx.deployer} on chain {progress.ctx.chainId}. Switch back to that wallet
-          and network to continue it.
+          {walletNotice}
         </div>
       ) : null}
 

@@ -5,7 +5,12 @@ import {
   type FlowRunStorage,
   type PersistedFlowRun,
 } from "@foresight/tx-orchestrator";
+import { decodeFunctionData, type Hash, type TransactionReceipt } from "viem";
 import { describe, expect, it, vi } from "vitest";
+
+import type { GraphqlFetch } from "@/lib/graphql/batcher";
+
+import { sessionFactoryAbi } from "@/config/contracts";
 
 import {
   ctxOf,
@@ -26,6 +31,7 @@ import type { GroupDeploySnapshot } from "../../flow/groupPlan";
 import type { SessionDeployCtx } from "../../flow/types";
 import type { SplitPart } from "../../utils/splitDraft";
 import type { GroupDeployDriver } from "../groupDeploy";
+import { createIndexerSessionLookup } from "../sessionLookup";
 
 type Record = PersistedFlowRun<GroupDeploySnapshot, SessionDeployCtx>;
 
@@ -469,6 +475,168 @@ describe("A group let go of while its documents upload", () => {
       expect(chain.sent()).toBe(0);
       expect(storage.keys()).toEqual([]);
       expect(driver.getProgress().members).toHaveLength(0);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+/** The real indexer lookup over the fake chain, one block behind a head of 100 until `catchUp`. */
+function laggingIndexer(chain: ReturnType<typeof groupChain>) {
+  let behind = true;
+  const fetch = (async (_document: unknown, variables?: { [key: string]: unknown }) => {
+    const found = behind
+      ? null
+      : await chain.lookup({
+          deployer: variables?.deployer as `0x${string}`,
+          metadataUri: String(variables?.metadataUri),
+          since: 0,
+        });
+    return {
+      Session: found
+        ? [
+            {
+              sessionId: String(found.sessionId),
+              parentMarket: found.parentMarket,
+              transactionHash: "0x",
+              children: found.childMarkets.map((child) => ({
+                id: child.address,
+                parentOutcomeIndex: String(child.outcomeIndex),
+                transactionHash: "0x",
+              })),
+            },
+          ]
+        : [],
+      chain_metadata: [{ latest_processed_block: behind ? 99 : 100, block_height: 100 }],
+    };
+  }) as GraphqlFetch;
+  return {
+    lookup: createIndexerSessionLookup(fetch, () => Promise.resolve(100n)),
+    catchUp: () => void (behind = false),
+  };
+}
+
+describe("A held member whose session landed while the indexer is one block behind", () => {
+  it(
+    "stays held until the indexer can answer, then deploys three parents for three",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ holdParent: 3 });
+      const indexer = laggingIndexer(chain);
+      const lock = sharedLock();
+      const a = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: indexer.lookup,
+        ownership: lock.tab("a"),
+      });
+      a.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      a.dispose();
+      lock.close("a");
+      // Approved after the page went: on chain, with no hash saved.
+      chain.approve();
+      expect(chain.parents).toHaveLength(3);
+
+      const b = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: indexer.lookup,
+        ownership: lock.tab("b"),
+      });
+      b.start();
+      await settle(b, "halted");
+      expect(b.getProgress().held).toBe("unknown");
+
+      const sent = chain.sent();
+      b.retry();
+      await settle(b, "halted");
+      expect(b.getProgress().held).toBe("unknown");
+      expect(b.getProgress().failure).toMatchObject({
+        retryable: true,
+        message: expect.stringMatching(/1 blocks behind/),
+      });
+      expect(chain.sent()).toBe(sent);
+      expect(chain.parents).toHaveLength(3);
+
+      indexer.catchUp();
+      b.retry();
+      await settle(b, "complete");
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A receipt read for a group that Start over discarded", () => {
+  it(
+    "is never written into the group deployed after it",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      // The fourth decision market is the new group's first.
+      const chain = groupChain({ holdParent: 4 });
+      const inner = chain.gateway();
+      let parentsSent = 0;
+      let third: Hash | undefined;
+      let watcherDown = true;
+      let readStarted = false;
+      let releaseRead: () => void = () => {};
+      const readGate = new Promise<void>((resolve) => (releaseRead = resolve));
+      let gateReads = false;
+      const gateway: typeof inner = {
+        ...inner,
+        async sendTransaction(tx, opts) {
+          const call = decodeFunctionData({ abi: sessionFactoryAbi, data: tx.data ?? "0x" });
+          const hash = await inner.sendTransaction(tx, opts);
+          if (call.functionName === "openPhasedSession" && ++parentsSent === 3) third = hash;
+          return hash;
+        },
+        waitForReceipt: (args) =>
+          watcherDown && args.hash === third ? Promise.reject(new Error("fetch failed")) : inner.waitForReceipt(args),
+        async getReceipt(hash): Promise<TransactionReceipt | null> {
+          if (gateReads && hash === third) {
+            readStarted = true;
+            await readGate;
+          }
+          return inner.getReceipt(hash);
+        },
+      };
+      let key = "key-a";
+      const groupPartition = () => partition(key);
+
+      const before = groupDriver({ gateway, storage, ipfs, partition: groupPartition });
+      before.start();
+      await settle(before, "halted");
+      expect(chain.parents).toHaveLength(3);
+      before.dispose();
+      watcherDown = false;
+      gateReads = true;
+
+      const after = groupDriver({ gateway, storage, ipfs, partition: groupPartition });
+      after.start();
+      await vi.waitFor(() => expect(readStarted).toBe(true), SETTLE);
+      after.reset();
+      await vi.waitFor(
+        () => expect(after.getProgress()).toMatchObject({ stage: "idle", members: [], busy: false }),
+        SETTLE,
+      );
+
+      key = "key-b";
+      after.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      releaseRead();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      chain.approve();
+      await settle(after, "complete");
+
+      expect(chain.parents).toHaveLength(6);
+      const old = new Set(chain.parents.slice(0, 3).map((p) => p.metadataUri));
+      expect(chain.parents.slice(3).every((p) => !old.has(p.metadataUri))).toBe(true);
+      // Seven for the old group's parents and batches, nine for the new group's.
+      expect(chain.sent()).toBe(16);
     },
     TEST_TIMEOUT,
   );

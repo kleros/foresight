@@ -87,6 +87,13 @@ describe("The indexer session lookup", () => {
     await expect(lookup(ASKED)).rejects.toThrow(new RegExp(`${ACCEPTABLE_LAG + 1} blocks behind`));
   });
 
+  it("throws on a null one block behind when asked for no lag", async () => {
+    const { lookup } = indexerReturning({ processed: 99, head: 100 });
+
+    expect(await lookup(ASKED)).toBeNull();
+    await expect(lookup({ ...ASKED, maxLag: 0 })).rejects.toThrow(/1 blocks behind/);
+  });
+
   it("returns a match found while behind", async () => {
     const { lookup } = indexerReturning({
       sessions: [{ sessionId: "7", parentMarket: PARENT, children: [] }],

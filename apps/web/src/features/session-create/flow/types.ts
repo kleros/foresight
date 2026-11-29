@@ -114,4 +114,6 @@ export type SessionLookup = (args: {
   metadataUri: string;
   /** Seconds. Ignores sessions older than the run, which a repeated draft has. */
   since: number;
+  /** Blocks the answerer may trail the chain by and still be believed about a null. */
+  maxLag?: number;
 }) => Promise<DeployedMarkets | null>;

@@ -90,14 +90,14 @@ export class GroupSendRefused extends Error {
 type Run = OrchestratorRun<GroupDeploySnapshot, SessionDeployCtx>;
 type Stored = PersistedFlowRun<GroupDeploySnapshot, SessionDeployCtx>;
 
-const ELSEWHERE = "Another tab is deploying this group. Continue it there, or close that tab first.";
+export const ELSEWHERE = "Another tab is deploying this group. Continue it there, or close that tab first.";
 
 const sameCtx = (a: SessionDeployCtx, b: SessionDeployCtx) =>
   a.chainId === b.chainId &&
   a.factory.toLowerCase() === b.factory.toLowerCase() &&
   a.deployer.toLowerCase() === b.deployer.toLowerCase();
 
-const wrongWallet = (frozen: SessionDeployCtx) =>
+export const wrongWallet = (frozen: SessionDeployCtx) =>
   `This group deploys from ${frozen.deployer} on chain ${frozen.chainId}. Switch back to that wallet and network to continue it.`;
 
 function checkPartition(parts: SplitPart[]): void {
@@ -191,6 +191,13 @@ export function createGroupDeploy(args: {
         openPrompts -= 1;
         if (openPrompts === 0 && letGoWhenFree) letGo();
       }
+    },
+    // Reconcile writes what it reads into whichever run is open when the read returns.
+    async getReceipt(hash) {
+      const mine = token;
+      const receipt = await args.gateway.getReceipt(hash);
+      if (mine !== token) throw new Error("This receipt was read for a group since let go of.");
+      return receipt;
     },
   };
 
@@ -492,11 +499,42 @@ export function createGroupDeploy(args: {
     if (run.status === "paused") await orchestrator.resume();
   }
 
+  /**
+   * Whether a held member may be signed again: asked of an indexer with no lag,
+   * since the held transaction may be in the newest block. Folds in a session found.
+   */
+  async function heldIsClear(mine: number, hold: GroupHold): Promise<boolean> {
+    const member = memberOfStep(hold.stepId);
+    const run = orchestrator.getRun();
+    const opens = member?.inner === STEP_ID.parent || member?.inner === STEP_ID.atomic;
+    const held = member && run?.snapshot.members[member.index];
+    if (!findSession || !opens || !run || !held || held.sessionId !== undefined) return true;
+    let seen;
+    try {
+      seen = await witnessSession(findSession, run.ctx, held, { maxLag: 0 });
+    } catch (error) {
+      if (mine === token) {
+        report({
+          message: `Session ${member.index + 1} may have landed while the page was closed, and the indexer cannot tell yet. ${describeTxError(error)}`,
+          retryable: true,
+        });
+      }
+      return false;
+    }
+    if (mine !== token) return false;
+    if (seen) orchestrator.updateSnapshot(patchMember(member.index, seen.snapshot), { source: "adapter" });
+    return true;
+  }
+
   async function continueRun(mine: number) {
     const run = orchestrator.getRun();
     if (run?.status !== "paused") return;
     report(undefined);
-    if (run.snapshot.hold) setHold(undefined);
+    const hold = run.snapshot.hold;
+    if (hold) {
+      if (!(await heldIsClear(mine, hold))) return;
+      setHold(undefined);
+    }
     if (!(await witnessMissing(mine))) return;
     await decide(mine);
   }
