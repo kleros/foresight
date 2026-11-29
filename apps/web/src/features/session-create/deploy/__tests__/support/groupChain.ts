@@ -172,9 +172,6 @@ export function groupChain(opts: { plan?: (ask: SendAsk) => SendPlan; lag?: numb
     sleep: async () => {
       lag = Math.max(0, lag - 1);
     },
-    setLag: (blocks: number) => {
-      lag = blocks;
-    },
     sends: () => sends,
     sendLog,
     approveOpen: () => open.shift()?.approve(),

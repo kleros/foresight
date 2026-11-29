@@ -71,7 +71,7 @@ export type GroupDeployProgress = {
   halt?: GroupHalt;
   /** Documents are going up; nothing is signed while they do. */
   uploading: boolean;
-  /** False only while no step of the group has reached a wallet. */
+  /** False until a send of the group may have broadcast. */
   sent: boolean;
   /** Members whose session exists. */
   opened: number;
@@ -105,7 +105,7 @@ const sameCtx = (a: SessionDeployCtx, b: SessionDeployCtx) =>
   a.factory.toLowerCase() === b.factory.toLowerCase() &&
   a.deployer.toLowerCase() === b.deployer.toLowerCase();
 
-export const wrongWallet = (frozen: SessionDeployCtx) =>
+const wrongWallet = (frozen: SessionDeployCtx) =>
   `This group deploys from ${frozen.deployer} on chain ${frozen.chainId}. Switch back to that wallet and network, then try again.`;
 
 const CLOSED_PROMPT = "The page closed while its wallet prompt was open.";
@@ -185,7 +185,7 @@ export function createGroupDeploy(args: {
   now?: () => number;
   /** Seconds, off the chain. */
   chainTime?: () => Promise<number>;
-  /** Without one, Continue on a held member signs it again without asking. */
+  /** Without one, Continue on a held member signs it again without asking the indexer. */
   findSession?: SessionLookup;
   /** The block a Continue waits for the indexer to reach. */
   chainHead?: () => Promise<bigint>;
