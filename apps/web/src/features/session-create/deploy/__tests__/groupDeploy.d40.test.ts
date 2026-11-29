@@ -30,7 +30,7 @@ import { fakeIpfs } from "../../flow/__tests__/support/ipfs";
 import type { GroupDeploySnapshot } from "../../flow/groupPlan";
 import type { SessionDeployCtx } from "../../flow/types";
 import type { SplitPart } from "../../utils/splitDraft";
-import type { GroupDeployDriver } from "../groupDeploy";
+import { wrongWallet, type GroupDeployDriver } from "../groupDeploy";
 import { createIndexerSessionLookup } from "../sessionLookup";
 
 type Record = PersistedFlowRun<GroupDeploySnapshot, SessionDeployCtx>;
@@ -428,7 +428,7 @@ describe("A group whose wallet switches after member 2", () => {
       await settle(driver, "halted");
       expect(driver.getProgress().failure).toMatchObject({
         retryable: true,
-        message: expect.stringMatching(/Switch back/),
+        message: wrongWallet(ctxOf()),
       });
       expect(chain.parents).toHaveLength(2);
 
