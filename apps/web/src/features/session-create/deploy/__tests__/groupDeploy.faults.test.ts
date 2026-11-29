@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { GroupDeployDriver } from "../groupDeploy";
 import { freshWorld, groupParts, groupTab, placesOf, type SendPlan } from "./support/groupChain";
 
-type Fault = "ok" | "decline" | "lose" | "refuse" | "closeApproved" | "closeDeclined";
+type Fault = "ok" | "decline" | "lose" | "loseUpstream" | "refuse" | "closeApproved" | "closeDeclined";
 type Action = "retry" | "reload" | "reset";
 
 const LOST = Object.assign(new Error("Internal JSON-RPC error."), { code: -32603 });
@@ -26,9 +26,21 @@ describe("A group under any run of wallet faults, indexer lag, reloads, retries 
   it("opens each place in a group at most once, and finishes the last group with every place", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.array(fc.constantFrom<Fault>("ok", "ok", "decline", "lose", "refuse", "closeApproved", "closeDeclined"), {
-          maxLength: 10,
-        }),
+        fc.array(
+          fc.constantFrom<Fault>(
+            "ok",
+            "ok",
+            "decline",
+            "lose",
+            "loseUpstream",
+            "refuse",
+            "closeApproved",
+            "closeDeclined",
+          ),
+          {
+            maxLength: 10,
+          },
+        ),
         fc.integer({ min: 0, max: 3 }),
         fc.array(fc.constantFrom<Action>("retry", "retry", "reload", "reset"), { maxLength: 12 }),
         async (faults, lag, actions) => {
@@ -37,6 +49,7 @@ describe("A group under any run of wallet faults, indexer lag, reloads, retries 
             plan: (ask): SendPlan => {
               const fault = faults[ask.n - 1] ?? "ok";
               if (fault === "lose") return { lose: LOST };
+              if (fault === "loseUpstream") return { lose: UPSTREAM };
               if (fault === "refuse") return { refuse: UPSTREAM };
               if (fault === "closeApproved" || fault === "closeDeclined") return "hang";
               return fault;
