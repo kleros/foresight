@@ -70,7 +70,7 @@ export function groupChain(
   const callsOf = new Map<FactoryCall, number>();
   let batchSends = 0;
   let nextSession = 0n;
-  let held: { approve: () => void; refuse: () => void } | null = null;
+  let held: { approve: () => void; refuse: (error?: Error) => void } | null = null;
   let dropped: (() => void) | null = null;
   const landed = new Map<Hash, () => void>();
 
@@ -142,9 +142,9 @@ export function groupChain(
                 held = null;
                 resolve(execute(call, from, nth));
               },
-              refuse: () => {
+              refuse: (error = new Error("User rejected the request.")) => {
                 held = null;
-                reject(new Error("User rejected the request."));
+                reject(error);
               },
             };
           });
@@ -216,6 +216,8 @@ export function groupChain(
     land: () => dropped?.(),
     approve: () => held?.approve(),
     refuse: () => held?.refuse(),
+    /** Fails the held prompt with `error`, broadcasting nothing. */
+    failPrompt: (error: Error) => held?.refuse(error),
     sent: () => sends,
     batchSends: () => batchSends,
   };

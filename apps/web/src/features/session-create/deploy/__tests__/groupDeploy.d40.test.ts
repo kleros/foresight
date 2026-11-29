@@ -903,3 +903,40 @@ describe("A lookup begun for a group that Start over discarded", () => {
     TEST_TIMEOUT,
   );
 });
+
+describe("A send from a group that Start over discarded", () => {
+  it(
+    "never holds the group deployed after it when it fails",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ holdParent: 1 });
+      let key = "key-a";
+      const driver = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: chain.lookup,
+        partition: () => partition(key),
+      });
+      driver.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      driver.reset();
+      await vi.waitFor(
+        () => expect(driver.getProgress()).toMatchObject({ stage: "idle", members: [], busy: false }),
+        SETTLE,
+      );
+
+      key = "key-b";
+      driver.start();
+      await settle(driver, "complete");
+      chain.failPrompt(TIMED_OUT);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(driver.getProgress()).toMatchObject({ stage: "complete", held: undefined, failure: undefined });
+      expect(storage.keys()).toEqual([]);
+      expect(parentPlaces(chain, ipfs)).toEqual(["key-b#0", "key-b#1", "key-b#2"]);
+    },
+    TEST_TIMEOUT,
+  );
+});
