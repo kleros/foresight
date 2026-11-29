@@ -81,8 +81,13 @@ export function GroupHeader({
       {market.state === "failed" ? <p className="type-caption text-fs-text-secondary">{NOT_READ.failed}</p> : null}
 
       <div className="border-gradient-purple-blue bg-fs-surface relative">
+        {/* without a hero image the gradient is a band along the card's top, not a 180px empty block */}
         <div
-          className="border-fs-border mx-px mt-px h-45 rounded-t-[11px] border-b bg-cover bg-center"
+          data-testid="group-banner"
+          className={clsx(
+            "mx-px mt-px rounded-t-[11px] bg-cover bg-center",
+            heroUri ? "border-fs-border h-45 border-b" : "h-2",
+          )}
           style={bannerStyle(heroUri)}
           role="presentation"
         />
