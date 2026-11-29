@@ -154,8 +154,14 @@ describe("The indexer session lookup, asked as of a block", () => {
     await expect(lookup({ ...ASKED, through: 100n })).rejects.toThrow(/has not reached block 100/);
   });
 
-  it("believes a null once the block is processed, however far the head has moved on", async () => {
-    const { lookup } = indexerReturning({ processed: 100, head: 100 + ACCEPTABLE_LAG + 5 });
+  it("does not believe a null while the indexer is behind a head it reports", async () => {
+    const { lookup } = indexerReturning({ processed: 100, head: 101 });
+
+    await expect(lookup({ ...ASKED, through: 100n })).rejects.toThrow(/has not reached block 101/);
+  });
+
+  it("believes a null once the indexer has passed every reported head", async () => {
+    const { lookup } = indexerReturning({ processed: 105, head: 105 });
 
     expect(await lookup({ ...ASKED, through: 100n })).toBeNull();
   });
