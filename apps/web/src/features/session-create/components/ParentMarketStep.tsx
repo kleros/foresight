@@ -13,10 +13,8 @@ import { formatUtcInstant, utcInstant } from "@/utils/date";
 
 import { AdvancedToggle, FieldLabel, InfoTip } from "./fields";
 import { SectionHeader } from "./SectionHeader";
-import { SplitOffer } from "./SplitOffer";
 import { useTouched } from "../hooks/useTouched";
 import { useDraftStore } from "../stores/draftStore";
-import { takenQuestions, useSplitStore } from "../stores/splitStore";
 import type { DraftAssessment } from "../types/draft";
 import { LONG_RUN_NOTE } from "../utils/assessDraft";
 import {
@@ -29,7 +27,6 @@ import {
 import { CATEGORIES, LANGUAGES } from "../utils/marketOptions";
 import { scaleToWei } from "../utils/scaleToWei";
 import { slugToken } from "../utils/slugToken";
-import { SPLIT_OFFER_VARIANT, splitVerdict } from "../utils/splitDraft";
 
 const hasBrackets = (s: string) => /[[\]]/.test(s);
 
@@ -51,8 +48,6 @@ export function ParentMarketStep({
   const [advanced, setAdvanced] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const { touched, touch } = useTouched();
-  const { taken, take, withdraw } = useSplitStore();
-  const verdict = splitVerdict(draft);
 
   const dupLabels = new Set<string>();
   {
@@ -192,17 +187,6 @@ export function ParentMarketStep({
               className="text-fs-accent"
             />
           </div>
-          {SPLIT_OFFER_VARIANT === "inline" || verdict.kind === "blocked" ? (
-            <div className="pt-4 empty:hidden">
-              <SplitOffer
-                variant="inline"
-                draft={draft}
-                taken={takenQuestions(taken, draft)}
-                onConfirm={(questions) => take(draft, questions)}
-                onEdit={withdraw}
-              />
-            </div>
-          ) : null}
         </div>
 
         <div>

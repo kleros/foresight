@@ -87,13 +87,6 @@ describe("The indexer session lookup", () => {
     await expect(lookup(ASKED)).rejects.toThrow(new RegExp(`${ACCEPTABLE_LAG + 1} blocks behind`));
   });
 
-  it("throws on a null one block behind when asked for no lag", async () => {
-    const { lookup } = indexerReturning({ processed: 99, head: 100 });
-
-    expect(await lookup(ASKED)).toBeNull();
-    await expect(lookup({ ...ASKED, maxLag: 0 })).rejects.toThrow(/1 blocks behind/);
-  });
-
   it("returns a match found while behind", async () => {
     const { lookup } = indexerReturning({
       sessions: [{ sessionId: "7", parentMarket: PARENT, children: [] }],
@@ -102,27 +95,6 @@ describe("The indexer session lookup", () => {
     });
 
     expect(await lookup(ASKED)).toMatchObject({ sessionId: 7n });
-  });
-
-  it("throws on a match one block behind when its branches are asked for with no lag", async () => {
-    const { lookup } = indexerReturning({
-      sessions: [{ sessionId: "7", parentMarket: PARENT, children: [] }],
-      processed: 99,
-      head: 100,
-    });
-
-    expect(await lookup({ ...ASKED, maxLag: 0 })).toMatchObject({ sessionId: 7n });
-    await expect(lookup({ ...ASKED, maxLag: 0, branches: true })).rejects.toThrow(/1 blocks behind/);
-  });
-
-  it("returns a caught-up match when its branches are asked for", async () => {
-    const { lookup } = indexerReturning({
-      sessions: [{ sessionId: "7", parentMarket: PARENT, children: [{ id: CHILD_0, parentOutcomeIndex: "0" }] }],
-    });
-
-    expect(await lookup({ ...ASKED, maxLag: 0, branches: true })).toMatchObject({
-      childMarkets: [{ outcomeIndex: 0, address: getAddress(CHILD_0) }],
-    });
   });
 
   it("throws rather than believing an indexer whose own height has stopped moving", async () => {

@@ -10,8 +10,7 @@ import type { DeployedMarkets, SessionLookup } from "../flow/types";
  * Whether a session already exists, answered by the indexer.
  *
  * An indexer that is behind has not seen a session that exists, so a null it
- * cannot stand behind is thrown instead. A match is returned at any lag, unless
- * its branches are asked for.
+ * cannot stand behind is thrown instead. A match is returned at any lag.
  */
 
 /**
@@ -66,7 +65,7 @@ const SESSION_BY_METADATA = graphql(`
 `);
 
 /** @param head from a node: a stalled indexer reports a height as stale as its progress. */
-function assertCaughtUp(metadata: SessionByMetadataQuery["chain_metadata"], head: number, maxLag: number) {
+function assertCaughtUp(metadata: SessionByMetadataQuery["chain_metadata"], head: number) {
   const chain = metadata[0];
   if (!chain || chain.latest_processed_block == null) {
     throw new IndexerNotReadyError("Could not tell how far the session data has caught up with the chain.");
@@ -75,21 +74,20 @@ function assertCaughtUp(metadata: SessionByMetadataQuery["chain_metadata"], head
   // Both are lower bounds on the head, so the higher one is the floor.
   const chainHead = Math.max(head, chain.block_height ?? 0);
   const behind = chainHead - chain.latest_processed_block;
-  if (behind > maxLag) {
+  if (behind > ACCEPTABLE_LAG) {
     throw new IndexerNotReadyError(`Still catching up with the chain, ${behind} blocks behind. Try again in a moment.`);
   }
 }
 
-/** @param chainHead read only for a null, or for a match asked for its branches. */
+/** @param chainHead read only when the indexer reports no session. */
 export function createIndexerSessionLookup(fetch: GraphqlFetch, chainHead: () => Promise<bigint>): SessionLookup {
-  return async ({ deployer, metadataUri, since, maxLag = ACCEPTABLE_LAG, branches = false }) => {
+  return async ({ deployer, metadataUri, since }) => {
     const result = await askIndexer(() =>
       fetch(SESSION_BY_METADATA, { deployer: deployer.toLowerCase(), metadataUri, since: String(since) }),
     );
 
     const session = result.Session[0];
     if (session) {
-      if (branches) assertCaughtUp(result.chain_metadata, Number(await chainHead()), maxLag);
       return {
         sessionId: BigInt(session.sessionId),
         parentMarket: getAddress(session.parentMarket),
@@ -102,7 +100,7 @@ export function createIndexerSessionLookup(fetch: GraphqlFetch, chainHead: () =>
       } satisfies DeployedMarkets;
     }
 
-    assertCaughtUp(result.chain_metadata, Number(await chainHead()), maxLag);
+    assertCaughtUp(result.chain_metadata, Number(await chainHead()));
     return null;
   };
 }
