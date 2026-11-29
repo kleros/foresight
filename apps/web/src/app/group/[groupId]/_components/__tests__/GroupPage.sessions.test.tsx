@@ -62,6 +62,7 @@ vi.mock("@/features/sessions/components/SessionChart", () => ({
       data-start={startTime}
       data-end={endTime ?? "now"}
       data-series={data.map(({ option }) => option.market).join(",")}
+      data-colors={data.map(({ option }) => option.color).join(",")}
     />
   ),
 }));
@@ -619,6 +620,30 @@ describe("the group page reads as one market (A1)", () => {
     }
     expect(text).not.toMatch(/session \d/i);
     expect(text).not.toMatch(/0x[0-9a-f]{4}…/i);
+  });
+
+  it("lists every member's events where members ask the same question", () => {
+    const members = [member("13", 5), member("14", 4)];
+    for (const each of members) each.detail!.question = "Which talks rate highest?";
+    group("Devcon 8 events", members);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const blocks = screen.getAllByRole("region", { name: "Which talks rate highest?" });
+    expect(blocks.map((each) => each.querySelectorAll(":scope > ol > li").length)).toEqual([5, 4]);
+  });
+
+  it("charts and lists events that share a colour across members in distinct colours", async () => {
+    const members = [member("13", 2), member("14", 2)];
+    for (const each of members) each.chart = each.detail!.options.map((option) => ({ option, points: [] }));
+    group("Devcon 8 events", members);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const colors = (await screen.findByTestId("chart")).getAttribute("data-colors")!.split(",");
+    expect(new Set(colors).size).toBe(4);
+    const swatches = [...events("13"), ...events("14")].map(
+      (row) => row.querySelector<HTMLElement>("h3 > span[aria-hidden]")!.style.backgroundColor,
+    );
+    expect(new Set(swatches).size).toBe(4);
   });
 
   it("names an untitled group by its event count and noun", () => {

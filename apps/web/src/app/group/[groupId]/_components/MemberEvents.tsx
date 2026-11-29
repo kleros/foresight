@@ -57,11 +57,14 @@ export type ReportRead = (memberId: string, read: MemberRead) => void;
 export function MemberEvents({
   member,
   groupStatus,
+  colors,
   onRead,
 }: {
   member: SessionGroup["members"][number];
   /** The group's one status; the label shows the member's own only where it differs. */
   groupStatus: SessionStatus | undefined;
+  /** The group's colour for each event, keyed by lowercase market. */
+  colors: Readonly<Record<string, string>>;
   onRead: ReportRead;
 }) {
   const session = useSession(member.parentMarket);
@@ -171,7 +174,7 @@ export function MemberEvents({
         {ranked.map((option) => (
           <li key={option.market}>
             <OptionCard
-              option={option}
+              option={{ ...option, color: colors[option.market.toLowerCase()] ?? option.color }}
               parentMarket={detail.parentMarket}
               status={status}
               marketEstimate={estimates[option.market.toLowerCase()]}

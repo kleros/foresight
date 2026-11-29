@@ -9,8 +9,11 @@ import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
 import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 import { PER_PAGE } from "@/features/sessions/utils/listing";
 
+import { shortenAddress } from "@/utils/address";
+
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
+
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
 
@@ -99,7 +102,8 @@ describe("the homepage lists each session group as one card", () => {
 
     const card = await screen.findByRole("link", { name: /Devcon 8 events/ }, { timeout: 4_000 });
     expect(card.textContent).toContain("51 Events");
-    expect(card.textContent).toContain("2 sessions");
+    expect(card.textContent).toContain("2 questions in one market");
+    for (const leak of ["devcon-8", DEPLOYER, shortenAddress(DEPLOYER)]) expect(card.textContent).not.toContain(leak);
     expect(screen.queryByRole("link", { name: /Devcon day/ })).toBeNull();
   });
 

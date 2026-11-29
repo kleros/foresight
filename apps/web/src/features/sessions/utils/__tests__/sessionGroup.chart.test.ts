@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SessionChartData, SessionStatus } from "../../types";
 import { GRID_STEP_SECONDS } from "../chartSeries";
-import { groupChart, groupStatus, groupTitle, type ChartMember } from "../sessionGroup";
+import { groupChart, groupColors, groupStatus, groupTitle, type ChartMember } from "../sessionGroup";
 import { groupSession } from "./groupFixtures";
 
 /** D41: the group draws one chart over every member's events, since per-event estimates compare across members. */
@@ -97,3 +97,28 @@ describe("groupTitle", () => {
     expect(groupTitle("", [])).toBeUndefined();
   });
 });
+
+describe("groupColors", () => {
+  const options = (colors: string[]) =>
+    colors.map((color, index) => ({ market: `0xM${colors.length}${index}` as const, color }));
+
+  it("keeps every event's own colour where none repeats", () => {
+    const colors = groupColors([{ options: options(["#AA0000", "#00aa00"]) }, { options: options(["#0000aa"]) }]);
+
+    expect(colors).toEqual({ "0xm20": "#aa0000", "0xm21": "#00aa00", "0xm10": "#0000aa" });
+  });
+
+  it("gives each event a colour no earlier event of the group has, where members repeat a sequence", () => {
+    const first = options(["#336699", "#993366"]);
+    const second = [
+      { market: "0xB0" as const, color: "#336699" },
+      { market: "0xB1" as const, color: "#993366" },
+    ];
+    const colors = groupColors([{ options: first }, { options: second }]);
+
+    expect(colors["0xm20"]).toBe("#336699");
+    expect(colors["0xm21"]).toBe("#993366");
+    expect(new Set(Object.values(colors)).size).toBe(4);
+  });
+});
+

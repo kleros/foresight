@@ -94,10 +94,6 @@ export function GroupHeader({
           ) : (
             <div className="fs-skeleton h-6 w-24" aria-busy />
           )}
-          <p className="text-fs-text-secondary text-sm leading-relaxed text-pretty">
-            {memberCount} questions, each priced and resolved on its own. A decision price compares only with the others
-            under its question.
-          </p>
           <YourTrades part={totals.visitor} symbol={symbol} connected={connected} />
         </div>
       </div>

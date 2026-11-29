@@ -1,6 +1,4 @@
-import { sessionResults, type OptionResult } from "@/utils/sessionResults";
-
-import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
+import { nextBranchColor } from "@/utils/branchColor";
 
 import type { SessionChartData, SessionDetail, SessionOption, SessionStatus } from "../types";
 import { collateralVolume } from "./collateralVolume";
@@ -41,39 +39,6 @@ export function groupAmounts(members: readonly MemberAmounts[]): GroupAmounts {
     for (const field of AMOUNT_FIELDS) totals[field] += collateralVolume(member.session, member[field]) ?? 0;
   }
   return totals;
-}
-
-/** A member's resolution reads; each undefined while unread, or the Error it failed with. */
-export interface MemberResolution {
-  parent: ParentResolution | Error | undefined;
-  children: SessionResolution["children"] | Error | undefined;
-}
-
-export interface GroupRowsMember {
-  session: GroupSession;
-  resolution?: MemberResolution;
-}
-
-/** One event of the group, keyed by its session and its index among that session's own outcomes. */
-export interface GroupRow {
-  sessionId: string;
-  outcomeIndex: number;
-  option: SessionOption;
-  /** Undefined while the member's parent has not resolved. */
-  result: OptionResult | undefined;
-}
-
-/** Every member's events, each read against its own session alone. */
-export function groupRows(members: readonly GroupRowsMember[]): GroupRow[] {
-  return members.flatMap(({ session, resolution }) => {
-    const results = resolution && sessionResults(resolution.parent, resolution.children, session.options);
-    return session.options.map((option) => ({
-      sessionId: session.id,
-      outcomeIndex: option.outcomeIndex,
-      option,
-      result: results?.options[option.market.toLowerCase()],
-    }));
-  });
 }
 
 /** A parent outcome's pool price, 0 to 1, and its in-range liquidity. */
@@ -174,4 +139,19 @@ export function groupTitle(
   if (members.length === 0) return undefined;
   const count = members.reduce((sum, member) => sum + member.outcomeCount, 0);
   return `${count} ${optionNoun(members[0]!.itemNamePlural)}`;
+}
+
+/** Each event's colour on the group page, keyed by lowercase market: its own, unless an earlier event took it. */
+export function groupColors(members: readonly { options: readonly Pick<SessionOption, "market" | "color">[] }[]) {
+  const taken: string[] = [];
+  const colors: Record<string, string> = {};
+  for (const { options } of members) {
+    for (const option of options) {
+      const own = option.color.toLowerCase();
+      const color = taken.includes(own) ? nextBranchColor(taken) : own;
+      taken.push(color);
+      colors[option.market.toLowerCase()] = color;
+    }
+  }
+  return colors;
 }

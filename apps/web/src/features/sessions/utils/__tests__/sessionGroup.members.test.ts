@@ -1,59 +1,8 @@
 // @vitest-environment node
-import { getAddress } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { sessionResults } from "@/utils/sessionResults";
-
-import type { ParentResolution } from "@/types/sessionResolution";
-
-import {
-  DECISION_PRICE_DIGITS,
-  decisionRows,
-  formatDecisionPrice,
-  groupRows,
-  type DecisionMember,
-} from "../sessionGroup";
-import { groupOption, groupSession } from "./groupFixtures";
-
-/** Devcon session 13's parent market, as a chain read hands it back: checksummed. */
-const DEVCON_PARENT = "0x6d7b44c1904f261538d8bf36e27909c2ab420b2c";
-
-describe("groupRows reads a member's results by its checksummed markets", () => {
-  const options = [0, 1, 2].map((index) => ({
-    ...groupOption("81", index),
-    market: getAddress(`${DEVCON_PARENT.slice(0, 41)}${index}`),
-  }));
-  const session = groupSession("81", 3, { options });
-  const parent: ParentResolution = {
-    resolved: true,
-    invalid: false,
-    winningOutcomes: [1],
-    payoutNumerators: [0n, 1n, 0n, 0n],
-    payoutDenominator: 1n,
-  };
-
-  it("gives every row the result its own session page reads", () => {
-    expect(options.some((option) => option.market !== option.market.toLowerCase())).toBe(true);
-    const alone = sessionResults(parent, {}, options)!;
-    const rows = groupRows([{ session, resolution: { parent, children: {} } }]);
-
-    expect(rows.map((row) => row.result)).toEqual(options.map((option) => alone.options[option.market.toLowerCase()]));
-    expect(rows.map((row) => row.result?.kind)).toEqual(["not-selected", "unread", "not-selected"]);
-  });
-});
-
-describe("groupRows keys each row by its option's own outcome index", () => {
-  it("keeps the index where options are shuffled and not dense", () => {
-    const options = [3, 0, 2].map((index) => groupOption("82", index));
-    const rows = groupRows([{ session: groupSession("82", 4, { options }) }]);
-
-    expect(rows.map((row) => [row.option.name, row.outcomeIndex])).toEqual([
-      ["Event 82.3", 3],
-      ["Event 82.0", 0],
-      ["Event 82.2", 2],
-    ]);
-  });
-});
+import { DECISION_PRICE_DIGITS, decisionRows, formatDecisionPrice, type DecisionMember } from "../sessionGroup";
+import { groupSession } from "./groupFixtures";
 
 const prices = (values: number[], skip: number[] = []) =>
   values.flatMap((price, outcomeIndex) =>

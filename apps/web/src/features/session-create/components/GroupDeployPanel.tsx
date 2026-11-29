@@ -129,7 +129,7 @@ export function GroupDeployPanel({
           </div>
           <div className="flex flex-wrap items-center gap-4">
             {progress.groupId ? (
-              <Link href={paths.group.getHref(progress.groupId)} className="fs-cta type-label">
+              <Link href={paths.group.getHref(progress.groupId)} className="type-label text-fs-accent">
                 Open the group page
               </Link>
             ) : null}

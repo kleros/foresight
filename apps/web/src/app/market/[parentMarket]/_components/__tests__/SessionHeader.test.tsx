@@ -3,12 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { parseEther, parseUnits } from "viem";
 import { describe, expect, it } from "vitest";
 
+import type { GroupOf } from "@/features/sessions/api/getSessionGroup";
 import type { PoolBalances, SessionStats, SessionStatus } from "@/features/sessions/types";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 import { type SessionDetailRow, toSessionDetail } from "@/features/sessions/utils/toSessionDetail";
 import { toSessionStats } from "@/features/sessions/utils/toSessionStats";
 
 import { formatUtcInstant } from "@/utils/date";
+
+import { paths } from "@/config/paths";
 
 import { addresses, GATEWAY } from "@/testing/fixtures";
 
@@ -37,7 +40,12 @@ const stats: SessionStats = {
   ],
 };
 
-function renderHeader({ overrides = {}, status = "trading" as SessionStatus, sessionStats = stats } = {}) {
+function renderHeader({
+  overrides = {},
+  status = "trading" as SessionStatus,
+  sessionStats = stats,
+  group = undefined as GroupOf | undefined,
+} = {}) {
   return render(
     <SessionHeader
       session={toSessionDetail(row(overrides), GATEWAY)}
@@ -47,6 +55,7 @@ function renderHeader({ overrides = {}, status = "trading" as SessionStatus, ses
       poolBalances={undefined}
       poolBalancesPending={false}
       usdPrice={undefined}
+      group={group}
     />,
   );
 }
@@ -368,5 +377,20 @@ describe("SessionHeader", () => {
     renderHeader();
 
     expect(screen.queryByRole("link", { name: /0x/ })).toBeNull();
+  });
+
+  it("links a grouped session to its group page by the group's title", () => {
+    const id = `${addresses.deployer.toLowerCase()}-harbour 2027`;
+    renderHeader({ group: { id, title: "Harbour Film Festival 2027" } });
+
+    const link = screen.getByRole("link", { name: "Harbour Film Festival 2027" });
+    expect(link).toHaveAttribute("href", paths.group.getHref(id));
+    expect(link.closest("p")!.textContent).toBe("Part of Harbour Film Festival 2027");
+  });
+
+  it("names no group for a session outside one", () => {
+    renderHeader();
+
+    expect(screen.queryByText(/Part of/)).toBeNull();
   });
 });

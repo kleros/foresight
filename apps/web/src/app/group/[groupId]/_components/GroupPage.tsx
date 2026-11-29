@@ -5,9 +5,17 @@ import { useCallback, useState, type ReactNode } from "react";
 
 import { useAccount } from "wagmi";
 
+import { useEstimateHydration } from "@/features/predict/hooks/useEstimateHydration";
 import { useSessionGroup } from "@/features/sessions/api/getSessionGroup";
+import type { SessionChartData } from "@/features/sessions/types";
 import { optionNoun, optionNounSingular } from "@/features/sessions/utils/optionNoun";
-import { groupChart, groupStatus, groupTitle, type ChartMember } from "@/features/sessions/utils/sessionGroup";
+import {
+  groupChart,
+  groupColors,
+  groupStatus,
+  groupTitle,
+  type ChartMember,
+} from "@/features/sessions/utils/sessionGroup";
 
 import { PageMessage } from "@/components/layout/PageMessage";
 
@@ -34,6 +42,7 @@ const sameRead = (a: MemberRead | undefined, b: MemberRead) =>
 export function GroupPage({ groupId }: { groupId: string | null }) {
   const group = useSessionGroup(groupId ?? undefined);
   const { address } = useAccount();
+  useEstimateHydration();
   const [reads, setReads] = useState<Record<string, MemberRead | undefined>>({});
   const report = useCallback<ReportRead>(
     (memberId, next) =>
@@ -77,6 +86,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
   const noun = optionNoun(details[0]?.itemNamePlural ?? null);
   const allRead = details.length === members.length;
   const events = details.reduce((sum, detail) => sum + detail.outcomeCount, 0);
+  const colors = groupColors(details);
 
   return (
     <PageColumn>
@@ -88,7 +98,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         totals={totals}
         connected={Boolean(address)}
       />
-      <GroupChart reads={memberReads} noun={noun} />
+      <GroupChart reads={memberReads} colors={colors} noun={noun} />
       <section
         aria-label={`Every ${optionNounSingular(details[0]?.itemName ?? null)} in this group`}
         className="mt-12 flex flex-col gap-4"
@@ -96,11 +106,11 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         <header className="flex flex-col gap-1.5">
           <h2 className="type-h1 text-fs-text-primary">{allRead ? `${events} ${noun}` : noun}</h2>
           <p className="type-label text-fs-text-secondary">
-            Set an estimate for any of them. Each one&apos;s decision price is read against its own question.
+            A decision price compares only with the others under its question.
           </p>
         </header>
         {members.map((member) => (
-          <MemberEvents key={member.id} member={member} groupStatus={status} onRead={report} />
+          <MemberEvents key={member.id} member={member} groupStatus={status} colors={colors} onRead={report} />
         ))}
       </section>
     </PageColumn>
@@ -108,9 +118,19 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
 }
 
 /** One chart over every member's events, once each member's history is read or has failed. */
-function GroupChart({ reads, noun }: { reads: readonly (MemberRead | undefined)[]; noun: string }) {
+function GroupChart({
+  reads,
+  colors,
+  noun,
+}: {
+  reads: readonly (MemberRead | undefined)[];
+  colors: Readonly<Record<string, string>>;
+  noun: string;
+}) {
   const charted = reads.flatMap((read): ChartMember[] =>
-    read?.detail && read.status && read.chart ? [{ session: read.detail, status: read.status, data: read.chart }] : [],
+    read?.detail && read.status && read.chart
+      ? [{ session: read.detail, status: read.status, data: recolored(read.chart, colors) }]
+      : [],
   );
   const missing = reads.filter((read) => read?.failed || read?.chartFailed).length;
   if (charted.length + missing < reads.length) return <ChartSkeleton />;
@@ -129,6 +149,12 @@ function GroupChart({ reads, noun }: { reads: readonly (MemberRead | undefined)[
     </>
   );
 }
+
+const recolored = (data: SessionChartData, colors: Readonly<Record<string, string>>): SessionChartData =>
+  data.map((series) => ({
+    ...series,
+    option: { ...series.option, color: colors[series.option.market.toLowerCase()] ?? series.option.color },
+  }));
 
 function PageColumn({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex w-full max-w-294 min-w-0 flex-col">{children}</div>;
