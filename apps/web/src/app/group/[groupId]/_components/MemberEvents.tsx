@@ -46,6 +46,12 @@ export interface MemberRead {
   chart: SessionChartData | undefined;
   chartFailed: boolean;
   figures: MemberFigures | "failed" | undefined;
+  /** Where each option's market sits, on its grid, keyed by lowercase market. */
+  marketEstimates: Readonly<Record<string, number | undefined>>;
+  /** True while the market numbers are loading or failed; an empty `marketEstimates` says nothing then. */
+  marketUnknown: boolean;
+  /** Whether any of the member's pools holds liquidity; undefined until the pools are read. */
+  hasLiquidity: boolean | undefined;
 }
 
 export type ReportRead = (memberId: string, read: MemberRead) => void;
@@ -90,8 +96,8 @@ export function MemberEvents({
   useRenderAtClose(detail?.closesAt);
 
   const failed = session.data === null || session.isError;
-  const status =
-    detail && sessionStatus(detail, now, pools.data ? sessionHasLiquidity(pools.data) : undefined, resolution.parent);
+  const hasLiquidity = pools.data ? sessionHasLiquidity(pools.data) : undefined;
+  const status = detail && sessionStatus(detail, now, hasLiquidity, resolution.parent);
   const figures = failed
     ? "failed"
     : detail &&
@@ -103,9 +109,34 @@ export function MemberEvents({
         ledger,
         settlement,
       });
+  const results = detail && sessionResults(resolution.parent, resolution.children, detail.options);
+  // the pool's number is an unbounded float; held on each option's grid, as the session page holds it
+  const estimates: Record<string, number | undefined> =
+    detail && chart.data
+      ? Object.fromEntries(
+          Object.entries(
+            results && detail.closesAt
+              ? estimatesAt(chart.data, Math.floor(detail.closesAt.getTime() / 1000))
+              : latestEstimates(chart.data),
+          ).flatMap(([market, value]) => {
+            const option = detail.options.find((each) => each.market.toLowerCase() === market.toLowerCase());
+            return option ? [[option.market.toLowerCase(), snapEstimate(value, option)]] : [];
+          }),
+        )
+      : {};
   // the page keeps the last read it was given, and ignores an unchanged one
   useEffect(() =>
-    onRead(member.id, { detail, failed, status, chart: chart.data, chartFailed: chart.isError, figures }),
+    onRead(member.id, {
+      detail,
+      failed,
+      status,
+      chart: chart.data,
+      chartFailed: chart.isError,
+      figures,
+      marketEstimates: estimates,
+      marketUnknown: chart.isPending || chart.isError,
+      hasLiquidity,
+    }),
   );
 
   if (failed) {
@@ -140,22 +171,6 @@ export function MemberEvents({
     ),
     ...detail.options.filter((option) => !decisionOf(option.outcomeIndex)),
   ];
-  const results = sessionResults(resolution.parent, resolution.children, detail.options);
-  // the pool's number is an unbounded float; held on each option's grid, as the session page holds it
-  const onGrid = (raw: Record<string, number>) =>
-    Object.fromEntries(
-      detail.options.flatMap((option) => {
-        const value = raw[option.market.toLowerCase()];
-        return value === undefined ? [] : [[option.market.toLowerCase(), snapEstimate(value, option)]];
-      }),
-    ) as Record<string, number | undefined>;
-  const estimates = onGrid(
-    chart.data
-      ? results && detail.closesAt
-        ? estimatesAt(chart.data, Math.floor(detail.closesAt.getTime() / 1000))
-        : latestEstimates(chart.data)
-      : {},
-  );
   const closed = status === "closed" || status === "resolved";
 
   return (

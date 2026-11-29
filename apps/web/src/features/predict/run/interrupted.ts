@@ -11,6 +11,10 @@ import type { PredictCtx, PredictSnapshot } from "../flow/types";
 export const predictFlowId = (sessionId: string, owner: Address, chainId: number = DEFAULT_CHAIN_ID) =>
   `predict-${chainId}-${owner.toLowerCase()}-${sessionId}`;
 
+/** Where one owner's grouped prediction for a session group is stored, per chain. */
+export const predictGroupFlowId = (groupId: string, owner: Address, chainId: number = DEFAULT_CHAIN_ID) =>
+  `predict-group-${chainId}-${owner.toLowerCase()}-${groupId}`;
+
 const ownRun = (store: FlowRunStore, flowId: string, owner: Address) => {
   const run = store.load<PredictSnapshot, PredictCtx>(flowId);
   return run && run.ctx.owner.toLowerCase() === owner.toLowerCase() ? run : null;

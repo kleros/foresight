@@ -20,6 +20,7 @@ import {
 import { PageMessage } from "@/components/layout/PageMessage";
 
 import { GroupHeader } from "./GroupHeader";
+import { GroupPredictCard } from "./GroupPredictCard";
 import { MemberEvents, type MemberRead, type ReportRead } from "./MemberEvents";
 import { figuresKey, groupTotals } from "./memberFigures";
 
@@ -36,6 +37,9 @@ const sameRead = (a: MemberRead | undefined, b: MemberRead) =>
   a.status === b.status &&
   a.chart === b.chart &&
   a.chartFailed === b.chartFailed &&
+  a.marketUnknown === b.marketUnknown &&
+  a.hasLiquidity === b.hasLiquidity &&
+  JSON.stringify(a.marketEstimates) === JSON.stringify(b.marketEstimates) &&
   figuresKey(a.figures) === figuresKey(b.figures);
 
 /** @param groupId the indexer's group id; null where the address named none. */
@@ -112,6 +116,13 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         {members.map((member) => (
           <MemberEvents key={member.id} member={member} groupStatus={status} colors={colors} onRead={report} />
         ))}
+        <GroupPredictCard
+          groupId={group.data.id}
+          reads={memberReads}
+          readsById={Object.fromEntries(
+            memberReads.flatMap((read) => (read?.detail ? [[read.detail.id, read]] : [])),
+          )}
+        />
       </section>
     </PageColumn>
   );

@@ -78,6 +78,10 @@ const FAILURE_COPY: Record<NonNullable<PredictProgress["failure"]>["reason"], st
   refused: "Stopped before the next transaction. Nothing was sent.",
 };
 
+/** A stopped run's reason in words the visitor can act on. */
+export const failureText = (reason: NonNullable<PredictProgress["failure"]>["reason"]): string => FAILURE_COPY[reason];
+
+
 /** Once the credits are in the trade wallet the run is locked to them, so only waiting helps. */
 const CREDITS_LOCKED_COPY = "Credits can't be spent now. Try again shortly.";
 

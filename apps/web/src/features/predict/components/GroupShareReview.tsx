@@ -29,6 +29,8 @@ export interface GroupShareReviewProps {
   collateral: { symbol: string; decimals: number };
   /** Called with every session's share, the last derived, once an edit is accepted. */
   onSharesChange: (shares: bigint[]) => void;
+  /** The shares a run froze: no Adjust. */
+  isReadOnly?: boolean;
 }
 
 /** Null unless `raw` is a decimal of at most `decimals` places. */
@@ -48,6 +50,7 @@ export function GroupShareReview({
   shares,
   collateral,
   onSharesChange,
+  isReadOnly = false,
 }: GroupShareReviewProps): ReactElement {
   const [isAdjusting, setIsAdjusting] = useState(false);
   /** What the visitor typed, by session index, until an edit is accepted. */
@@ -84,7 +87,7 @@ export function GroupShareReview({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
         <span className="text-fs-popup-text-2 text-[13px] leading-5 font-medium">{`${amount(total)} across sessions`}</span>
-        {!isAdjusting && (
+        {!isAdjusting && !isReadOnly && (
           <LightButton
             small
             text="Adjust"
@@ -107,7 +110,7 @@ export function GroupShareReview({
                     : `${amount(share / BigInt(session.moved))} at risk per event, ${session.moved} moved`}
                 </span>
               </span>
-              {isAdjusting && !isDerived ? (
+              {isAdjusting && !isReadOnly && !isDerived ? (
                 <input
                   type="text"
                   inputMode="decimal"
