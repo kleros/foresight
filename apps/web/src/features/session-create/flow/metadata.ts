@@ -71,6 +71,7 @@ export function buildSessionMetadata(input: SessionMetadataInput): SessionMetada
       itemNamePlural: input.itemNamePlural,
       blocks: markdownBlocks(input.sections, "the session"),
     },
+    ...(input.group ? { group: input.group } : {}),
     children: children.map((child): ChildDisplay => {
       const branch = `branch ${child.outcomeIndex + 1}`;
       const childBlocks = [...markdownBlocks(child.sections, branch), ...imageBlocks(child.gallery, branch)];

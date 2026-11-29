@@ -1,3 +1,4 @@
+import type { SessionGroupRef } from "@foresight/session-metadata";
 import type { Address } from "viem";
 
 /**
@@ -50,6 +51,8 @@ export type SessionMetadataInput = {
   icon?: string;
   sections?: string[];
   children: ChildMetadataInput[];
+  /** Set for one session of a split draft. */
+  group?: SessionGroupRef;
 };
 
 /** One gallery image, already uploaded. */
@@ -111,4 +114,6 @@ export type SessionLookup = (args: {
   metadataUri: string;
   /** Seconds. Ignores sessions older than the run, which a repeated draft has. */
   since: number;
+  /** A block the indexer must have processed before any answer, a match included, is given. */
+  through?: bigint;
 }) => Promise<DeployedMarkets | null>;

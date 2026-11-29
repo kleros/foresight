@@ -10,7 +10,8 @@ import type { DeployedMarkets, SessionLookup } from "../flow/types";
  * Whether a session already exists, answered by the indexer.
  *
  * An indexer that is behind has not seen a session that exists, so a null it
- * cannot stand behind is thrown instead. A match is returned at any lag.
+ * cannot stand behind is thrown instead. A match is returned at any lag, unless
+ * the caller names a block the answer has to include.
  */
 
 /**
@@ -79,12 +80,21 @@ function assertCaughtUp(metadata: SessionByMetadataQuery["chain_metadata"], head
   }
 }
 
+function assertReached(metadata: SessionByMetadataQuery["chain_metadata"], through: bigint) {
+  const processed = metadata[0]?.latest_processed_block;
+  if (processed == null || BigInt(processed) < through) {
+    throw new IndexerNotReadyError(`The session data has not reached block ${through} yet.`);
+  }
+}
+
 /** @param chainHead read only when the indexer reports no session. */
 export function createIndexerSessionLookup(fetch: GraphqlFetch, chainHead: () => Promise<bigint>): SessionLookup {
-  return async ({ deployer, metadataUri, since }) => {
+  return async ({ deployer, metadataUri, since, through }) => {
     const result = await askIndexer(() =>
       fetch(SESSION_BY_METADATA, { deployer: deployer.toLowerCase(), metadataUri, since: String(since) }),
     );
+    // A match read before `through` can be missing branches mined since.
+    if (through !== undefined) assertReached(result.chain_metadata, through);
 
     const session = result.Session[0];
     if (session) {
@@ -100,7 +110,7 @@ export function createIndexerSessionLookup(fetch: GraphqlFetch, chainHead: () =>
       } satisfies DeployedMarkets;
     }
 
-    assertCaughtUp(result.chain_metadata, Number(await chainHead()));
+    if (through === undefined) assertCaughtUp(result.chain_metadata, Number(await chainHead()));
     return null;
   };
 }
