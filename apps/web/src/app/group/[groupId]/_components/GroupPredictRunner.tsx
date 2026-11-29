@@ -91,17 +91,20 @@ export function GroupPredictRunner({
 
   const router = gnosisRouterAddress(DEFAULT_CHAIN_ID);
   const factory = tradeExecutorFactoryAddress(DEFAULT_CHAIN_ID);
-  const members = () =>
-    toGroupMembers(picks, {
+  const members = () => {
+    // the group driver stops on a throw here before anything more is signed
+    if (!owner || !tradeWallet || !factory || !router) throw new Error("No wallet is connected on Gnosis.");
+    return toGroupMembers(picks, {
       chainId: DEFAULT_CHAIN_ID,
-      owner: owner!,
-      executor: tradeWallet!,
-      factory: factory!,
-      router: router!,
+      owner,
+      executor: tradeWallet,
+      factory,
+      router,
       collateral: collateralToken,
       sDaiAdapter: sDaiDepositRoute(collateralToken, DEFAULT_CHAIN_ID)?.sDaiAdapter ?? null,
       credits: creditsRoute(collateralToken, DEFAULT_CHAIN_ID),
     });
+  };
   // read when Predict is pressed and before each sub-run, not when the run is built
   const live = useRef({ members, funding, shares, slippage, reads });
   live.current = { members, funding, shares, slippage, reads };
