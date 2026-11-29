@@ -75,8 +75,6 @@ export type GroupDeployProgress = {
   sent: boolean;
   /** Members whose session exists. */
   opened: number;
-  /** Who the group deploys from, once it is frozen. */
-  ctx?: SessionDeployCtx;
 };
 
 export type GroupDeployDriver = {
@@ -111,6 +109,18 @@ export const wrongWallet = (frozen: SessionDeployCtx) =>
   `This group deploys from ${frozen.deployer} on chain ${frozen.chainId}. Switch back to that wallet and network, then try again.`;
 
 const CLOSED_PROMPT = "The page closed while its wallet prompt was open.";
+
+const memberName = (i: number) => `Session ${i + 1}`;
+
+/** The mempool is not asked: a transaction still pending there is not found. */
+const heldHalt = (i: number, reason: string): GroupHalt => ({
+  kind: "held",
+  member: i,
+  message:
+    `${memberName(i)} may already be on chain: ${reason} ` +
+    "Continue checks the chain first and signs it again only if the session is not found there. " +
+    "If your wallet shows its transaction as pending, wait for it to confirm before you continue.",
+});
 
 function checkPartition(parts: SplitPart[]): void {
   const key = parts[0]?.group.key;
@@ -251,11 +261,8 @@ export function createGroupDeploy(args: {
       uploading,
       sent: (record?.members ?? []).some((m) => Object.keys(m.steps).length > 0 || m.snapshot?.sessionId !== undefined),
       opened: (record?.members ?? []).filter((m) => m.snapshot?.sessionId !== undefined).length,
-      ctx: record?.ctx,
     };
   }
-
-  const memberName = (i: number) => `Session ${i + 1}`;
 
   function stop(l: Life, next: GroupHalt) {
     if (!live(l)) return;
@@ -272,14 +279,7 @@ export function createGroupDeploy(args: {
       ...(mark?.status === "unsure" && mark.hash ? { hash: mark.hash } : {}),
     };
     persist(l);
-    stop(l, {
-      kind: "held",
-      member: i,
-      message:
-        `${memberName(i)} may already be on chain: ${reason} ` +
-        "Continue checks the chain first and signs it again only if the session is not found there. " +
-        "If your wallet shows its transaction as pending, wait for it to confirm before you continue.",
-    });
+    stop(l, heldHalt(i, reason));
   }
 
   /** What a stored group says before anything is asked of the chain. */
@@ -291,21 +291,12 @@ export function createGroupDeploy(args: {
         if (mark.status === "sending") member.steps[stepId] = { status: "unsure", reason: CLOSED_PROMPT };
       }
       const unsure = Object.values(member.steps).find((mark) => mark.status === "unsure");
-      if (unsure?.status === "unsure") {
-        return {
-          kind: "held",
-          member: i,
-          message:
-            `${memberName(i)} may already be on chain: ${unsure.reason} ` +
-            "Continue checks the chain first and signs it again only if the session is not found there. " +
-            "If your wallet shows its transaction as pending, wait for it to confirm before you continue.",
-        };
-      }
+      if (unsure?.status === "unsure") return heldHalt(i, unsure.reason);
     }
     return {
       kind: "stopped",
       member: i === -1 ? undefined : i,
-      message: "This group's deploy stopped before it finished. Continue picks it up where it stopped.",
+      message: "This group's deploy stopped before it finished. Try again picks it up where it stopped.",
     };
   }
 
@@ -460,7 +451,7 @@ export function createGroupDeploy(args: {
         const known = await gateway.isKnown(hash);
         if (!live(l)) return false;
         if (!known) {
-          member.steps[step.id] = { status: "unsure", reason: "The network no longer knows its transaction.", hash };
+          member.steps[step.id] = { status: "unsure", reason: "", hash };
           hold(l, i, step.id, "The network no longer knows its transaction.");
           return false;
         }
@@ -684,7 +675,7 @@ export function createGroupDeploy(args: {
       try {
         storage.removeItem(key);
       } catch {
-        // Nothing to discard here that storage still holds.
+        // A storage that refuses keeps the record, and the next load offers it back.
       }
       notify();
     },
