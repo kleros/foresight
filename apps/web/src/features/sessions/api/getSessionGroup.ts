@@ -7,6 +7,9 @@ import { fetchGraphql } from "@/lib/graphql/batcher";
 import { graphql } from "@/lib/graphql/generated";
 import { STALE_TIME } from "@/lib/query";
 
+import { SESSION_GROUPS } from "./sessionGroupsQuery";
+import { groupTitle } from "../utils/sessionGroup";
+
 const SESSION_GROUP = graphql(`
   query SessionGroupMembers($id: String!) {
     SessionGroup(where: { id: { _eq: $id } }, limit: 1) {
@@ -44,6 +47,34 @@ export function useSessionGroup(groupId: string | undefined) {
   return useQuery({
     queryKey: sessionGroupKey(groupId),
     queryFn: groupId ? () => fetchSessionGroup(groupId) : skipToken,
+    staleTime: STALE_TIME.structural,
+  });
+}
+
+/** The group a session sits in, titled as its page and card title it. */
+export interface GroupOf {
+  id: string;
+  title: string;
+}
+
+export const groupOfKey = (parentMarket?: string) => ["session-group-of", parentMarket?.toLowerCase()] as const;
+
+/** Null where the indexer links the session to no group. */
+export async function fetchGroupOf(parentMarket: string): Promise<GroupOf | null> {
+  const where = { parentMarket: { _eq: parentMarket.toLowerCase() } };
+  const [row] = (await fetchGraphql(SESSION_GROUPS, { where })).SessionGroup;
+  if (!row) return null;
+  const members = row.sessions.map((session) => ({
+    outcomeCount: Number(session.outcomeCount),
+    itemNamePlural: session.itemNamePlural ?? null,
+  }));
+  return { id: row.id, title: groupTitle(row.title, members) ?? "" };
+}
+
+export function useGroupOf(parentMarket: string | undefined) {
+  return useQuery({
+    queryKey: groupOfKey(parentMarket),
+    queryFn: parentMarket ? () => fetchGroupOf(parentMarket) : skipToken,
     staleTime: STALE_TIME.structural,
   });
 }

@@ -4,6 +4,7 @@ import { paths } from "@/config/paths";
 
 import type { SessionSummary } from "../types";
 import { PER_PAGE } from "./listing";
+import { groupTitle } from "./sessionGroup";
 import { toSessionSummary } from "./toSessionSummary";
 
 export type GroupRow = SessionGroupsQuery["SessionGroup"][number];
@@ -21,8 +22,12 @@ export function toGroupSummary(group: GroupRow, gateway: string): SessionSummary
     id: groupCardId(group.id),
     parentMarket: first.parentMarket,
     deployer: first.deployer,
-    name: group.title,
-    description: `${members.length} ${members.length === 1 ? "session" : "sessions"}`,
+    name:
+      groupTitle(
+        group.title,
+        members.map((member) => ({ outcomeCount: member.branchCount, itemNamePlural: member.branchNoun })),
+      ) ?? "",
+    description: `${members.length} ${members.length === 1 ? "question" : "questions"} in one market`,
     iconUri: members.find((member) => member.iconUri)?.iconUri ?? null,
     heroUri: members.find((member) => member.heroUri)?.heroUri ?? null,
     closesAt: closing.length > 0 ? new Date(Math.max(...closing)) : null,
@@ -30,6 +35,7 @@ export function toGroupSummary(group: GroupRow, gateway: string): SessionSummary
     branchNoun: first.branchNoun,
     keyword: [group.title, ...members.map((member) => member.keyword)].join(" ").toLowerCase(),
     href: paths.group.getHref(group.id),
+    group: true,
   };
 }
 

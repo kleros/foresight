@@ -2,7 +2,42 @@ import type { SessionGroupRef, SessionMetadataDocument } from "@foresight/sessio
 
 export type GroupMemberDocument = SessionMetadataDocument & { group: SessionGroupRef };
 
-const COLORS = ["#7e1bd4", "#009aff", "#00c42b", "#ff9900"] as const;
+export const GROUP_TITLE = "Harbour Film Festival 2027";
+
+export const CHILD_QUESTION_PREFIX = "What score will the festival audience give";
+
+const STRANDS = ["Main competition", "Documentaries", "Debut features", "Animation", "Late-night", "Retrospective"];
+
+const ADJECTIVES = ["Quiet", "Long", "Paper", "Salt", "Glass", "Northern", "Last", "Hollow"];
+const NOUNS = ["Harbour", "Summer", "Lanterns", "Orchard", "Tide", "Signal", "Winter", "Garden"];
+
+/** The app's own branch colour sequence (apps/web/src/utils/branchColor.ts), legible on both themes. */
+const COLORS = [
+  "#a351f1",
+  "#937a0c",
+  "#0c8996",
+  "#ea1395",
+  "#358e0b",
+  "#686bf3",
+  "#dd4812",
+  "#0b8e54",
+  "#ce1ced",
+  "#72830b",
+  "#117fd3",
+  "#ed245b",
+  "#0c8f0e",
+  "#8c5ef2",
+  "#ad6d0e",
+  "#0b8b7d",
+  "#e112bb",
+  "#4e8b0b",
+  "#4d73f1",
+  "#ed2e21",
+  "#0c8e3a",
+  "#b343f0",
+  "#867e0b",
+  "#0e86a9",
+] as const;
 
 /** @returns the session sizes in `--sizes` order, or undefined when the flag is absent. */
 export function parseSizes(raw: string | undefined): number[] | undefined {
@@ -14,30 +49,49 @@ export function parseSizes(raw: string | undefined): number[] | undefined {
   return sizes;
 }
 
-export const outcomeLabels = (count: number): string[] =>
-  Array.from({ length: count }, (_, index) => `Movie ${index + 1}`);
+/** A film title unique across the group for the first 64 events. */
+const filmTitle = (index: number): string => {
+  const base = `The ${ADJECTIVES[index % ADJECTIVES.length]} ${NOUNS[Math.floor(index / ADJECTIVES.length) % NOUNS.length]}`;
+  const round = Math.floor(index / (ADJECTIVES.length * NOUNS.length));
+  return round === 0 ? base : `${base} ${round + 1}`;
+};
+
+/** The question member `index` asks, also its parent market's name. */
+export const memberQuestion = (index: number): string => {
+  const strand = STRANDS[index % STRANDS.length]!;
+  const round = Math.floor(index / STRANDS.length);
+  return `Which ${strand.toLowerCase()} films will the jury shortlist?${round === 0 ? "" : ` (${round + 1})`}`;
+};
+
+/** Each member's event labels, numbered across the whole group so no two members share one. */
+export function groupOutcomeLabels(sizes: readonly number[]): string[][] {
+  let next = 0;
+  return sizes.map((size) => Array.from({ length: size }, () => filmTitle(next++)));
+}
 
 /** One metadata document per size, all sharing `key`, indexed in list order. */
 export function buildGroupDocuments(
   sizes: readonly number[],
   key: string = `group-${Date.now().toString(36)}`,
 ): GroupMemberDocument[] {
-  return sizes.map((size, index) => ({
+  const labels = groupOutcomeLabels(sizes);
+  let color = 0;
+  return sizes.map((_, index) => ({
     schemaVersion: 1,
     session: {
-      title: `Group ${key}, session ${index}`,
-      description: `Session ${index} of ${sizes.length} in group ${key}.`,
+      title: memberQuestion(index),
+      description: `Scores from the festival audience, 0 to 100, for each film in the ${STRANDS[index % STRANDS.length]!.toLowerCase()} strand.`,
       heroImage: "",
-      itemName: "Movie",
-      itemNamePlural: "Movies",
+      itemName: "Film",
+      itemNamePlural: "Films",
       blocks: [],
     },
-    children: outcomeLabels(size).map((displayName, outcomeIndex) => ({
+    children: labels[index]!.map((displayName, outcomeIndex) => ({
       outcomeIndex,
       displayName,
-      color: COLORS[outcomeIndex % COLORS.length] ?? COLORS[0],
+      color: COLORS[color++ % COLORS.length]!,
       blocks: [],
     })),
-    group: { key, title: `Group ${key}`, index, count: sizes.length },
+    group: { key, title: GROUP_TITLE, index, count: sizes.length },
   }));
 }

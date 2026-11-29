@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AlertMessage } from "@kleros/ui-components-library";
@@ -7,6 +8,7 @@ import clsx from "clsx";
 
 import { PnlFlow } from "@/features/resolution/components/PnlFigure";
 import type { RealisedPnl } from "@/features/resolution/utils/realisedPnl";
+import type { GroupOf } from "@/features/sessions/api/getSessionGroup";
 import { DisplayBlocks } from "@/features/sessions/components/DisplayBlocks";
 import {
   approxCollateral,
@@ -42,6 +44,7 @@ import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 import type { OptionResult, SessionResults } from "@/utils/sessionResults";
 
 import { DEFAULT_CHAIN } from "@/config/chains";
+import { paths } from "@/config/paths";
 import { explorerAddressUrl } from "@/config/site";
 
 export function SessionHeader({
@@ -55,6 +58,7 @@ export function SessionHeader({
   results,
   pnl,
   redeem,
+  group,
 }: {
   session: SessionDetail;
   status: SessionStatus;
@@ -70,6 +74,8 @@ export function SessionHeader({
   pnl?: RealisedPnl["session"];
   /** The Redeem control, beside the P&L (spec D18); it may render nothing. */
   redeem?: ReactNode;
+  /** The group the session sits in. */
+  group?: GroupOf;
 }) {
   // a gateway that cannot serve an image leaves the gradient and no icon, not a broken image
   const [heroFailed, setHeroFailed] = useState(false);
@@ -99,6 +105,14 @@ export function SessionHeader({
 
   return (
     <header className="flex flex-col gap-4">
+      {group ? (
+        <p className="type-label text-fs-text-secondary min-w-0 wrap-break-word">
+          Part of{" "}
+          <Link href={paths.group.getHref(group.id)} className="text-fs-accent hover:underline">
+            {group.title}
+          </Link>
+        </p>
+      ) : null}
       <h1 className="type-h1 text-fs-text-primary text-balance">{session.name}</h1>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">

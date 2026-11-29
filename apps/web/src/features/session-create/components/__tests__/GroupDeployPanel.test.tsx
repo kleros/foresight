@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { paths } from "@/config/paths";
+
 import { CTX, freshWorld, groupParts, groupTab, type SendPlan } from "../../deploy/__tests__/support/groupChain";
 import type { GroupDeployDriver } from "../../deploy/groupDeploy";
 import { GroupDeployPanel } from "../GroupDeployPanel";
@@ -66,5 +68,24 @@ describe("The group deploy panel", () => {
     expect(screen.getByText(/may already be on chain/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("links a deployed group to its page, by the id the indexer gives it", async () => {
+    const world = freshWorld({ plan: () => "ok" });
+    const driver = groupTab({ ...world, ctx: () => CTX, parts: () => groupParts("key-a") });
+    driver.start();
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("complete"), SETTLE);
+    renderPanel(driver);
+
+    expect(screen.getByRole("link", { name: "Open the group page" })).toHaveAttribute(
+      "href",
+      paths.group.getHref(`${CTX.deployer.toLowerCase()}-key-a`),
+    );
+  });
+
+  it("has no group page to link before the group is done", async () => {
+    renderPanel(await haltedDriver(() => "decline"));
+
+    expect(screen.queryByRole("link", { name: "Open the group page" })).toBeNull();
   });
 });

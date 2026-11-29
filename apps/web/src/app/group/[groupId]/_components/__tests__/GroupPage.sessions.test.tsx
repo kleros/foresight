@@ -46,13 +46,28 @@ vi.mock("@/features/resolution/api/useSessionResolution", async (importOriginal)
   useSessionResolution: vi.fn(),
 }));
 vi.mock("../useSettlement", () => ({ useSettlement: vi.fn() }));
+vi.mock("@/app/market/[parentMarket]/_components/useOptionPositions", () => ({ useOptionPositions: () => ({}) }));
 vi.mock("@/features/sessions/components/SessionChart", () => ({
-  SessionChart: ({ startTime, endTime }: { startTime: number; endTime: number | null }) => (
-    <div data-testid="chart" data-start={startTime} data-end={endTime ?? "now"} />
+  SessionChart: ({
+    data,
+    startTime,
+    endTime,
+  }: {
+    data: SessionChartData;
+    startTime: number;
+    endTime: number | null;
+  }) => (
+    <div
+      data-testid="chart"
+      data-start={startTime}
+      data-end={endTime ?? "now"}
+      data-series={data.map(({ option }) => option.market).join(",")}
+    />
   ),
 }));
 
 const WAD = 10n ** 18n;
+const questionOf = (id: string) => `Which talks on stage ${id} rate highest?`;
 const OWNER = "0x5e7b645d5bf86750cb1913122ba8a8545e2a9fd1" as Address;
 const TRADE_FACTORY = "0xfac7000000000000000000000000000000000002" as Address;
 const DAY = 86_400_000;
@@ -110,7 +125,7 @@ function member(
     description: null,
     iconUri: null,
     heroUri: null,
-    question: "Which events rate highest?",
+    question: questionOf(id),
     itemName: "Event",
     itemNamePlural: "Events",
     metadataResolved: true,
@@ -204,10 +219,11 @@ beforeEach(() => {
   );
 });
 
-const block = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!;
-const events = (name: string) => within(block(name)).getAllByRole("listitem");
+/** A member's part of the one list, under its question. */
+const block = (id: string) => screen.getByRole("region", { name: questionOf(id) });
+const events = (id: string) => [...block(id).querySelectorAll<HTMLElement>(":scope > ol > li")];
 
-describe("the group page shows each member's decision prices in its own block", () => {
+describe("the group page leads and ranks each member's decision prices within that member (D36)", () => {
   const first = () =>
     member("13", 27, {
       prices: Array.from({ length: 27 }, (_, index) => (index === 5 ? 0.09 : 0.03 + index / 10_000)),
@@ -215,28 +231,28 @@ describe("the group page shows each member's decision prices in its own block", 
   const second = () =>
     member("14", 24, { prices: Array.from({ length: 24 }, (_, index) => (index === 20 ? 0.3 : 0.2 + index / 10_000)) });
 
-  it("lists each session under its own divider, with its name and event count", () => {
+  it("lists each member's events under its question, with its event count", () => {
     group("Devcon 8 events", [first(), second()]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(events("Session 13")).toHaveLength(27);
-    expect(events("Session 14")).toHaveLength(24);
-    expect(within(block("Session 13")).getByText("27 events")).toBeTruthy();
-    expect(within(block("Session 14")).getByText("24 events")).toBeTruthy();
+    expect(events("13")).toHaveLength(27);
+    expect(events("14")).toHaveLength(24);
+    expect(within(block("13")).getByText("27 events")).toBeTruthy();
+    expect(within(block("14")).getByText("24 events")).toBeTruthy();
   });
 
   it("ranks each block by its own prices, and leads each with its own top event", () => {
     group("Devcon 8 events", [first(), second()]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const [top13] = events("Session 13");
-    const [top14] = events("Session 14");
+    const [top13] = events("13");
+    const [top14] = events("14");
     expect(top13!.textContent).toContain("Event 13.5");
-    expect(top13!.textContent).toContain("Leads this session");
+    expect(top13!.textContent).toContain("Leads this question");
     expect(top14!.textContent).toContain("Event 14.20");
-    expect(top14!.textContent).toContain("Leads this session");
-    expect(screen.getAllByText("Leads this session")).toHaveLength(2);
-    expect(screen.queryByText(/%/)).toBeNull();
+    expect(top14!.textContent).toContain("Leads this question");
+    expect(screen.getAllByText("Leads this question")).toHaveLength(2);
+    for (const price of screen.getAllByTestId("decision-price")) expect(price.textContent).not.toMatch(/%/);
   });
 
   it("flags zero-liquidity rows, and every row of a closed session", () => {
@@ -244,11 +260,11 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [member("16", 2, { liquidity: 0n }), closed]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    for (const row of events("Session 16")) {
+    for (const row of events("16")) {
       expect(row.textContent).toContain("No liquidity");
       expect(row.textContent).not.toContain("Not trading");
     }
-    for (const row of events("Session 15")) {
+    for (const row of events("15")) {
       expect(row.textContent).toContain("Not trading");
       expect(row.textContent).not.toContain("No liquidity");
     }
@@ -265,17 +281,17 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [sparse]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const rows = events("Session 39");
+    const rows = events("39");
     expect(rows.map((row) => within(row).getByText(/^Event /).textContent)).toEqual([
       "Event 39.2",
       "Event 39.1",
       "Event 39.0",
       "Event 39.3",
     ]);
-    expect(within(rows[0]!).getByText("0.7000 sDAI")).toBeTruthy();
-    expect(within(rows[0]!).getByText("Leads this session")).toBeTruthy();
-    expect(within(rows[1]!).getByText("0.2000 sDAI")).toBeTruthy();
-    expect(within(rows[1]!).queryByText("Leads this session")).toBeNull();
+    expect(within(rows[0]!).getByTestId("decision-price").textContent).toBe("0.7000 sDAI");
+    expect(within(rows[0]!).getByText("Leads this question")).toBeTruthy();
+    expect(within(rows[1]!).getByTestId("decision-price").textContent).toBe("0.2000 sDAI");
+    expect(within(rows[1]!).queryByText("Leads this question")).toBeNull();
     expect(within(rows[2]!).getByText("No price")).toBeTruthy();
     expect(within(rows[2]!).getByText("No liquidity")).toBeTruthy();
     expect(within(rows[2]!).queryByText("Not trading")).toBeNull();
@@ -289,11 +305,11 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [closed]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    for (const row of events("Session 40")) {
+    for (const row of events("40")) {
       expect(within(row).getByText("No price")).toBeTruthy();
       expect(within(row).getByText("Not trading")).toBeTruthy();
       expect(within(row).getByText("No liquidity")).toBeTruthy();
-      expect(within(row).queryByText("Leads this session")).toBeNull();
+      expect(within(row).queryByText("Leads this question")).toBeNull();
     }
   });
 
@@ -314,9 +330,9 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [resolved]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(within(block("Session 48")).getByText("Resolved")).toBeTruthy();
-    const rows = events("Session 48");
-    expect(within(rows[0]!).getByText("0.8000 sDAI")).toBeTruthy();
+    expect(screen.getByText("Resolved")).toBeTruthy();
+    const rows = events("48");
+    expect(within(rows[0]!).getByTestId("decision-price").textContent).toBe("0.8000 sDAI");
     expect(within(rows[1]!).getByText("No price")).toBeTruthy();
     for (const row of rows) expect(within(row).getByText("Not trading")).toBeTruthy();
   });
@@ -325,7 +341,7 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [member("49", 2, { liquidity: 1n })]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(events("Session 49")).toHaveLength(2);
+    expect(events("49")).toHaveLength(2);
     expect(screen.queryByText("No liquidity")).toBeNull();
   });
 
@@ -335,9 +351,9 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [setting]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(within(block("Session 50")).getByText("Setting up")).toBeTruthy();
-    expect(within(block("Session 50")).getByText("5 events")).toBeTruthy();
-    expect(events("Session 50")).toHaveLength(3);
+    expect(screen.getByText("Setting up")).toBeTruthy();
+    expect(within(block("50")).getByText("5 events")).toBeTruthy();
+    expect(events("50")).toHaveLength(3);
   });
 
   it("does not flag a member whose status is unknown, or whose pools read failed before its resolution date", () => {
@@ -346,8 +362,10 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [unknown, unread]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(within(block("Session 17")).getByText("Status unknown")).toBeTruthy();
-    expect(within(block("Session 18")).getByText("Trading")).toBeTruthy();
+    // the group trades while any member does, and the member that differs says so under its question
+    expect(within(block("17")).getByText("Status unknown")).toBeTruthy();
+    expect(within(block("18")).queryByText("Trading")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).closest("header")!.textContent).toContain("Trading");
     expect(screen.queryByText("Not trading")).toBeNull();
   });
 
@@ -356,7 +374,7 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [unread]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(within(block("Session 41")).getByText("Trading")).toBeTruthy();
+    expect(screen.getByText("Trading")).toBeTruthy();
     expect(screen.queryByText("Not trading")).toBeNull();
     expect(screen.queryByText("No liquidity")).toBeNull();
   });
@@ -374,13 +392,12 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [member("20", 3), invalid, member("21", 2)]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    for (const row of events("Session 19")) expect(row.textContent).toContain("Invalid");
-    for (const row of [...events("Session 20"), ...events("Session 21")])
-      expect(row.textContent).not.toMatch(/Invalid|selected/);
+    for (const row of events("19")) expect(row.textContent).toContain("Invalid");
+    for (const row of [...events("20"), ...events("21")]) expect(row.textContent).not.toMatch(/Invalid|selected/);
   });
 
-  it("charts each member from its own opening", async () => {
-    const members = [member("22", 2, { opensAgoDays: 5 }), member("23", 2, { opensAgoDays: 1 })];
+  it("draws one chart over every member's events, from the earliest opening", async () => {
+    const members = [member("22", 2, { opensAgoDays: 1 }), member("23", 2, { opensAgoDays: 5 })];
     for (const each of members) {
       each.chart = [
         {
@@ -392,24 +409,23 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", members);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const start = (name: string) => Number(within(block(name)).getByTestId("chart").getAttribute("data-start"));
-    await screen.findAllByTestId("chart");
-    expect(start("Session 22")).toBe(Math.floor((NOW - 5 * DAY) / 1000));
-    expect(start("Session 23")).toBe(Math.floor((NOW - DAY) / 1000));
+    const [chart, ...more] = await screen.findAllByTestId("chart");
+    expect(more).toHaveLength(0);
+    expect(Number(chart!.getAttribute("data-start"))).toBe(Math.floor((NOW - 5 * DAY) / 1000));
+    expect(chart!.getAttribute("data-series")).toBe(
+      [...members[0]!.chart, ...members[1]!.chart].map(({ option }) => option.market).join(","),
+    );
   });
 
-  it("ends a closed member's chart at its own close, and a trading one's at now", async () => {
+  it("runs the chart to now while any member trades", async () => {
     const closed = member("24", 2, { closesInDays: -1, hasLiquidity: false });
     group("Devcon 8 events", [closed, member("25", 2)]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const end = (name: string) => within(block(name)).getByTestId("chart").getAttribute("data-end");
-    await screen.findAllByTestId("chart");
-    expect(end("Session 24")).toBe(String(Math.floor((NOW - DAY) / 1000)));
-    expect(end("Session 25")).toBe("now");
+    expect((await screen.findByTestId("chart")).getAttribute("data-end")).toBe("now");
   });
 
-  it("ends a resolved member's chart at its own close", async () => {
+  it("ends the chart at the latest close once no member trades", async () => {
     const resolved = member("42", 2, {
       closesInDays: -2,
       parent: {
@@ -420,17 +436,11 @@ describe("the group page shows each member's decision prices in its own block", 
         payoutDenominator: 1n,
       },
     });
-    resolved.chart = [
-      {
-        option: resolved.detail!.options[0]!,
-        points: [{ timestamp: Math.floor((NOW - 2.5 * DAY) / 1000), value: 40 }],
-      },
-    ];
-    group("Devcon 8 events", [resolved]);
+    const closed = member("26", 2, { closesInDays: -1, hasLiquidity: false });
+    group("Devcon 8 events", [resolved, closed]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const chart = await within(block("Session 42")).findByTestId("chart");
-    expect(chart.getAttribute("data-end")).toBe(String(Math.floor((NOW - 2 * DAY) / 1000)));
+    expect((await screen.findByTestId("chart")).getAttribute("data-end")).toBe(String(Math.floor((NOW - DAY) / 1000)));
   });
 
   it("renders each selected child's numeric result without assigning it to another member", () => {
@@ -457,18 +467,19 @@ describe("the group page shows each member's decision prices in its own block", 
     group("Devcon 8 events", [resolved, member("44", 2)]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const selected = within(block("Session 43")).getByText("Event 43.1").closest("li")!;
-    const unselected = within(block("Session 43")).getByText("Event 43.0").closest("li")!;
-    expect(within(selected).getByText("42.5")).toBeTruthy();
+    const selected = within(block("43")).getByText("Event 43.1").closest("li")!;
+    const unselected = within(block("43")).getByText("Event 43.0").closest("li")!;
+    expect(within(selected).getAllByText("Result 42.5").length).toBeGreaterThan(0);
     expect(within(unselected).getByText("Not selected")).toBeTruthy();
-    expect(within(block("Session 44")).queryByText("42.5")).toBeNull();
-    expect(within(block("Session 44")).queryByText("Not selected")).toBeNull();
+    expect(within(block("44")).queryByText(/42\.5/)).toBeNull();
+    expect(within(block("44")).queryByText("Not selected")).toBeNull();
   });
 });
 
 describe("the group page's totals", () => {
-  const totals = () => screen.getByRole("region", { name: "Group totals" });
+  const totals = () => screen.getByRole("region", { name: "Your trades" });
   const figure = (label: string) => within(totals()).getByText(label).nextElementSibling?.textContent;
+  const stat = (label: string) => screen.getByText(`${label}:`).nextElementSibling?.textContent;
 
   it("adds each member's volume in sDAI at its own outcome count", () => {
     const members = [
@@ -480,8 +491,8 @@ describe("the group page's totals", () => {
     group("Devcon 8 events", members);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(figure("Volume")).toBe("~55 sDAI");
-    expect(figure("Notional volume")).toBe("~110 sDAI");
+    expect(stat("Volume")).toBe("~55 sDAI");
+    expect(stat("Notional volume")).toBe("~110 sDAI");
   });
 
   it("reads the connected wallet's ledger from its factory-derived executor", () => {
@@ -572,12 +583,13 @@ describe("the group page's totals", () => {
     expect(figure("P&L")).toBe("~+1 sDAI");
   });
 
-  it("says it could not read every session where a member's session is missing", () => {
+  it("says it could not read every question where a member's session is missing", () => {
     group("Devcon 8 events", [member("35", 2), { ...member("36", 2), detail: null }]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    expect(within(totals()).getAllByText("Could not read every session. Reload in a moment.")).toHaveLength(2);
-    expect(screen.getByText(/Could not load session 901 of this group/)).toBeTruthy();
+    expect(screen.getAllByText("Could not read every question of this group. Reload in a moment.")).toHaveLength(2);
+    expect(screen.getByText("Could not load one of this group's questions. Try again in a moment.")).toBeTruthy();
+    expect(screen.queryByText(/901/)).toBeNull();
   });
 
   it("asks a visitor with no wallet to connect one", () => {
@@ -586,6 +598,52 @@ describe("the group page's totals", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
     expect(within(totals()).getByText("Connect a wallet to see your trades.")).toBeTruthy();
+  });
+});
+
+describe("the group page reads as one market (A1)", () => {
+  it("shows one title, one chart and one list, and no group key, member index or deployer", async () => {
+    const members = [member("13", 5), member("14", 10), member("15", 4)];
+    for (const each of members) each.chart = [{ option: each.detail!.options[0]!, points: [] }];
+    group("Devcon 8 events", members);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual([
+      "Devcon 8 events",
+    ]);
+    expect(await screen.findAllByTestId("chart")).toHaveLength(1);
+    expect(events("13").length + events("14").length + events("15").length).toBe(19);
+    const text = document.body.textContent!;
+    for (const leak of ["devcon-8", "0xdeployer", OWNER, getAddress(OWNER), "Session 13", "Session 14", "Group "]) {
+      expect(text).not.toContain(leak);
+    }
+    expect(text).not.toMatch(/session \d/i);
+    expect(text).not.toMatch(/0x[0-9a-f]{4}…/i);
+  });
+
+  it("names an untitled group by its event count and noun", () => {
+    group("", [member("13", 5), member("14", 10)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("15 events");
+  });
+
+  it("marks one leader in each member, and none across the group", () => {
+    // the second member's top price is below the first member's lowest, and still leads its own question
+    group("Devcon 8 events", [
+      member("13", 3, { prices: [0.5, 0.6, 0.7] }),
+      member("14", 3, { prices: [0.1, 0.3, 0.2] }),
+    ]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const leaders = (id: string) => events(id).filter((row) => within(row).queryByText("Leads this question"));
+    expect(leaders("13").map((row) => within(row).getByTestId("decision-price").textContent)).toEqual(["0.7000 sDAI"]);
+    expect(leaders("14").map((row) => within(row).getByTestId("decision-price").textContent)).toEqual(["0.3000 sDAI"]);
+    expect(events("14").map((row) => within(row).getByTestId("decision-price").textContent)).toEqual([
+      "0.3000 sDAI",
+      "0.2000 sDAI",
+      "0.1000 sDAI",
+    ]);
   });
 });
 

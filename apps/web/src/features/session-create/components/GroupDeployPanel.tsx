@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { Button } from "@kleros/ui-components-library";
 import clsx from "clsx";
 
@@ -5,6 +7,7 @@ import { ExternalLink } from "@/components/ui/ExternalLink";
 import { ForesightIcon, type ForesightIconName, type ForesightIconState } from "@/components/ui/ForesightIcon";
 
 import { DEFAULT_CHAIN } from "@/config/chains";
+import { paths } from "@/config/paths";
 import { seerMarketUrl } from "@/config/site";
 
 import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
@@ -124,7 +127,12 @@ export function GroupDeployPanel({
             </div>
             <div className="type-label text-fs-text-primary">Each needs liquidity to be tradable.</div>
           </div>
-          <div>
+          <div className="flex flex-wrap items-center gap-4">
+            {progress.groupId ? (
+              <Link href={paths.group.getHref(progress.groupId)} className="fs-cta type-label">
+                Open the group page
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={startOver}

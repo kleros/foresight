@@ -1,0 +1,247 @@
+"use client";
+
+import { useEffect, type ReactNode } from "react";
+
+import { useAccount } from "wagmi";
+
+import { sessionHasLiquidity, useLiquidityPools } from "@/features/liquidity/api/getLiquidityPools";
+import { useParentPrices } from "@/features/liquidity/api/getParentPrices";
+import { snapEstimate } from "@/features/predict/utils/estimates";
+import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
+import { useSession } from "@/features/sessions/api/getSession";
+import { useSessionChart } from "@/features/sessions/api/getSessionChart";
+import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
+import { useSessionLedger } from "@/features/sessions/api/getSessionLedger";
+import { useSessionStats } from "@/features/sessions/api/getSessionStats";
+import { useRenderAtClose } from "@/features/sessions/hooks/useRenderAtClose";
+import type { SessionChartData, SessionDetail, SessionStatus } from "@/features/sessions/types";
+import { estimatesAt } from "@/features/sessions/utils/estimatesAt";
+import { latestEstimates } from "@/features/sessions/utils/latestEstimates";
+import { optionNoun } from "@/features/sessions/utils/optionNoun";
+import { decisionRows, formatDecisionPrice, type DecisionRow } from "@/features/sessions/utils/sessionGroup";
+import { statusChip } from "@/features/sessions/utils/statusChip";
+import { resolutionOpened, sessionStatus } from "@/features/sessions/utils/toSessionDetail";
+
+import { StatusChip } from "@/components/ui/StatusChip";
+
+import { sessionResults } from "@/utils/sessionResults";
+
+import { executorAddress } from "@/lib/trade-executor/executor";
+
+import { sessionFactoryAddress, tradeExecutorFactoryAddress } from "@/config/contracts";
+
+import { OptionCard } from "@/app/market/[parentMarket]/_components/OptionCard";
+import { resolutionRead } from "@/app/market/[parentMarket]/_components/resolutionRead";
+import { useOptionPositions } from "@/app/market/[parentMarket]/_components/useOptionPositions";
+
+import { memberFigures, type MemberFigures } from "./memberFigures";
+import { useSettlement } from "./useSettlement";
+
+/** What the page combines across members: the chart, the status and the totals. */
+export interface MemberRead {
+  detail: SessionDetail | undefined;
+  /** The member's session could not be read, or the indexer holds none. */
+  failed: boolean;
+  status: SessionStatus | undefined;
+  chart: SessionChartData | undefined;
+  chartFailed: boolean;
+  figures: MemberFigures | "failed" | undefined;
+}
+
+export type ReportRead = (memberId: string, read: MemberRead) => void;
+
+/**
+ * One member's events inside the group's one list, read as its own session page reads them, under a quiet label
+ * with its question. Its decision prices are ranked and led within the member alone (D36).
+ */
+export function MemberEvents({
+  member,
+  groupStatus,
+  onRead,
+}: {
+  member: SessionGroup["members"][number];
+  /** The group's one status; the label shows the member's own only where it differs. */
+  groupStatus: SessionStatus | undefined;
+  onRead: ReportRead;
+}) {
+  const session = useSession(member.parentMarket);
+  const detail = session.data ?? undefined;
+  const { address } = useAccount();
+  const now = new Date();
+  const stats = useSessionStats(detail?.id);
+  const pools = useLiquidityPools(
+    detail?.setupComplete
+      ? { parentMarket: detail.parentMarket, childMarkets: detail.options.map((option) => option.market) }
+      : undefined,
+    // as the session page does: past the resolution date the session trades only while a pool holds liquidity
+    { poll: resolutionOpened(detail?.closesAt ?? null, now) },
+  );
+  const prices = useParentPrices(pools.data?.session);
+  const read = resolutionRead(detail, sessionFactoryAddress());
+  const resolution = useSessionResolution(read);
+  const chart = useSessionChart(detail);
+  const positions = useOptionPositions(detail);
+  const factory = tradeExecutorFactoryAddress();
+  const ledger = useSessionLedger(detail?.id, address && factory ? executorAddress(factory, address) : undefined);
+  const settlement = useSettlement(address, read, resolution.parent);
+  useRenderAtClose(detail?.closesAt);
+
+  const failed = session.data === null || session.isError;
+  const status =
+    detail && sessionStatus(detail, now, pools.data ? sessionHasLiquidity(pools.data) : undefined, resolution.parent);
+  const figures = failed
+    ? "failed"
+    : detail &&
+      memberFigures({
+        session: detail,
+        stats,
+        parent: resolution.parent,
+        connected: Boolean(address),
+        ledger,
+        settlement,
+      });
+  // the page keeps the last read it was given, and ignores an unchanged one
+  useEffect(() =>
+    onRead(member.id, { detail, failed, status, chart: chart.data, chartFailed: chart.isError, figures }),
+  );
+
+  if (failed) {
+    return (
+      <p className="text-fs-text-secondary text-sm">
+        Could not load one of this group&apos;s questions. Try again in a moment.
+      </p>
+    );
+  }
+  if (!detail || !status) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy>
+        <div className="fs-skeleton h-5 w-2/5" />
+        <div className="fs-skeleton h-14" />
+        <div className="fs-skeleton h-14" />
+      </div>
+    );
+  }
+
+  const noun = optionNoun(detail.itemNamePlural);
+  const pricesFailed = pools.isError || prices.isError;
+  const priced = pricesFailed
+    ? undefined
+    : prices.data?.flatMap(({ outcomeIndex, price, liquidity }) =>
+        price === null ? [] : [{ outcomeIndex, price, liquidity }],
+      );
+  const decisions = priced ? decisionRows([{ session: detail, status, prices: priced }]) : [];
+  const decisionOf = (outcomeIndex: number) => decisions.find((decision) => decision.outcomeIndex === outcomeIndex);
+  const ranked = [
+    ...decisions.flatMap((decision) =>
+      detail.options.filter((option) => option.outcomeIndex === decision.outcomeIndex),
+    ),
+    ...detail.options.filter((option) => !decisionOf(option.outcomeIndex)),
+  ];
+  const results = sessionResults(resolution.parent, resolution.children, detail.options);
+  // the pool's number is an unbounded float; held on each option's grid, as the session page holds it
+  const onGrid = (raw: Record<string, number>) =>
+    Object.fromEntries(
+      detail.options.flatMap((option) => {
+        const value = raw[option.market.toLowerCase()];
+        return value === undefined ? [] : [[option.market.toLowerCase(), snapEstimate(value, option)]];
+      }),
+    ) as Record<string, number | undefined>;
+  const estimates = onGrid(
+    chart.data
+      ? results && detail.closesAt
+        ? estimatesAt(chart.data, Math.floor(detail.closesAt.getTime() / 1000))
+        : latestEstimates(chart.data)
+      : {},
+  );
+  const closed = status === "closed" || status === "resolved";
+
+  return (
+    <section aria-label={detail.question} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2">
+        <h3 className="type-label text-fs-text-secondary min-w-0 text-pretty wrap-break-word">{detail.question}</h3>
+        <span className="type-caption text-fs-text-secondary whitespace-nowrap">
+          {detail.outcomeCount} {noun}
+        </span>
+        {status !== groupStatus ? <StatusChip tone={statusChip[status].tone} label={statusChip[status].label} /> : null}
+      </div>
+      {pricesFailed ? (
+        <p className="text-fs-text-secondary text-sm">Could not read the decision prices for this question.</p>
+      ) : null}
+      <ol aria-label={`${detail.question}: ${noun} by decision price`} className="flex flex-col gap-3">
+        {ranked.map((option) => (
+          <li key={option.market}>
+            <OptionCard
+              option={option}
+              parentMarket={detail.parentMarket}
+              status={status}
+              marketEstimate={estimates[option.market.toLowerCase()]}
+              isMarketPending={chart.isPending}
+              isMarketUnavailable={chart.isError}
+              position={positions[option.market.toLowerCase()]}
+              collateralDecimals={detail.collateralDecimals ?? undefined}
+              result={results?.options[option.market.toLowerCase()]}
+              aside={
+                <Decision
+                  decision={decisionOf(option.outcomeIndex)}
+                  illiquid={
+                    !pricesFailed &&
+                    prices.data?.find((price) => price.outcomeIndex === option.outcomeIndex)?.liquidity === 0n
+                  }
+                  closed={closed}
+                  pending={!pricesFailed && priced === undefined}
+                  symbol={detail.collateralSymbol}
+                />
+              }
+            />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Decision({
+  decision,
+  illiquid,
+  closed,
+  pending,
+  symbol,
+}: {
+  decision: DecisionRow | undefined;
+  illiquid: boolean;
+  closed: boolean;
+  pending: boolean;
+  symbol: string | null;
+}) {
+  return (
+    <>
+      {decision?.leading ? <StatusChip tone="done" label="Leads this question" /> : null}
+      {illiquid ? <Flag>No liquidity</Flag> : null}
+      {closed ? <Flag>Not trading</Flag> : null}
+      <span
+        data-testid="decision-price"
+        title="Decision price, comparable only within this question"
+        className="text-fs-text-secondary text-sm whitespace-nowrap tabular-nums"
+      >
+        {decision ? (
+          <>
+            <span className="text-fs-text-primary font-semibold">{formatDecisionPrice(decision.price)}</span>
+            {symbol ? ` ${symbol}` : ""}
+          </>
+        ) : pending ? (
+          "…"
+        ) : (
+          "No price"
+        )}
+      </span>
+    </>
+  );
+}
+
+function Flag({ children }: { children: ReactNode }) {
+  return (
+    <span className="border-fs-border text-fs-text-secondary rounded-full border px-1.5 text-xs whitespace-nowrap">
+      {children}
+    </span>
+  );
+}

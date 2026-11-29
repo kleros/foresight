@@ -196,4 +196,6 @@ export interface SessionSummary extends SessionCore {
   resolutionUnknown?: boolean;
   /** Overrides the market page link, for sessions this indexer does not hold. */
   href?: string;
+  /** A group's card, which names no deployer. */
+  group?: boolean;
 }

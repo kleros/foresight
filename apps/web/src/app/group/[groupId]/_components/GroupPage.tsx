@@ -1,30 +1,43 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useState, type ReactNode } from "react";
 
-import clsx from "clsx";
 import { useAccount } from "wagmi";
 
 import { useSessionGroup } from "@/features/sessions/api/getSessionGroup";
-import { approxCollateral } from "@/features/sessions/components/SessionMetricDialog";
+import { optionNoun, optionNounSingular } from "@/features/sessions/utils/optionNoun";
+import { groupChart, groupStatus, groupTitle, type ChartMember } from "@/features/sessions/utils/sessionGroup";
 
 import { PageMessage } from "@/components/layout/PageMessage";
 
-import { formatEstimate } from "@/utils/formatEstimate";
+import { GroupHeader } from "./GroupHeader";
+import { MemberEvents, type MemberRead, type ReportRead } from "./MemberEvents";
+import { figuresKey, groupTotals } from "./memberFigures";
 
-import { GroupMember, type ReportFigures } from "./GroupMember";
-import { figuresKey, groupTotals, type GroupTotals, type MemberFigures, type TotalsPart } from "./memberFigures";
+const SessionChart = dynamic(() => import("@/features/sessions/components/SessionChart").then((m) => m.SessionChart), {
+  ssr: false,
+  loading: () => <ChartSkeleton />,
+});
+
+/** Every field is a query's own data, a primitive or figures compared by value. */
+const sameRead = (a: MemberRead | undefined, b: MemberRead) =>
+  a !== undefined &&
+  a.detail === b.detail &&
+  a.failed === b.failed &&
+  a.status === b.status &&
+  a.chart === b.chart &&
+  a.chartFailed === b.chartFailed &&
+  figuresKey(a.figures) === figuresKey(b.figures);
 
 /** @param groupId the indexer's group id; null where the address named none. */
 export function GroupPage({ groupId }: { groupId: string | null }) {
   const group = useSessionGroup(groupId ?? undefined);
   const { address } = useAccount();
-  const [figures, setFigures] = useState<Record<string, MemberFigures | "failed" | undefined>>({});
-  const report = useCallback<ReportFigures>(
-    (sessionId, next) =>
-      setFigures((current) =>
-        figuresKey(current[sessionId]) === figuresKey(next) ? current : { ...current, [sessionId]: next },
-      ),
+  const [reads, setReads] = useState<Record<string, MemberRead | undefined>>({});
+  const report = useCallback<ReportRead>(
+    (memberId, next) =>
+      setReads((current) => (sameRead(current[memberId], next) ? current : { ...current, [memberId]: next })),
     [],
   );
 
@@ -46,7 +59,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         ) : (
           <div className="flex flex-col gap-4" aria-busy>
             <div className="fs-skeleton h-9 w-3/5 max-w-120" />
-            <div className="fs-skeleton h-24" />
+            <div className="fs-skeleton h-5 w-2/5 max-w-80" />
             <div className="fs-skeleton h-72" />
           </div>
         )}
@@ -54,122 +67,78 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
     );
   }
 
-  const { title, members } = group.data;
-  const totals = groupTotals(members.map((member) => figures[member.id]));
+  const { members } = group.data;
+  const memberReads = members.map((member) => reads[member.id]);
+  const details = memberReads.flatMap((read) => (read?.detail ? [read.detail] : []));
+  const settled = memberReads.every((read) => read?.failed || read?.status !== undefined);
+  const statuses = memberReads.flatMap((read) => (read?.status ? [read.status] : []));
+  const status = settled ? groupStatus(statuses) : undefined;
+  const totals = groupTotals(memberReads.map((read) => (read?.failed ? "failed" : read?.figures)));
+  const noun = optionNoun(details[0]?.itemNamePlural ?? null);
+  const allRead = details.length === members.length;
+  const events = details.reduce((sum, detail) => sum + detail.outcomeCount, 0);
+
   return (
     <PageColumn>
-      <header className="flex flex-col gap-2">
-        <h1 className="type-h1 text-fs-text-primary min-w-0 text-balance wrap-break-word">{title}</h1>
-        <p className="text-fs-text-secondary text-sm">
-          {members.length} {members.length === 1 ? "session" : "sessions"}, each priced and resolved on its own.
-        </p>
-      </header>
-      <Totals totals={totals} connected={Boolean(address)} />
-      <div className="flex flex-col gap-6">
+      <GroupHeader
+        title={groupTitle(group.data.title, allRead ? details : [])}
+        status={status}
+        members={details}
+        memberCount={members.length}
+        totals={totals}
+        connected={Boolean(address)}
+      />
+      <GroupChart reads={memberReads} noun={noun} />
+      <section
+        aria-label={`Every ${optionNounSingular(details[0]?.itemName ?? null)} in this group`}
+        className="mt-12 flex flex-col gap-4"
+      >
+        <header className="flex flex-col gap-1.5">
+          <h2 className="type-h1 text-fs-text-primary">{allRead ? `${events} ${noun}` : noun}</h2>
+          <p className="type-label text-fs-text-secondary">
+            Set an estimate for any of them. Each one&apos;s decision price is read against its own question.
+          </p>
+        </header>
         {members.map((member) => (
-          <GroupMember key={member.id} member={member} onFigures={report} />
+          <MemberEvents key={member.id} member={member} groupStatus={status} onRead={report} />
         ))}
-      </div>
+      </section>
     </PageColumn>
   );
 }
 
+/** One chart over every member's events, once each member's history is read or has failed. */
+function GroupChart({ reads, noun }: { reads: readonly (MemberRead | undefined)[]; noun: string }) {
+  const charted = reads.flatMap((read): ChartMember[] =>
+    read?.detail && read.status && read.chart ? [{ session: read.detail, status: read.status, data: read.chart }] : [],
+  );
+  const missing = reads.filter((read) => read?.failed || read?.chartFailed).length;
+  if (charted.length + missing < reads.length) return <ChartSkeleton />;
+  const chart = groupChart(charted);
+  return (
+    <>
+      {missing > 0 ? (
+        <p className="text-fs-text-secondary mt-6 text-sm">
+          {chart ? "Could not load the price history of every question." : "Could not load the price history."} Reload
+          in a moment.
+        </p>
+      ) : null}
+      {chart ? (
+        <SessionChart data={chart.data} startTime={chart.startTime} endTime={chart.endTime} noun={noun} />
+      ) : null}
+    </>
+  );
+}
+
 function PageColumn({ children }: { children: ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-294 min-w-0 flex-col gap-6">{children}</div>;
+  return <div className="mx-auto flex w-full max-w-294 min-w-0 flex-col">{children}</div>;
 }
 
-const signed = (value: number, symbol: string | null) => {
-  const sign = value >= 0.005 ? "+" : value <= -0.005 ? "-" : "";
-  return `~${sign}${formatEstimate(Math.abs(value), symbol)}`;
-};
-
-const toneOf = (value: number) =>
-  value >= 0.005 ? "text-fs-tone-success-text" : value <= -0.005 ? "text-fs-tone-error-text" : "text-fs-text-primary";
-
-const NOT_READ: Record<Exclude<TotalsPart["state"], "read">, string> = {
-  unread: "Loading",
-  failed: "Could not read every session. Reload in a moment.",
-  none: "You have not traded in this group.",
-};
-
-function Totals({ totals: { symbol, market, visitor }, connected }: { totals: GroupTotals; connected: boolean }) {
+function ChartSkeleton() {
   return (
-    <section
-      aria-label="Group totals"
-      className="bg-fs-surface rounded-fs border-fs-border grid gap-4 border p-4 md:grid-cols-2 md:p-6"
-    >
-      <Part title="Market" part={market}>
-        {(amounts) => (
-          <>
-            <Figure label="Volume">{approxCollateral(amounts.volume, symbol)}</Figure>
-            <Figure label="Notional volume">{approxCollateral(amounts.notional, symbol)}</Figure>
-          </>
-        )}
-      </Part>
-      {connected ? (
-        <Part
-          title="Your trades"
-          part={visitor}
-          note="Open sessions: held tokens at pool prices. Resolved: what they pay."
-        >
-          {(amounts) => (
-            <>
-              <Figure label="Put in">{approxCollateral(amounts.cost, symbol)}</Figure>
-              <Figure label="Positions">{approxCollateral(amounts.positions, symbol)}</Figure>
-              <Figure label="P&L" className={toneOf(amounts.pnl)}>
-                {signed(amounts.pnl, symbol)}
-              </Figure>
-            </>
-          )}
-        </Part>
-      ) : (
-        <div className="flex min-w-0 flex-col gap-2">
-          <h2 className="type-label text-fs-text-secondary">Your trades</h2>
-          <p className="text-fs-text-secondary text-sm">Connect a wallet to see your trades.</p>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Part({
-  title,
-  part,
-  note,
-  children,
-}: {
-  title: string;
-  part: TotalsPart;
-  note?: string;
-  children: (amounts: Extract<TotalsPart, { state: "read" }>["amounts"]) => ReactNode;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <h2 className="type-label text-fs-text-secondary">{title}</h2>
-      {part.state === "read" ? (
-        <>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2">{children(part.amounts)}</dl>
-          {note ? <p className="type-caption text-fs-text-secondary">{note}</p> : null}
-          {part.partial ? (
-            <p className="type-caption text-fs-text-secondary">
-              Leaves out what could not be valued yet: a side with no pool price, or a result still to come.
-            </p>
-          ) : null}
-        </>
-      ) : part.state === "unread" ? (
-        <div className="fs-skeleton h-10" aria-busy aria-label={NOT_READ.unread} />
-      ) : (
-        <p className="text-fs-text-secondary text-sm">{NOT_READ[part.state]}</p>
-      )}
-    </div>
-  );
-}
-
-function Figure({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <dt className="type-caption text-fs-text-secondary">{label}</dt>
-      <dd className={clsx("text-base font-semibold tabular-nums", className ?? "text-fs-text-primary")}>{children}</dd>
+    <div className="mt-6 flex flex-col gap-2" aria-busy>
+      <div className="fs-skeleton h-6 w-40" />
+      <div className="fs-skeleton h-70 md:h-100" />
     </div>
   );
 }

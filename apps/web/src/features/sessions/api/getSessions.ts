@@ -8,6 +8,7 @@ import { graphql } from "@/lib/graphql/generated";
 
 import { IPFS_GATEWAY } from "@/config/ipfs";
 
+import { SESSION_GROUPS } from "./sessionGroupsQuery";
 import { LISTED_PARENT_MARKETS, legacySessions } from "../utils/curatedListing";
 import { listingWindow, toGroupSummary } from "../utils/groupListing";
 import { boundarySeconds, sessionWhere, type SessionFilters } from "../utils/listing";
@@ -36,29 +37,6 @@ const SESSIONS = graphql(`
       outcomeCount
       keyword
       openingTime
-    }
-  }
-`);
-
-const SESSION_GROUPS = graphql(`
-  query SessionGroups($where: Session_bool_exp!) {
-    SessionGroup(where: { sessions: $where }, order_by: { id: asc }) {
-      id
-      title
-      sessions(order_by: [{ groupIndex: asc }, { id: asc }]) {
-        id
-        parentMarket
-        deployer
-        marketName
-        title
-        description
-        icon
-        heroImage
-        itemNamePlural
-        outcomeCount
-        keyword
-        openingTime
-      }
     }
   }
 `);

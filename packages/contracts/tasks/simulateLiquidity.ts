@@ -1,6 +1,9 @@
 import { task, types } from "hardhat/config";
 import type { HardhatRuntimeEnvironment } from "hardhat/types";
-import type { Contract, Signer } from "ethers";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { Contract, InterfaceAbi, Signer } from "ethers";
 
 import { getSeerDeployment } from "../config/seer";
 
@@ -51,6 +54,8 @@ interface SeedPoolInput {
   underlyingToken: string;
   outcomeAmount: bigint;
   underlyingAmount: bigint;
+  /** Underlying per outcome token. */
+  price: number;
 }
 
 async function seedPool(hre: HardhatRuntimeEnvironment, input: SeedPoolInput): Promise<string> {
@@ -59,8 +64,8 @@ async function seedPool(hre: HardhatRuntimeEnvironment, input: SeedPoolInput): P
     ? [input.outcomeToken, input.underlyingToken]
     : [input.underlyingToken, input.outcomeToken];
 
-  // seed every outcome token at 0.5 underlying; a rerun on an initialized pool is a no-op
-  const price = outcomeIsToken0 ? 0.5 : 2;
+  // a rerun on an initialized pool is a no-op
+  const price = outcomeIsToken0 ? input.price : 1 / input.price;
   await (
     await input.positionManager.getFunction("createAndInitializePoolIfNecessary")(token0, token1, sqrtPriceX96(price))
   ).wait();
@@ -180,8 +185,98 @@ task("simulate-liquidity", "Seeds Swapr Algebra pools for a session's child mark
           underlyingToken: underlyingAddress,
           outcomeAmount: splitAmount,
           underlyingAmount: balance / 4n,
+          price: 0.5,
         });
         console.log(`    pool ${pool}  ${outcomeToken} / ${underlyingAddress}`);
       }
     }
+
+    await seedParentPools(hre, {
+      signer,
+      router,
+      positionManager,
+      algebraFactory,
+      parentMarket,
+      sessionId,
+      outcomeCount: session.childMarkets.length,
+      sDai: savingsXDai.address,
+      xDai: hre.ethers.parseEther(String(args.amount)) / 4n,
+    });
   });
+
+/**
+ * Distinct decision prices summing to 0.95 sDAI, so each session has one leader; which outcome leads turns with the
+ * session id.
+ */
+export const parentPrices = (outcomeCount: number, sessionId: number): number[] => {
+  const weights = Array.from(
+    { length: outcomeCount },
+    (_, index) => outcomeCount - ((index + sessionId) % outcomeCount),
+  );
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return weights.map((weight) => (0.95 * weight) / total);
+};
+
+interface ParentPoolsInput {
+  signer: Signer;
+  router: Contract;
+  positionManager: Contract;
+  algebraFactory: Contract;
+  parentMarket: Contract;
+  sessionId: number;
+  outcomeCount: number;
+  sDai: string;
+  /** Wei split into parent outcome tokens, and again deposited as the pools' sDAI. */
+  xDai: bigint;
+}
+
+/** Pairs each parent outcome token with sDAI, the pools the app reads decision prices from. */
+async function seedParentPools(hre: HardhatRuntimeEnvironment, input: ParentPoolsInput) {
+  const owner = await input.signer.getAddress();
+  // the adapter is not a hardhat-deploy deployment on the fork; its artifact sits beside the external ones
+  const adapter = JSON.parse(
+    readFileSync(join(__dirname, "../deployments/external/gnosis/SavingsXDaiAdapter.json"), "utf8"),
+  ) as { address: string; abi: InterfaceAbi };
+  const sDai = new hre.ethers.Contract(input.sDai, ERC20_ABI, input.signer);
+  const sDaiBefore = (await sDai.getFunction("balanceOf")(owner)) as bigint;
+  await (
+    await new hre.ethers.Contract(adapter.address, adapter.abi, input.signer).getFunction("depositXDAI")(owner, {
+      value: input.xDai,
+    })
+  ).wait();
+  const sDaiAmount = ((await sDai.getFunction("balanceOf")(owner)) as bigint) - sDaiBefore;
+
+  const outcomes = await Promise.all(
+    Array.from({ length: input.outcomeCount }, (_, index) => wrappedOutcome(input.parentMarket, index)),
+  );
+  const before = await Promise.all(
+    outcomes.map(
+      async (outcome) =>
+        (await new hre.ethers.Contract(outcome, ERC20_ABI, input.signer).getFunction("balanceOf")(owner)) as bigint,
+    ),
+  );
+  await (
+    await input.router.getFunction("splitFromBase")(await input.parentMarket.getAddress(), { value: input.xDai })
+  ).wait();
+
+  const prices = parentPrices(input.outcomeCount, input.sessionId);
+  console.log(`  parent pools`);
+  for (const [index, outcome] of outcomes.entries()) {
+    const held =
+      ((await new hre.ethers.Contract(outcome, ERC20_ABI, input.signer).getFunction("balanceOf")(owner)) as bigint) -
+      before[index]!;
+    const price = prices[index]!;
+    // prices sum below 1, so the outcome side binds and the deposit covers every pool
+    const pool = await seedPool(hre, {
+      positionManager: input.positionManager,
+      algebraFactory: input.algebraFactory,
+      signer: input.signer,
+      outcomeToken: outcome,
+      underlyingToken: input.sDai,
+      outcomeAmount: held,
+      underlyingAmount: (sDaiAmount * BigInt(Math.round(price * 1e6))) / 1_000_000n,
+      price,
+    });
+    console.log(`    outcome ${index}  ${pool}  ${price.toFixed(4)} sDAI`);
+  }
+}

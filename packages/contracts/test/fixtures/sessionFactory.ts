@@ -39,6 +39,8 @@ type SessionOverrides = {
   /** Appended to market names, so repeated deploys (e.g. simulate-session runs) stay distinguishable. */
   sessionLabel?: string;
   outcomeLabels?: string[];
+  /** Replaces the parent market's name; the session label is still appended. */
+  parentMarketName?: string;
 };
 
 export function buildTwoOutcomeSession(overrides?: SessionOverrides): DeploySessionParams {
@@ -62,7 +64,7 @@ export function buildOutcomeSession(outcomeCount: number, overrides?: SessionOve
     multiCategoricalParent,
     metadataUri: overrides?.metadataUri ?? METADATA_URI,
     parent: {
-      marketName: `Which movies will Scooby watch as part of the “Distilled Scooby's Judgement experiment”?${label}`,
+      marketName: `${overrides?.parentMarketName ?? "Which movies will Scooby watch as part of the “Distilled Scooby's Judgement experiment”?"}${label}`,
       outcomes,
       tokenNames,
       category: "movies",

@@ -26,11 +26,19 @@ describe("toGroupSummary", () => {
     expect(card).toMatchObject({
       id: "group:0xabc-devcon 9",
       name: "Devcon 9",
-      description: "2 sessions",
+      description: "2 questions in one market",
       branchCount: 51,
       href: "/group/0xabc-devcon%209",
+      group: true,
     });
     expect(card.closesAt?.getTime()).toBe(300_000);
+  });
+
+  it("names an untitled group by its event count and noun, never by its key", () => {
+    const card = toGroupSummary({ ...group([member("13", 27, "100"), member("14", 24, "300")]), title: "" }, "gw")!;
+
+    expect(card.name).toBe("51 events");
+    expect(card.name).not.toContain("devcon");
   });
 
   it("leaves the closing date unset where no member has one", () => {

@@ -72,7 +72,8 @@ describe("decisionRows on a 27-event and a 24-event session at 1/N", () => {
   it("flags every recorded row: zero liquidity, in a closed session", () => {
     const rows = decisionRows([devconMember("13"), devconMember("14")]);
 
-    for (const row of rows) expect({ illiquid: row.illiquid, closed: row.closed }).toEqual({ illiquid: true, closed: true });
+    for (const row of rows)
+      expect({ illiquid: row.illiquid, closed: row.closed }).toEqual({ illiquid: true, closed: true });
   });
 });
 

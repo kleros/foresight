@@ -1,0 +1,162 @@
+"use client";
+
+import type { ReactNode } from "react";
+
+import clsx from "clsx";
+
+import { approxCollateral } from "@/features/sessions/components/SessionMetricDialog";
+import { SessionStat } from "@/features/sessions/components/SessionStat";
+import type { SessionDetail, SessionStatus } from "@/features/sessions/types";
+import { bannerStyle } from "@/features/sessions/utils/bannerStyle";
+import { optionNoun } from "@/features/sessions/utils/optionNoun";
+import { statusChip } from "@/features/sessions/utils/statusChip";
+import { resolutionOpened } from "@/features/sessions/utils/toSessionDetail";
+
+import { StatusChip } from "@/components/ui/StatusChip";
+
+import ChartIcon from "@/assets/svg/chart-bar.svg";
+import CountdownIcon from "@/assets/svg/cronometer.svg";
+import VolumeIcon from "@/assets/svg/tag-category.svg";
+
+import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
+import { formatEstimate } from "@/utils/formatEstimate";
+
+import type { GroupTotals, TotalsPart } from "./memberFigures";
+
+/** The group's one header, laid out as a session page's: title, figures, then the card with its status. */
+export function GroupHeader({
+  title,
+  status,
+  members,
+  memberCount,
+  totals,
+  connected,
+}: {
+  /** Undefined until the members it falls back on are read. */
+  title: string | undefined;
+  status: SessionStatus | undefined;
+  /** The members read so far, in group order. */
+  members: readonly SessionDetail[];
+  memberCount: number;
+  totals: GroupTotals;
+  connected: boolean;
+}) {
+  const heroUri = members.find((member) => member.heroUri)?.heroUri ?? null;
+  const closes = members.flatMap((member) => (member.closesAt ? [member.closesAt.getTime()] : []));
+  const closesAt = closes.length > 0 ? new Date(Math.max(...closes)) : null;
+  const allRead = members.length === memberCount;
+  const events = members.reduce((sum, member) => sum + member.outcomeCount, 0);
+  const noun = optionNoun(members[0]?.itemNamePlural ?? null);
+  const { market, symbol } = totals;
+
+  return (
+    <header className="flex flex-col gap-4">
+      {title ? (
+        <h1 className="type-h1 text-fs-text-primary min-w-0 text-balance wrap-break-word">{title}</h1>
+      ) : (
+        <div className="fs-skeleton h-9 w-3/5 max-w-120" aria-busy />
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {allRead && closesAt ? (
+          <SessionStat Icon={ChartIcon} label="Resolution opens">
+            {formatUtcInstant(closesAt)}
+          </SessionStat>
+        ) : null}
+        {allRead && closesAt && !resolutionOpened(closesAt, new Date()) ? (
+          <SessionStat Icon={CountdownIcon} label="Countdown">
+            {timeLeftUntil(closesAt.toISOString())}
+          </SessionStat>
+        ) : null}
+        <SessionStat Icon={VolumeIcon} label={noun.charAt(0).toUpperCase() + noun.slice(1)} pending={!allRead}>
+          {String(events)}
+        </SessionStat>
+        <SessionStat Icon={VolumeIcon} label="Volume" pending={market.state === "unread"}>
+          {market.state === "read" ? approxCollateral(market.amounts.volume, symbol) : "-"}
+        </SessionStat>
+        <SessionStat Icon={VolumeIcon} label="Notional volume" pending={market.state === "unread"}>
+          {market.state === "read" ? approxCollateral(market.amounts.notional, symbol) : "-"}
+        </SessionStat>
+      </div>
+      {market.state === "failed" ? <p className="type-caption text-fs-text-secondary">{NOT_READ.failed}</p> : null}
+
+      <div className="border-gradient-purple-blue bg-fs-surface relative">
+        <div
+          className="border-fs-border mx-px mt-px h-45 rounded-t-[11px] border-b bg-cover bg-center"
+          style={bannerStyle(heroUri)}
+          role="presentation"
+        />
+        <div className="flex flex-col gap-2.5 px-4 pt-5 pb-5 md:px-6">
+          {status ? (
+            <div>
+              <StatusChip tone={statusChip[status].tone} label={statusChip[status].label} />
+            </div>
+          ) : (
+            <div className="fs-skeleton h-6 w-24" aria-busy />
+          )}
+          <p className="text-fs-text-secondary text-sm leading-relaxed text-pretty">
+            {memberCount} questions, each priced and resolved on its own. A decision price compares only with the others
+            under its question.
+          </p>
+          <YourTrades part={totals.visitor} symbol={symbol} connected={connected} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+const signed = (value: number, symbol: string | null) => {
+  const sign = value >= 0.005 ? "+" : value <= -0.005 ? "-" : "";
+  return `~${sign}${formatEstimate(Math.abs(value), symbol)}`;
+};
+
+const toneOf = (value: number) =>
+  value >= 0.005 ? "text-fs-tone-success-text" : value <= -0.005 ? "text-fs-tone-error-text" : "text-fs-text-primary";
+
+const NOT_READ: Record<Exclude<TotalsPart["state"], "read">, string> = {
+  unread: "Loading",
+  failed: "Could not read every question of this group. Reload in a moment.",
+  none: "You have not traded in this group.",
+};
+
+function YourTrades({ part, symbol, connected }: { part: TotalsPart; symbol: string | null; connected: boolean }) {
+  return (
+    <section aria-label="Your trades" className="border-fs-border flex min-w-0 flex-col gap-2 border-t pt-3">
+      <h2 className="type-label text-fs-text-secondary">Your trades</h2>
+      {!connected ? (
+        <p className="text-fs-text-secondary text-sm">Connect a wallet to see your trades.</p>
+      ) : part.state === "read" ? (
+        <>
+          <dl className="flex flex-wrap gap-x-6 gap-y-2">
+            <Figure label="Put in">{approxCollateral(part.amounts.cost, symbol)}</Figure>
+            <Figure label="Positions">{approxCollateral(part.amounts.positions, symbol)}</Figure>
+            <Figure label="P&L" className={toneOf(part.amounts.pnl)}>
+              {signed(part.amounts.pnl, symbol)}
+            </Figure>
+          </dl>
+          <p className="type-caption text-fs-text-secondary">
+            Open questions: held tokens at pool prices. Resolved: what they pay.
+          </p>
+          {part.partial ? (
+            <p className="type-caption text-fs-text-secondary">
+              Leaves out what could not be valued yet: a side with no pool price, or a result still to come.
+            </p>
+          ) : null}
+        </>
+      ) : part.state === "unread" ? (
+        <div className="fs-skeleton h-10" aria-busy aria-label={NOT_READ.unread} />
+      ) : (
+        <p className="text-fs-text-secondary text-sm">{NOT_READ[part.state]}</p>
+      )}
+    </section>
+  );
+}
+
+function Figure({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col">
+      <dt className="type-caption text-fs-text-secondary">{label}</dt>
+      <dd className={clsx("text-base font-semibold tabular-nums", className ?? "text-fs-text-primary")}>{children}</dd>
+    </div>
+  );
+}

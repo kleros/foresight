@@ -3,8 +3,8 @@ import { sessionResults, type OptionResult } from "@/utils/sessionResults";
 import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
 
 import type { SessionChartData, SessionDetail, SessionOption, SessionStatus } from "../types";
-import { buildChartSeries, chartEndTime } from "./chartSeries";
 import { collateralVolume } from "./collateralVolume";
+import { optionNoun } from "./optionNoun";
 
 /** One member session of a group, as its own session page reads it. */
 export type GroupSession = Pick<
@@ -135,26 +135,43 @@ export interface ChartMember {
   data: SessionChartData;
 }
 
-/** Unix seconds. */
-export interface MemberChart {
-  sessionId: string;
+/** One chart over every member's events; unix seconds. */
+export interface GroupChart {
+  data: SessionChartData;
+  /** The earliest member's opening. */
   startTime: number;
-  endTime: number;
-  series: SessionChartData;
+  /** The latest member's close once none trades; null while any trades, or a member has no close. */
+  endTime: number | null;
 }
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
-/**
- * Each member's chart over its own window, as its session page draws it: from its opening, to its close once it no
- * longer trades, else to now.
- * @param now unix seconds.
- */
-export function groupChart(members: readonly ChartMember[], now: number): MemberChart[] {
-  return members.map(({ session, status, data }) => {
-    const startTime = seconds(session.openedAt);
-    const closesAt = status !== "trading" && session.closesAt ? seconds(session.closesAt) : null;
-    const endTime = chartEndTime(data, closesAt, now);
-    return { sessionId: session.id, startTime, endTime, series: buildChartSeries(data, startTime, endTime) };
-  });
+/** Per-event estimates share one axis across members, so their series chart together. */
+export function groupChart(members: readonly ChartMember[]): GroupChart | undefined {
+  if (members.length === 0) return undefined;
+  const closes = members.map(({ session }) => session.closesAt);
+  const ended = members.every(({ status }) => status !== "trading") && closes.every((close) => close !== null);
+  return {
+    data: members.flatMap(({ data }) => data),
+    startTime: Math.min(...members.map(({ session }) => seconds(session.openedAt))),
+    endTime: ended ? Math.max(...closes.map((close) => seconds(close!))) : null,
+  };
+}
+
+/** One status for the group: trading while any member trades, resolved once all have. */
+export function groupStatus(statuses: readonly SessionStatus[]): SessionStatus | undefined {
+  if (statuses.length === 0) return undefined;
+  for (const status of ["trading", "setting-up", "unknown"] as const) if (statuses.includes(status)) return status;
+  return statuses.every((status) => status === "resolved") ? "resolved" : "closed";
+}
+
+/** The group's title, or its event count and noun where it has none. */
+export function groupTitle(
+  title: string,
+  members: readonly { outcomeCount: number; itemNamePlural: string | null }[],
+): string | undefined {
+  if (title.trim()) return title.trim();
+  if (members.length === 0) return undefined;
+  const count = members.reduce((sum, member) => sum + member.outcomeCount, 0);
+  return `${count} ${optionNoun(members[0]!.itemNamePlural)}`;
 }

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { shortenAddress } from "@/utils/address";
 import { formatUtcInstant } from "@/utils/date";
 
 import { GATEWAY } from "@/testing/fixtures";
@@ -53,5 +54,18 @@ describe("SessionCard", () => {
 
     expect(screen.queryByText("Resolution opens:")).toBeNull();
     expect(screen.queryByText("Countdown:")).toBeNull();
+  });
+
+  it("names the deployer of a session without an icon, but not of a group", () => {
+    const row: SessionRow = { ...sessionColumns, outcomeCount: "3", keyword: "", openingTime: null };
+    const session = toSessionSummary(row, GATEWAY);
+    const deployer = shortenAddress(session.deployer);
+
+    const { unmount } = render(<SessionCard session={session} />);
+    expect(screen.getByText(deployer)).toBeInTheDocument();
+    unmount();
+
+    render(<SessionCard session={{ ...session, group: true }} />);
+    expect(screen.queryByText(deployer)).toBeNull();
   });
 });

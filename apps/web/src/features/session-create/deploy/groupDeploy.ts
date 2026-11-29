@@ -81,6 +81,8 @@ export type GroupDeployProgress = {
   sent: boolean;
   /** Members whose session exists. */
   opened: number;
+  /** The indexer's id for the group, once its partition is stored. */
+  groupId?: string;
 };
 
 export type GroupDeployDriver = {
@@ -117,6 +119,9 @@ const wrongWallet = (frozen: SessionDeployCtx) =>
 const CLOSED_PROMPT = "The page closed while its wallet prompt was open.";
 
 const memberName = (i: number) => `Session ${i + 1}`;
+
+/** As the indexer names a group: the lowercase deployer, a dash, then the key. */
+export const groupIdOf = (deployer: string, key: string) => `${deployer.toLowerCase()}-${key}`;
 
 /** The mempool is not asked: a transaction still pending there is not found. */
 const heldHalt = (i: number, reason: string): GroupHalt => ({
@@ -264,6 +269,7 @@ export function createGroupDeploy(args: {
       uploading,
       sent: !!record?.sent || (record?.members ?? []).some((m) => m.snapshot?.sessionId !== undefined),
       opened: (record?.members ?? []).filter((m) => m.snapshot?.sessionId !== undefined).length,
+      groupId: record && record.parts[0] ? groupIdOf(record.ctx.deployer, record.parts[0].group.key) : undefined,
     };
   }
 

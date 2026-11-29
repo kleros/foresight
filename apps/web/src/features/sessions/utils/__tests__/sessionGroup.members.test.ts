@@ -6,13 +6,10 @@ import { sessionResults } from "@/utils/sessionResults";
 
 import type { ParentResolution } from "@/types/sessionResolution";
 
-import type { SessionChartData } from "../../types";
-import { GRID_STEP_SECONDS } from "../chartSeries";
 import {
   DECISION_PRICE_DIGITS,
   decisionRows,
   formatDecisionPrice,
-  groupChart,
   groupRows,
   type DecisionMember,
 } from "../sessionGroup";
@@ -150,57 +147,6 @@ describe("decisionRows names a leader by the price as shown", () => {
         [0, false],
         [1, true],
       ]);
-    }
-  });
-});
-
-describe("groupChart starts a member at its opening, though its first price comes later", () => {
-  const H = GRID_STEP_SECONDS;
-  const T0 = 1_793_000_000 - (1_793_000_000 % H);
-  const option = groupSession("95", 1).options[0]!;
-  const data: SessionChartData = [
-    { option: { ...option, lowerBound: 0, upperBound: 100 }, points: [{ timestamp: T0 + 3 * H, value: 40 }] },
-  ];
-
-  it("keeps the opening as the start", () => {
-    const session = groupSession("95", 1, { openedAt: new Date(T0 * 1000), closesAt: new Date((T0 + 9 * H) * 1000) });
-    const [chart] = groupChart([{ session, status: "trading", data }], T0 + 6 * H);
-
-    expect(chart!.startTime).toBe(T0);
-    expect(chart!.series[0]!.points[0]!.timestamp).toBe(T0);
-  });
-});
-
-describe("groupChart ends each member by its own status and close", () => {
-  const H = GRID_STEP_SECONDS;
-  const T0 = 1_793_000_000 - (1_793_000_000 % H);
-  const chartOf = (id: string): SessionChartData => [
-    {
-      option: { ...groupSession(id, 1).options[0]!, lowerBound: 0, upperBound: 100 },
-      points: [{ timestamp: T0 + H, value: 40 }],
-    },
-  ];
-  const at = (id: string, closesAfter: number) =>
-    groupSession(id, 1, { openedAt: new Date(T0 * 1000), closesAt: new Date((T0 + closesAfter * H) * 1000) });
-  const now = T0 + 20 * H;
-
-  it("ends a trading member past its close at now", () => {
-    const [chart] = groupChart([{ session: at("96", 5), status: "trading", data: chartOf("96") }], now);
-
-    expect(chart!.endTime).toBe(now);
-  });
-
-  it("ends each non-trading member at its own close, in either group order", () => {
-    const closed = { session: at("97", 5), status: "closed" as const, data: chartOf("97") };
-    const resolved = { session: at("98", 9), status: "resolved" as const, data: chartOf("98") };
-    const ends = (members: (typeof closed | typeof resolved)[]) =>
-      Object.fromEntries(groupChart(members, now).map((chart) => [chart.sessionId, chart.endTime]));
-
-    for (const members of [
-      [closed, resolved],
-      [resolved, closed],
-    ]) {
-      expect(ends(members)).toEqual({ "97": T0 + 5 * H, "98": T0 + 9 * H });
     }
   });
 });

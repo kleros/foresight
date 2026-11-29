@@ -18,6 +18,7 @@ import { useSessionResolution } from "@/features/resolution/api/useSessionResolu
 import { usePoolBalances, useSDaiUsdPrice } from "@/features/sessions/api/getPoolBalances";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
+import { useGroupOf } from "@/features/sessions/api/getSessionGroup";
 import { sessionStatsKey, useSessionStats } from "@/features/sessions/api/getSessionStats";
 import { useRenderAtClose } from "@/features/sessions/hooks/useRenderAtClose";
 import { estimatesAt } from "@/features/sessions/utils/estimatesAt";
@@ -60,6 +61,7 @@ export function MarketPage({ parentMarket }: { parentMarket: string }) {
   const poolBalances = usePoolBalances(session.data?.id, stats.data?.pools);
   const usdPrice = useSDaiUsdPrice(session.data?.collateralToken);
   const chart = useSessionChart(session.data ?? undefined);
+  const group = useGroupOf(session.data?.parentMarket);
   const positions = useOptionPositions(session.data ?? undefined);
   const read = resolutionRead(session.data ?? undefined, sessionFactoryAddress());
   const resolution = useSessionResolution(read);
@@ -163,6 +165,7 @@ export function MarketPage({ parentMarket }: { parentMarket: string }) {
         usdPrice={usdPrice.data}
         results={results}
         pnl={pnl?.session}
+        group={group.data ?? undefined}
         redeem={
           <RedeemPopup
             session={read}

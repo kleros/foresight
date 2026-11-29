@@ -121,9 +121,9 @@ type ChildMarketRow = { id: string; session_id: string; parentOutcomeIndex: stri
 
 describe("groupRows on the Devcon fixture", () => {
   const children = (
-    JSON.parse(
-      readFileSync(path.resolve(import.meta.dirname, "../../__fixtures__/devcon/live.json"), "utf8"),
-    ) as { ChildMarket: ChildMarketRow[] }
+    JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../__fixtures__/devcon/live.json"), "utf8")) as {
+      ChildMarket: ChildMarketRow[];
+    }
   ).ChildMarket;
   const members = ["13", "14", "15"].map((id) => {
     const own = children.filter((child) => child.session_id === id);

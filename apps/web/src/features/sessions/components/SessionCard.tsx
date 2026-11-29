@@ -77,6 +77,8 @@ export function SessionCard({ session }: { session: SessionSummary }) {
             {session.iconUri ? (
               // eslint-disable-next-line @next/next/no-img-element -- the gateway is env-configured, so no static remotePattern can cover it
               <img className="size-10 rounded-sm object-cover" src={session.iconUri} alt="" />
+            ) : session.group ? (
+              <span />
             ) : (
               <span className="type-caption text-fs-text-secondary tabular-nums">
                 {shortenAddress(session.deployer)}

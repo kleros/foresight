@@ -3,7 +3,14 @@ import type { HardhatRuntimeEnvironment } from "hardhat/types";
 import type { ContractTransactionReceipt } from "ethers";
 
 import { buildOutcomeSession, OUTCOME_LABELS } from "../test/fixtures/sessionFactory";
-import { buildGroupDocuments, outcomeLabels, parseSizes, type GroupMemberDocument } from "./sessionGroupSeed";
+import {
+  buildGroupDocuments,
+  CHILD_QUESTION_PREFIX,
+  groupOutcomeLabels,
+  memberQuestion,
+  parseSizes,
+  type GroupMemberDocument,
+} from "./sessionGroupSeed";
 
 const DAY_IN_SECONDS = 24 * 60 * 60;
 
@@ -86,13 +93,20 @@ task("simulate-session", "Deploys a sample session through the deployed SessionF
     }
     const openingTime = latestBlock.timestamp + DAY_IN_SECONDS;
 
-    const deploy = async (outcomeCount: number, metadataUri: string | undefined, labels?: string[]) => {
+    /** @param member a group member's labels and question, which replace the sample's and its session label. */
+    const deploy = async (
+      outcomeCount: number,
+      metadataUri: string | undefined,
+      member?: { labels: string[]; question: string },
+    ) => {
       const nextSessionId = await sessionFactory.sessionCount();
       const params = buildOutcomeSession(outcomeCount, {
-        sessionLabel: `session #${nextSessionId}`,
+        sessionLabel: member ? undefined : `session #${nextSessionId}`,
         openingTime,
         metadataUri,
-        outcomeLabels: labels,
+        outcomeLabels: member?.labels,
+        parentMarketName: member?.question,
+        childQuestionPrefix: member ? CHILD_QUESTION_PREFIX : undefined,
         multiCategoricalParent: args.multi,
       });
 
@@ -161,8 +175,9 @@ task("simulate-session", "Deploys a sample session through the deployed SessionF
       return;
     }
     const documents = buildGroupDocuments(sizes);
+    const labels = groupOutcomeLabels(sizes);
     for (const [index, size] of sizes.entries()) {
       const metadataUri = await uploadDocument(hre, args.atlasUrl, documents[index]!);
-      await deploy(size, metadataUri, outcomeLabels(size));
+      await deploy(size, metadataUri, { labels: labels[index]!, question: memberQuestion(index) });
     }
   });

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import clsx from "clsx";
 
 import { EstimateSlider } from "@/features/predict/components/EstimateSlider";
@@ -34,6 +36,8 @@ interface OptionCardProps {
   result?: OptionResult;
   /** The visitor's realised P&L in the option; undefined where there is none to show. */
   pnl?: PnlFigures;
+  /** Figures shown in the title row before its end mark, such as a group's decision price. */
+  aside?: ReactNode;
 }
 
 interface ResultLabel {
@@ -76,6 +80,7 @@ export function OptionCard({
   collateralDecimals = 18,
   result,
   pnl,
+  aside,
 }: OptionCardProps) {
   const value = useEstimate(parentMarket, option.market);
   const setEstimate = useEstimateStore((state) => state.setEstimate);
@@ -100,6 +105,7 @@ export function OptionCard({
           label={result ? resultLabel(result) : null}
           pnl={pnl}
           isMuted={result?.kind === "not-selected"}
+          aside={aside}
         />
       }
     >
@@ -158,11 +164,13 @@ function TitleRow({
   label,
   pnl,
   isMuted,
+  aside,
 }: {
   option: SessionOption;
   isSet: boolean;
   label: ResultLabel | null;
   pnl: PnlFigures | undefined;
+  aside: ReactNode;
   /** A not-selected option: its name in the secondary text tone and its swatch faded, its P&L at full tone. */
   isMuted: boolean;
 }) {
@@ -185,17 +193,20 @@ function TitleRow({
         </h3>
         {label ? <span className={clsx("text-sm", label.className)}>{label.text}</span> : null}
       </div>
-      {pnl !== undefined ? (
-        <PnlFlow cost={pnl.cost} payout={pnl.payout} />
-      ) : label ? null : isSet ? (
-        <CheckCircle
-          className="text-fs-tone-success-text size-4 shrink-0 [&_path]:fill-current"
-          role="img"
-          aria-label="Estimate set"
-        />
-      ) : (
-        <MinusOutline className="text-fs-popup-text-3 size-4 shrink-0 [&_path]:fill-current" aria-hidden />
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 empty:hidden">
+        {aside}
+        {pnl !== undefined ? (
+          <PnlFlow cost={pnl.cost} payout={pnl.payout} />
+        ) : label ? null : isSet ? (
+          <CheckCircle
+            className="text-fs-tone-success-text size-4 shrink-0 [&_path]:fill-current"
+            role="img"
+            aria-label="Estimate set"
+          />
+        ) : (
+          <MinusOutline className="text-fs-popup-text-3 size-4 shrink-0 [&_path]:fill-current" aria-hidden />
+        )}
+      </div>
     </div>
   );
 }

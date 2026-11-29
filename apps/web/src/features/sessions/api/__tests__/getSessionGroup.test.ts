@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 
-import { fetchSessionGroup } from "../getSessionGroup";
+import { fetchGroupOf, fetchSessionGroup } from "../getSessionGroup";
 
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
 const graphqlMock = vi.mocked(fetchGraphql);
@@ -58,5 +58,28 @@ describe("fetchSessionGroup", () => {
     graphqlMock.mockResolvedValue({ SessionGroup: [] });
 
     expect(await fetchSessionGroup("0xd-none")).toBeNull();
+  });
+});
+
+describe("fetchGroupOf", () => {
+  const PARENT = "0x6D7B44C1904F261538D8BF36E27909C2AB420B2C";
+
+  it("asks for the groups holding the session by its lowercase parent market", async () => {
+    graphqlMock.mockResolvedValue({ SessionGroup: [] });
+
+    expect(await fetchGroupOf(PARENT)).toBeNull();
+    expect(graphqlMock.mock.calls[0]![1]).toEqual({ where: { parentMarket: { _eq: PARENT.toLowerCase() } } });
+  });
+
+  it("names the group by its title, or by its event count where it has none", async () => {
+    const sessions = [
+      { outcomeCount: "5", itemNamePlural: "Films" },
+      { outcomeCount: "10", itemNamePlural: "Films" },
+    ];
+    graphqlMock.mockResolvedValueOnce({ SessionGroup: [{ id: "0xd-k", title: "Harbour festival", sessions }] });
+    graphqlMock.mockResolvedValueOnce({ SessionGroup: [{ id: "0xd-k", title: "", sessions }] });
+
+    expect(await fetchGroupOf(PARENT)).toEqual({ id: "0xd-k", title: "Harbour festival" });
+    expect(await fetchGroupOf(PARENT)).toEqual({ id: "0xd-k", title: "15 films" });
   });
 });
