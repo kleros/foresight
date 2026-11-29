@@ -16,7 +16,7 @@ import { SectionHeader } from "./SectionHeader";
 import { SplitOffer } from "./SplitOffer";
 import { useTouched } from "../hooks/useTouched";
 import { useDraftStore } from "../stores/draftStore";
-import { useSplitStore } from "../stores/splitStore";
+import { confirmedSplitQuestions, useSplitStore } from "../stores/splitStore";
 import type { DraftAssessment } from "../types/draft";
 import { LONG_RUN_NOTE } from "../utils/assessDraft";
 import {
@@ -52,6 +52,7 @@ export function ParentMarketStep({
   const [dragId, setDragId] = useState<string | null>(null);
   const { touched, touch } = useTouched();
   const splitQuestions = useSplitStore((s) => s.questions);
+  const splitConfirmed = useSplitStore((s) => confirmedSplitQuestions(s, draft) !== null);
   const confirmSplit = useSplitStore((s) => s.confirm);
   const verdict = splitVerdict(draft);
   // The dialog variant asks at deploy instead; a blocked draft is said here in both.
@@ -201,11 +202,13 @@ export function ParentMarketStep({
                 variant="inline"
                 draft={draft}
                 initial={splitQuestions ?? undefined}
-                onConfirm={confirmSplit}
+                onConfirm={(questions) => confirmSplit(questions, draft)}
               />
-              {verdict.kind === "split" && splitQuestions?.length === verdict.parts ? (
+              {verdict.kind === "split" && splitQuestions ? (
                 <div className="type-caption text-fs-text-secondary pt-2" role="status">
-                  Split confirmed. Deploy creates {verdict.parts} sessions under the questions last confirmed.
+                  {splitConfirmed
+                    ? `Split confirmed. Deploy creates ${verdict.parts} sessions under the questions last confirmed.`
+                    : "Draft changed. Review the split and confirm it again."}
                 </div>
               ) : null}
             </div>

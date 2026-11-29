@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,7 @@ import { useDraftStore } from "../../stores/draftStore";
 import { useSplitStore } from "../../stores/splitStore";
 import { MAX_SESSION_OUTCOMES, splitVerdict, type SplitOfferVariant } from "../../utils/splitDraft";
 import { DeployStep } from "../DeployStep";
+import { ParentMarketStep } from "../ParentMarketStep";
 
 const switchState = vi.hoisted(() => ({ variant: "inline" as SplitOfferVariant }));
 
@@ -111,11 +112,66 @@ describe("Deploying a multi-select draft over the cap, with the inline notice", 
     const { driver, onDeployGroup } = renderStep();
     expect(screen.getByRole("button", { name: "Deploy" })).toBeDisabled();
 
-    useSplitStore.getState().confirm(questions);
+    useSplitStore.getState().confirm(questions, useDraftStore.getState().draft);
     await userEvent.click(await screen.findByRole("button", { name: "Deploy" }));
 
     expect(onDeployGroup).toHaveBeenCalledWith(questions);
     expect(driver.start).not.toHaveBeenCalled();
+  });
+
+  it("requires confirmation again when a removal moves outcomes between the same number of parts", async () => {
+    const count = MAX_SESSION_OUTCOMES * 2 - 1;
+    useDraftStore.setState({ draft: wideDraft(count, { multi: true }) });
+    const { driver, onDeployGroup } = renderStep();
+    render(<ParentMarketStep assessment={draftAssessment()} active now={new Date()} zone="UTC" />);
+    const questions = partQuestions(2);
+    for (const [i, field] of screen.getAllByRole("textbox", { name: /part \d+/i }).entries()) {
+      fireEvent.change(field, { target: { value: questions[i] } });
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Split into 2 sessions" }));
+    expect(screen.getByText(/Split confirmed/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeEnabled();
+    expect(
+      screen.getByText(`Part 1: ${MAX_SESSION_OUTCOMES} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 1}`),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Remove outcome" })[count - 9]!);
+
+    expect(
+      screen.getByText(
+        `Part 1: ${MAX_SESSION_OUTCOMES - 1} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 2}`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeDisabled();
+    expect(screen.queryByText(/Split confirmed/)).not.toBeInTheDocument();
+    expect(screen.getByText("Draft changed. Review the split and confirm it again.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
+    expect(onDeployGroup).not.toHaveBeenCalled();
+    expect(driver.start).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Split into 2 sessions" }));
+    expect(screen.getByText(/Split confirmed/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
+    expect(onDeployGroup).toHaveBeenCalledWith(questions);
+  });
+
+  it.each([
+    { edit: "reordering outcomes", change: () => useDraftStore.getState().moveOutcome("o0", OVER_CAP - 1) },
+    {
+      edit: "renaming an outcome",
+      change: () => useDraftStore.getState().patchOutcome("o0", { label: "New director" }),
+    },
+    { edit: "changing the decision", change: () => useDraftStore.getState().setDraftField("name", "Who qualifies?") },
+  ])("requires confirmation after $edit without changing the outcome count", async ({ change }) => {
+    useSplitStore.getState().confirm(partQuestions(parts()), useDraftStore.getState().draft);
+    const { onDeployGroup } = renderStep();
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeEnabled();
+
+    act(change);
+
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
+    expect(onDeployGroup).not.toHaveBeenCalled();
   });
 });
 

@@ -23,7 +23,7 @@ import { TxHashLink } from "./TxHashLink";
 import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
 import type { MarketDeployState, SessionDeployDriver, SessionDeployProgress } from "../deploy/types";
 import { useDraftStore } from "../stores/draftStore";
-import { useSplitStore } from "../stores/splitStore";
+import { confirmedSplitQuestions, useSplitStore } from "../stores/splitStore";
 import type { DraftAssessment } from "../types/draft";
 import { branchDisplayName, branchMarketName } from "../utils/branchFields";
 import { stagesFor, unfinished, type DeployStage, type StageState } from "../utils/deployStages";
@@ -130,11 +130,11 @@ export function DeployStep({
 }) {
   const { draft } = useDraftStore();
   const splitQuestions = useSplitStore((s) => s.questions);
+  const confirmed = useSplitStore((s) => confirmedSplitQuestions(s, draft));
   const confirmSplit = useSplitStore((s) => s.confirm);
   const [askingSplit, setAskingSplit] = useState(false);
   const verdict = splitVerdict(draft);
   const variant = SPLIT_OFFER_VARIANT;
-  const confirmed = verdict.kind === "split" && splitQuestions?.length === verdict.parts ? splitQuestions : null;
   const awaitingSplit = verdict.kind === "split" && variant === "inline" && !confirmed;
   // A draft over the cap is never deployed as one session: it would revert for want of gas.
   const deploy = () => {
@@ -286,7 +286,7 @@ export function DeployStep({
           initial={splitQuestions ?? undefined}
           onConfirm={(questions) => {
             setAskingSplit(false);
-            confirmSplit(questions);
+            confirmSplit(questions, draft);
             onDeployGroup?.(questions);
           }}
           onCancel={() => setAskingSplit(false)}

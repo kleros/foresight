@@ -4,6 +4,7 @@ import {
   encodeState,
   type FlowRunStorage,
   type TxGateway,
+  type TxReplacementReason,
   type TxStep,
 } from "@foresight/tx-orchestrator";
 import type { Hash, TransactionReceipt } from "viem";
@@ -21,16 +22,21 @@ import { readDeployedMarkets } from "../flow/receipts";
 import type { DeployedMarkets, SessionDeployCtx, SessionDeploySnapshot, SessionLookup } from "../flow/types";
 import { MAX_SESSION_OUTCOMES, type SplitPart } from "../utils/splitDraft";
 
-/**
- * Where a step's transaction got to. A step with no mark was never sent, or the
- * wallet declined it: nothing of it can be on chain.
- */
+type UncertainStep = {
+  status: "unsure";
+  reason: string;
+  hash?: Hash;
+  replacementReason?: TxReplacementReason;
+  prior?: UncertainStep;
+};
+
+/** A step without a mark has no unresolved send. */
 export type StepMark =
   /** Written before the wallet opens. Still there after the prompt closes, the outcome is unknown. */
   | { status: "sending" }
   /** Sent, or possibly sent, with nothing to show whether it landed. Only the creator releases it. */
-  | { status: "unsure"; reason: string; hash?: Hash }
-  | { status: "submitted"; hash: Hash }
+  | UncertainStep
+  | { status: "submitted"; hash: Hash; replacementReason?: TxReplacementReason; prior?: UncertainStep }
   | { status: "done"; hash?: string };
 
 export type GroupMember = {
@@ -263,7 +269,9 @@ export function createGroupDeploy(args: {
 
   function stop(l: Life, next: GroupHalt) {
     if (!live(l)) return;
-    halt = next;
+    const member = next.member === undefined ? undefined : record?.members[next.member];
+    const uncertain = member && Object.values(member.steps).some((mark) => mark.status === "unsure");
+    halt = next.kind === "stopped" && uncertain ? heldHalt(next.member!, next.message) : next;
   }
 
   function hold(l: Life, i: number, stepId: string, reason: string) {
@@ -272,9 +280,9 @@ export function createGroupDeploy(args: {
     const mark = member.steps[stepId];
     record!.sent = true;
     member.steps[stepId] = {
+      ...(mark?.status === "unsure" || mark?.status === "submitted" ? mark : {}),
       status: "unsure",
       reason,
-      ...(mark?.status === "unsure" && mark.hash ? { hash: mark.hash } : {}),
     };
     persist(l);
     stop(l, heldHalt(i, reason));
@@ -411,19 +419,36 @@ export function createGroupDeploy(args: {
   /** Folds a receipt in, or says why the step stopped. */
   function applyReceipt(l: Life, i: number, stepId: string, receipt: TransactionReceipt): boolean {
     const member = record!.members[i]!;
+    const mark = member.steps[stepId];
+    const sent = mark?.status === "submitted" || mark?.status === "unsure" ? mark : undefined;
+    if (sent?.replacementReason && sent.replacementReason !== "repriced") {
+      if (sent.prior) member.steps[stepId] = sent.prior;
+      else delete member.steps[stepId];
+      persist(l);
+      stop(l, {
+        kind: "stopped",
+        member: i,
+        message:
+          sent.replacementReason === "cancelled"
+            ? `${memberName(i)}'s transaction was cancelled in the wallet.`
+            : `Another transaction replaced ${memberName(i)}'s transaction.`,
+      });
+      return false;
+    }
     const found = readDeployedMarkets(receipt, record!.ctx.factory);
     const opening = isOpening(stepId);
     const created = opening ? found.sessionId !== undefined : found.childMarkets.length > 0;
 
     if (receipt.status === "reverted" || !created) {
+      // This receipt settles only this attempt, not an earlier unresolved prompt.
+      if (sent?.prior) member.steps[stepId] = sent.prior;
+      else delete member.steps[stepId];
       if (opening) {
-        // Reverted, cancelled or replaced: the nonce went to a transaction that opened nothing.
-        delete member.steps[stepId];
         persist(l);
         stop(l, {
           kind: "stopped",
           member: i,
-          message: `${memberName(i)}'s transaction ${receipt.status === "reverted" ? "reverted" : "did not open a session"}, so nothing of it is on chain. Try again signs it again.`,
+          message: `${memberName(i)}'s transaction ${receipt.status === "reverted" ? "reverted" : "did not open a session"}.`,
         });
       } else {
         hold(l, i, stepId, "Its branch transaction did not create them, which happens when they exist already.");
@@ -452,7 +477,6 @@ export function createGroupDeploy(args: {
         const known = await gateway.isKnown(hash);
         if (!live(l)) return false;
         if (!known) {
-          member.steps[stepId] = { status: "unsure", reason: "", hash };
           hold(l, i, stepId, "The network no longer knows its transaction.");
           return false;
         }
@@ -461,7 +485,16 @@ export function createGroupDeploy(args: {
         hash,
         onReplaced: (replacement) => {
           if (!live(l)) return;
-          member.steps[stepId] = { status: "submitted", hash: replacement.hash };
+          const mark = member.steps[stepId];
+          if (mark?.status !== "submitted") return;
+          member.steps[stepId] = {
+            ...mark,
+            hash: replacement.hash,
+            replacementReason:
+              mark.replacementReason && mark.replacementReason !== "repriced"
+                ? mark.replacementReason
+                : replacement.reason,
+          };
           persist(l);
           notify();
         },
@@ -481,12 +514,17 @@ export function createGroupDeploy(args: {
   async function send(l: Life, i: number, step: Step): Promise<boolean> {
     const group = record!;
     const member = group.members[i]!;
+    const prior = member.steps[step.id];
+    const restore = () => {
+      if (prior) member.steps[step.id] = prior;
+      else delete member.steps[step.id];
+    };
     const ctx = walletNow(l, group.ctx, i);
     if (!ctx) return false;
 
     member.steps[step.id] = { status: "sending" };
     if (!persist(l)) {
-      delete member.steps[step.id];
+      restore();
       stop(l, {
         kind: "stopped",
         member: i,
@@ -505,7 +543,7 @@ export function createGroupDeploy(args: {
       } catch (error) {
         if (!live(l)) return false;
         if (walletDeclined(error)) {
-          delete member.steps[step.id];
+          restore();
           persist(l);
           stop(l, { kind: "stopped", member: i, message: `${memberName(i)}: ${describeTxError(error)}` });
         } else {
@@ -521,14 +559,14 @@ export function createGroupDeploy(args: {
     } catch (error) {
       if (!live(l)) return false;
       // A build never reaches the wallet.
-      delete member.steps[step.id];
+      restore();
       persist(l);
       stop(l, { kind: "stopped", member: i, message: `${memberName(i)}: ${describeTxError(error)}` });
       return false;
     }
     if (!live(l)) return false;
 
-    member.steps[step.id] = { status: "submitted", hash };
+    member.steps[step.id] = { status: "submitted", hash, ...(prior?.status === "unsure" ? { prior } : {}) };
     group.sent = true;
     persist(l);
     notify();
@@ -581,8 +619,6 @@ export function createGroupDeploy(args: {
       hold(l, i, stepId, `Checking the chain failed: ${describeTxError(error)} Nothing was signed.`);
       return false;
     }
-    delete member.steps[stepId];
-    persist(l);
     return true;
   }
 
@@ -606,7 +642,7 @@ export function createGroupDeploy(args: {
         }
         mayRelease.left = false;
         if (!(await release(l, i, stepId))) return false;
-        continue;
+        if (stepDone(member, stepId)) continue;
       }
 
       // Planned on every pass, so a retry and a reload both check the opening times against now.

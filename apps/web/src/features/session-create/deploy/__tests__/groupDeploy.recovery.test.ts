@@ -419,7 +419,8 @@ describe("A partial group's Start over note", () => {
       driver.retry();
       await settled(driver);
 
-      expect(driver.getProgress().halt?.kind).toBe("stopped");
+      expect(driver.getProgress().halt?.kind).toBe("held");
+      expect(driver.getProgress().halt?.message).toMatch(/may already be on chain/);
       expect(driver.getProgress().opened).toBe(0);
       expect(driver.getProgress().sent).toBe(true);
     },
