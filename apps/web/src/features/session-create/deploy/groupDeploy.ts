@@ -42,9 +42,9 @@ export type GroupMember = {
 /** What storage holds for a group: its partition, frozen at the first start, and each member's steps. */
 export type GroupRecord = {
   version: 1;
-  /** Drawn per group, so nothing from a discarded group can be taken for this one. */
-  runId: string;
   ctx: SessionDeployCtx;
+  /** Set once any send may have broadcast, and never cleared. */
+  sent?: boolean;
   parts: SplitPart[];
   members: GroupMember[];
 };
@@ -140,7 +140,6 @@ function isRecord(value: unknown): value is GroupRecord {
   const v = value as Partial<GroupRecord>;
   return (
     v.version === 1 &&
-    typeof v.runId === "string" &&
     typeof v.ctx?.deployer === "string" &&
     Array.isArray(v.parts) &&
     Array.isArray(v.members) &&
@@ -170,8 +169,6 @@ function memberDone(member: GroupMember): boolean {
   if (!snap || snap.sessionId === undefined) return false;
   return snap.deploy.children.every((_, i) => !!snap.childMarkets[i]);
 }
-
-const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16)).join("");
 
 export function createGroupDeploy(args: {
   gateway: TxGateway;
@@ -259,7 +256,7 @@ export function createGroupDeploy(args: {
       halt: busy ? undefined : halt,
       failure: !busy && halt ? { message: halt.message, retryable: halt.kind !== "blocked" } : undefined,
       uploading,
-      sent: (record?.members ?? []).some((m) => Object.keys(m.steps).length > 0 || m.snapshot?.sessionId !== undefined),
+      sent: !!record?.sent || (record?.members ?? []).some((m) => m.snapshot?.sessionId !== undefined),
       opened: (record?.members ?? []).filter((m) => m.snapshot?.sessionId !== undefined).length,
     };
   }
@@ -273,6 +270,7 @@ export function createGroupDeploy(args: {
     const member = record?.members[i];
     if (!live(l) || !member) return;
     const mark = member.steps[stepId];
+    record!.sent = true;
     member.steps[stepId] = {
       status: "unsure",
       reason,
@@ -288,7 +286,10 @@ export function createGroupDeploy(args: {
     const member = stored.members[i];
     if (member) {
       for (const [stepId, mark] of Object.entries(member.steps)) {
-        if (mark.status === "sending") member.steps[stepId] = { status: "unsure", reason: CLOSED_PROMPT };
+        if (mark.status === "sending") {
+          member.steps[stepId] = { status: "unsure", reason: CLOSED_PROMPT };
+          stored.sent = true;
+        }
       }
       const unsure = Object.values(member.steps).find((mark) => mark.status === "unsure");
       if (unsure?.status === "unsure") return heldHalt(i, unsure.reason);
@@ -353,7 +354,7 @@ export function createGroupDeploy(args: {
       stop(l, { kind: "stopped", message: describeTxError(error) });
       return false;
     }
-    record = { version: 1, runId: randomId(), ctx, parts, members: parts.map(() => ({ steps: {} })) };
+    record = { version: 1, ctx, parts, members: parts.map(() => ({ steps: {} })) };
     if (!persist(l)) {
       record = null;
       stop(l, { kind: "stopped", message: "This browser could not save the group, so nothing was uploaded or sent." });
@@ -408,16 +409,16 @@ export function createGroupDeploy(args: {
   }
 
   /** Folds a receipt in, or says why the step stopped. */
-  function applyReceipt(l: Life, i: number, step: Step, receipt: TransactionReceipt): boolean {
+  function applyReceipt(l: Life, i: number, stepId: string, receipt: TransactionReceipt): boolean {
     const member = record!.members[i]!;
     const found = readDeployedMarkets(receipt, record!.ctx.factory);
-    const opening = isOpening(step.id);
+    const opening = isOpening(stepId);
     const created = opening ? found.sessionId !== undefined : found.childMarkets.length > 0;
 
     if (receipt.status === "reverted" || !created) {
       if (opening) {
         // Reverted, cancelled or replaced: the nonce went to a transaction that opened nothing.
-        delete member.steps[step.id];
+        delete member.steps[stepId];
         persist(l);
         stop(l, {
           kind: "stopped",
@@ -425,13 +426,13 @@ export function createGroupDeploy(args: {
           message: `${memberName(i)}'s transaction ${receipt.status === "reverted" ? "reverted" : "did not open a session"}, so nothing of it is on chain. Try again signs it again.`,
         });
       } else {
-        hold(l, i, step.id, "Its branch transaction did not create them, which happens when they exist already.");
+        hold(l, i, stepId, "Its branch transaction did not create them, which happens when they exist already.");
       }
       return false;
     }
 
     fold(member, found);
-    member.steps[step.id] = { status: "done", hash: receipt.transactionHash };
+    member.steps[stepId] = { status: "done", hash: receipt.transactionHash };
     persist(l);
     notify();
     return true;
@@ -441,18 +442,18 @@ export function createGroupDeploy(args: {
     if (member.snapshot) member.snapshot = foldInto(found)(member.snapshot);
   }
 
-  async function waitReceipt(l: Life, i: number, step: Step, hash: Hash, earlier: boolean): Promise<boolean> {
+  async function waitReceipt(l: Life, i: number, stepId: string, hash: Hash, earlier: boolean): Promise<boolean> {
     const member = record!.members[i]!;
     try {
       if (earlier) {
         const receipt = await gateway.getReceipt(hash);
         if (!live(l)) return false;
-        if (receipt) return applyReceipt(l, i, step, receipt);
+        if (receipt) return applyReceipt(l, i, stepId, receipt);
         const known = await gateway.isKnown(hash);
         if (!live(l)) return false;
         if (!known) {
-          member.steps[step.id] = { status: "unsure", reason: "", hash };
-          hold(l, i, step.id, "The network no longer knows its transaction.");
+          member.steps[stepId] = { status: "unsure", reason: "", hash };
+          hold(l, i, stepId, "The network no longer knows its transaction.");
           return false;
         }
       }
@@ -460,13 +461,13 @@ export function createGroupDeploy(args: {
         hash,
         onReplaced: (replacement) => {
           if (!live(l)) return;
-          member.steps[step.id] = { status: "submitted", hash: replacement.hash };
+          member.steps[stepId] = { status: "submitted", hash: replacement.hash };
           persist(l);
           notify();
         },
       });
       if (!live(l)) return false;
-      return applyReceipt(l, i, step, receipt);
+      return applyReceipt(l, i, stepId, receipt);
     } catch (error) {
       stop(l, {
         kind: "stopped",
@@ -528,9 +529,10 @@ export function createGroupDeploy(args: {
     if (!live(l)) return false;
 
     member.steps[step.id] = { status: "submitted", hash };
+    group.sent = true;
     persist(l);
     notify();
-    return waitReceipt(l, i, step, hash, false);
+    return waitReceipt(l, i, step.id, hash, false);
   }
 
   /** Asks the indexer for a member's session, as of a block it must have processed first. */
@@ -554,21 +556,21 @@ export function createGroupDeploy(args: {
   }
 
   /** Continue on a held step: its own hash first, then the indexer, then a new signature. */
-  async function release(l: Life, i: number, step: Step): Promise<boolean> {
+  async function release(l: Life, i: number, stepId: string): Promise<boolean> {
     const member = record!.members[i]!;
-    const mark = member.steps[step.id];
+    const mark = member.steps[stepId];
     try {
       if (mark?.status === "unsure" && mark.hash) {
         const receipt = await gateway.getReceipt(mark.hash);
         if (!live(l)) return false;
-        if (receipt) return applyReceipt(l, i, step, receipt);
+        if (receipt) return applyReceipt(l, i, stepId, receipt);
       }
       if (args.findSession && member.snapshot?.metadataUri) {
         const found = await lookUp(l, member.snapshot);
         if (!live(l) || found === undefined) return false;
         if (found) fold(member, found);
-        if (stepDone(member, step.id)) {
-          member.steps[step.id] = { status: "done", hash: found?.transactionHash };
+        if (stepDone(member, stepId)) {
+          member.steps[stepId] = { status: "done", hash: found?.transactionHash };
           persist(l);
           notify();
           return true;
@@ -576,10 +578,10 @@ export function createGroupDeploy(args: {
       }
     } catch (error) {
       if (!live(l)) return false;
-      hold(l, i, step.id, `Checking the chain failed: ${describeTxError(error)} Nothing was signed.`);
+      hold(l, i, stepId, `Checking the chain failed: ${describeTxError(error)} Nothing was signed.`);
       return false;
     }
-    delete member.steps[step.id];
+    delete member.steps[stepId];
     persist(l);
     return true;
   }
@@ -589,6 +591,24 @@ export function createGroupDeploy(args: {
     for (;;) {
       if (!live(l)) return false;
       const member = record!.members[i]!;
+
+      // Settled before the plan, whose opening-time check would otherwise strand a session that landed in time.
+      const flying = Object.entries(member.steps).find(([id, mark]) => mark.status !== "done" && !stepDone(member, id));
+      if (flying) {
+        const [stepId, mark] = flying;
+        if (mark.status === "submitted") {
+          if (!(await waitReceipt(l, i, stepId, mark.hash, true))) return false;
+          continue;
+        }
+        if (!mayRelease.left) {
+          hold(l, i, stepId, mark.status === "unsure" ? mark.reason : CLOSED_PROMPT);
+          return false;
+        }
+        mayRelease.left = false;
+        if (!(await release(l, i, stepId))) return false;
+        continue;
+      }
+
       // Planned on every pass, so a retry and a reload both check the opening times against now.
       let plan: Step[];
       try {
@@ -599,21 +619,6 @@ export function createGroupDeploy(args: {
       }
       const step = plan.find((candidate) => !stepDone(member, candidate.id));
       if (!step) return true;
-
-      const mark = member.steps[step.id];
-      if (mark?.status === "submitted") {
-        if (!(await waitReceipt(l, i, step, mark.hash, true))) return false;
-        continue;
-      }
-      if (mark?.status === "sending" || mark?.status === "unsure") {
-        if (!mayRelease.left) {
-          hold(l, i, step.id, mark.status === "unsure" ? mark.reason : CLOSED_PROMPT);
-          return false;
-        }
-        mayRelease.left = false;
-        if (!(await release(l, i, step))) return false;
-        continue;
-      }
       if (!(await send(l, i, step))) return false;
     }
   }

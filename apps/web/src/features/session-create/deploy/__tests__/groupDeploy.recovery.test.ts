@@ -307,6 +307,47 @@ describe("A group whose third member closes before it is signed", () => {
   );
 });
 
+describe("A held member whose opening time passes before Continue", () => {
+  const AFTER_OPENING = Date.UTC(2099, 8, 20, 12) + 1_000;
+
+  it(
+    "is adopted when its session landed in time",
+    async () => {
+      let clock = NOW_MS;
+      const world = freshWorld({ plan: onThirdParent({ lose: TIMED_OUT }), lag: 1 });
+      const driver = groupTab({ ...world, now: () => clock, parts: () => groupParts("key-a") });
+      driver.start();
+      await settled(driver);
+      expect(driver.getProgress().halt?.kind).toBe("held");
+
+      clock = AFTER_OPENING;
+      driver.retry();
+      await vi.waitFor(() => expect(stageOf(driver)).toBe("complete"), SETTLE);
+      expect(placesOf(world.chain, world.ipfs)).toEqual(ALL_THREE);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "is refused as closed when no session landed",
+    async () => {
+      let clock = NOW_MS;
+      const world = freshWorld({ plan: onThirdParent({ refuse: TIMED_OUT }) });
+      const driver = groupTab({ ...world, now: () => clock, parts: () => groupParts("key-a") });
+      driver.start();
+      await settled(driver);
+      expect(driver.getProgress().halt?.kind).toBe("held");
+
+      clock = AFTER_OPENING;
+      driver.retry();
+      await settled(driver);
+      expect(driver.getProgress().failure?.message).toMatch(/already closed/);
+      expect(placesOf(world.chain, world.ipfs)).toEqual(["key-a#0", "key-a#1"]);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
 describe("A group whose wallet changes part way", () => {
   it(
     "signs nothing from another wallet, and continues once the first is back",
@@ -355,6 +396,32 @@ describe("A partial group's Start over note", () => {
       expect(progress.members.every((m) => m.state !== "success")).toBe(true);
       expect(progress.sent).toBe(true);
       expect(progress.opened).toBe(1);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "keeps saying something may be on chain after an unsure send is signed again and that is declined",
+    async () => {
+      let parents = 0;
+      const world = freshWorld({
+        plan: (ask) => {
+          if (ask.fn !== "openPhasedSession") return "ok";
+          parents += 1;
+          return parents === 1 ? { refuse: TIMED_OUT } : "decline";
+        },
+      });
+      const driver = groupTab({ ...world, parts: () => groupParts("key-a") });
+
+      driver.start();
+      await settled(driver);
+      expect(driver.getProgress().halt?.kind).toBe("held");
+      driver.retry();
+      await settled(driver);
+
+      expect(driver.getProgress().halt?.kind).toBe("stopped");
+      expect(driver.getProgress().opened).toBe(0);
+      expect(driver.getProgress().sent).toBe(true);
     },
     TEST_TIMEOUT,
   );
