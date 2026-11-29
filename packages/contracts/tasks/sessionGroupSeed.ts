@@ -56,12 +56,14 @@ const filmTitle = (index: number): string => {
   return round === 0 ? base : `${base} ${round + 1}`;
 };
 
-/** The question member `index` asks, also its parent market's name. */
-export const memberQuestion = (index: number): string => {
-  const strand = STRANDS[index % STRANDS.length]!;
+const strandOf = (index: number): string => {
   const round = Math.floor(index / STRANDS.length);
-  return `Which ${strand.toLowerCase()} films will the jury shortlist?${round === 0 ? "" : ` (${round + 1})`}`;
+  return `${STRANDS[index % STRANDS.length]!}${round === 0 ? "" : ` ${round + 1}`}`;
 };
+
+/** The question member `index` asks, also its parent market's name. */
+export const memberQuestion = (index: number): string =>
+  `Which films in the ${strandOf(index).toLowerCase()} strand will the jury shortlist?`;
 
 /** Each member's event labels, numbered across the whole group so no two members share one. */
 export function groupOutcomeLabels(sizes: readonly number[]): string[][] {
@@ -79,8 +81,8 @@ export function buildGroupDocuments(
   return sizes.map((_, index) => ({
     schemaVersion: 1,
     session: {
-      title: memberQuestion(index),
-      description: `Scores from the festival audience, 0 to 100, for each film in the ${STRANDS[index % STRANDS.length]!.toLowerCase()} strand.`,
+      title: strandOf(index),
+      description: `Scores from the festival audience, 0 to 100, for each film in the ${strandOf(index).toLowerCase()} strand.`,
       heroImage: "",
       itemName: "Film",
       itemNamePlural: "Films",

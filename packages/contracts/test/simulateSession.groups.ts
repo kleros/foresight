@@ -8,14 +8,15 @@ import hre from "hardhat";
 
 type GroupMemberDocument = {
   schemaVersion: number;
-  session: { title: string };
-  children: { outcomeIndex: number }[];
-  group: { key: string; index: number };
+  session: { title: string; description?: string };
+  children: { outcomeIndex: number; displayName: string }[];
+  group: { key: string; index: number; title: string };
 };
 
 type SessionGroupSeed = {
   parseSizes(raw: string | undefined): number[] | undefined;
-  buildGroupDocuments(sizes: readonly number[]): GroupMemberDocument[];
+  buildGroupDocuments(sizes: readonly number[], key?: string): GroupMemberDocument[];
+  memberQuestion(index: number): string;
 };
 
 // required at call time so a load failure fails only these tests
@@ -104,6 +105,56 @@ describe("simulate-session --sizes: metadata it writes", function () {
     for (const document of loadSeed().buildGroupDocuments([5, 10, 4])) {
       expect(document.schemaVersion).to.equal(1);
       expect(document.session.title).to.be.a("string").and.not.equal("");
+    }
+  });
+});
+
+describe("simulate-session --sizes: text a visitor reads", function () {
+  it("titles the group and asks a question per member, with no key or index in any text", function () {
+    const { buildGroupDocuments, memberQuestion } = loadSeed();
+    const documents = buildGroupDocuments([5, 10, 4], "group-k3y");
+    const questions = documents.map((_, index) => memberQuestion(index));
+
+    expect(new Set(documents.map((document) => document.group.title)).size).to.equal(1);
+    expect(new Set(questions).size).to.equal(3);
+    for (const [index, document] of documents.entries()) {
+      const text = [
+        document.group.title,
+        document.session.title,
+        document.session.description ?? "",
+        questions[index]!,
+        ...document.children.map((child) => child.displayName),
+      ];
+      for (const line of text) {
+        expect(line, line).to.not.include("k3y");
+        expect(line, line).to.not.match(/\bsession\b|\bgroup\b/i);
+      }
+      expect(document.session.title).to.not.equal(questions[index]);
+    }
+  });
+
+  it("names every event of the group differently", function () {
+    const names = loadSeed()
+      .buildGroupDocuments([5, 10, 4])
+      .flatMap((document) => document.children.map((child) => child.displayName));
+    expect(new Set(names).size).to.equal(19);
+  });
+});
+
+describe("simulate-liquidity: parent pool prices", function () {
+  type Liquidity = { parentPrices(outcomeCount: number, sessionId: number): number[] };
+  const parentPrices = (count: number, id: number) =>
+    (createRequire(__filename)("../tasks/simulateLiquidity") as Liquidity).parentPrices(count, id);
+
+  it("prices every outcome differently, below 1 sDAI in total, with one leader", function () {
+    for (const count of [2, 4, 5, 10]) {
+      for (const id of [0, 3, 7]) {
+        const prices = parentPrices(count, id);
+        expect(prices).to.have.length(count);
+        expect(new Set(prices.map((price) => price.toFixed(4))).size).to.equal(count);
+        expect(prices.reduce((sum, price) => sum + price, 0)).to.be.closeTo(0.95, 1e-9);
+        for (const price of prices) expect(price).to.be.greaterThan(0);
+      }
     }
   });
 });
