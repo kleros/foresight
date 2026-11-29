@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { getAddress, type Address } from "viem";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAccount } from "wagmi";
 
 import { useLiquidityPools } from "@/features/liquidity/api/getLiquidityPools";
 import { useParentPrices, type ParentPrice } from "@/features/liquidity/api/getParentPrices";
 import type { SessionPools } from "@/features/liquidity/types";
+import type { GroupRequest } from "@/features/predict/flow/group";
+import { writeJournal } from "@/features/predict/run/groupJournal";
+import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
 import { useIndexerBehind } from "@/features/sessions/api/getIndexerLag";
@@ -52,6 +55,14 @@ vi.mock("@/features/resolution/api/useSessionResolution", async (importOriginal)
 }));
 vi.mock("../useSettlement", () => ({ useSettlement: vi.fn() }));
 vi.mock("@/features/sessions/api/getIndexerLag", () => ({ useIndexerBehind: vi.fn(() => false) }));
+const ownership = vi.hoisted(() => ({ heldElsewhere: false }));
+vi.mock("@/features/predict/run/ownership", () => ({
+  tabOwnership: () => ({
+    heldElsewhere: () => Promise.resolve(ownership.heldElsewhere),
+    heldHere: () => false,
+    claim: () => Promise.resolve(() => {}),
+  }),
+}));
 vi.mock("@/components/wallet/EnsureChain", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/app/market/[parentMarket]/_components/useOptionPositions", () => ({ useOptionPositions: () => ({}) }));
 vi.mock("@/features/sessions/components/SessionChart", () => ({
@@ -765,6 +776,33 @@ describe("the group page's one Predict (A3)", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
     expect(within(card()).getByRole("button", { name: "Predict 2 estimates" })).toBeDisabled();
     expect(within(card()).getByText("Connect a wallet to predict.")).toBeInTheDocument();
+  });
+
+  describe("with a grouped run stored for this wallet", () => {
+    const flowId = predictGroupFlowId("0xdeployer-devcon-8", OWNER);
+    beforeEach(() => {
+      writeJournal(predictRunStore(), flowId, {
+        request: { shares: [WAD, WAD] } as unknown as GroupRequest,
+        members: [],
+        entries: { "13": { state: "pending" }, "14": { state: "pending" } },
+      });
+      ownership.heldElsewhere = false;
+    });
+    afterEach(() => predictRunStore().clear(flowId));
+
+    it("offers Resume in place of a new Predict", async () => {
+      render(<GroupPage groupId="0xdeployer-devcon-8" />);
+      await waitFor(() => expect(within(card()).getByRole("button", { name: "Resume" })).toBeEnabled());
+      expect(within(card()).queryByRole("button", { name: /^Predict/ })).not.toBeInTheDocument();
+      expect(within(card()).getByText(/A grouped prediction did not finish/)).toBeInTheDocument();
+    });
+
+    it("greys Resume out while another tab drives the run, and says so", async () => {
+      ownership.heldElsewhere = true;
+      render(<GroupPage groupId="0xdeployer-devcon-8" />);
+      await waitFor(() => expect(within(card()).getByText(/running in another tab/)).toBeInTheDocument());
+      expect(within(card()).getByRole("button", { name: "Resume" })).toBeDisabled();
+    });
   });
 
   it("names no group key or session id", () => {

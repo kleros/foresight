@@ -28,7 +28,7 @@ import { toSavedEstimates } from "@/app/market/[parentMarket]/_components/toPred
 import { usePredictFunding } from "@/app/market/[parentMarket]/_components/usePredictFunding";
 
 import { shareRows, toGroupMembers, type GroupPick } from "./groupPredict";
-import { groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
+import { closeDiscards, groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
 import type { MemberRead } from "./MemberEvents";
 
 export interface GroupPlaced {
@@ -137,7 +137,6 @@ export function GroupPredictRunner({
   }, [driver]);
 
   const stage = progress?.stage ?? "idle";
-  const subRuns = progress?.subRuns ?? [];
   const recovered = progress?.recovered;
 
   useEffect(() => {
@@ -158,9 +157,16 @@ export function GroupPredictRunner({
   const titleOf = (sessionId: string) => picks.find((pick) => pick.detail.id === sessionId)?.detail.name ?? "A question";
   const syncing = indexerBehind;
   const over = funding !== null && amount !== undefined && amount > funding.available;
-  const action = mainAction({ progress, ready: input !== null && !syncing && !over && shares !== undefined });
+  // read each render: the driver writes the record before any sub-run signs and clears it once nothing is left
+  const stored = owner !== undefined && readJournal(predictRunStore(), predictGroupFlowId(groupId, owner)) !== null;
+  const action = mainAction({
+    progress,
+    ready: input !== null && !over && shares !== undefined,
+    stored,
+    indexerBehind: syncing,
+  });
   const isRunning = stage === "quoting" || stage === "signing" || stage === "confirming";
-  const isLocked = isRunning || Boolean(recovered) || stage === "moved" || (stage === "halted" && subRuns.length > 0);
+  const isLocked = isRunning || Boolean(recovered) || stage === "moved" || (stage === "halted" && stored);
 
   const press = () => {
     if (!driver) return;
@@ -171,8 +177,7 @@ export function GroupPredictRunner({
   };
 
   const close = () => {
-    // a run that signed nothing goes with the popup; one that did stays stored for the card to resume
-    if (stage === "halted" && subRuns.length === 0) driver?.reset();
+    if (closeDiscards(stage, stored)) driver?.reset();
     onClose();
   };
 
@@ -223,7 +228,7 @@ export function GroupPredictRunner({
       })}
       action={{ ...action, onPress: press }}
       secondary={
-        action.kind === "resume" || (stage === "halted" && subRuns.length > 0)
+        action.kind === "resume" || (stage === "halted" && stored)
           ? { text: "Discard", onPress: () => driver?.reset() }
           : undefined
       }

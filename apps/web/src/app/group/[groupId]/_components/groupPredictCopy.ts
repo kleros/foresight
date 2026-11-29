@@ -23,33 +23,52 @@ const BUSY: Partial<Record<GroupPredictProgress["stage"], string>> = {
 
 /**
  * What the popup's main button does for `progress`. `ready`: the form can start a run (a wallet on the chain, an
- * amount within the balance, its shares, and market data that is not being read again).
+ * amount within the balance, and its shares).
  */
-export function mainAction({ progress, ready }: { progress: GroupPredictProgress | null; ready: boolean }): GroupAction {
+export function mainAction({
+  progress,
+  ready,
+  stored,
+  indexerBehind,
+}: {
+  progress: GroupPredictProgress | null;
+  ready: boolean;
+  /** A group record is stored, so a stop goes on from it rather than from the form. */
+  stored: boolean;
+  /** The indexer trails the chain, so the members every send is checked against may be old. */
+  indexerBehind: boolean;
+}): GroupAction {
   const stage = progress?.stage ?? "idle";
   const busyText = BUSY[stage];
   if (busyText) return { kind: "none", text: "Predict", busyText, isDisabled: true };
-  if (stage === "moved") return { kind: "confirm", text: CONFIRM_MOVED, isDisabled: false };
-  if (stage === "review") return { kind: "resume", text: "Resume", isDisabled: false };
-  if (stage === "halted" && (progress?.subRuns.length ?? 0) > 0) {
-    return { kind: "retry", text: "Try again", isDisabled: !progress?.failure?.retryable && !retriesSubRun(progress) };
+  if (stage === "moved") return { kind: "confirm", text: CONFIRM_MOVED, isDisabled: indexerBehind };
+  if (stage === "review") return { kind: "resume", text: "Resume", isDisabled: indexerBehind };
+  if (stage === "halted" && stored) {
+    const canRetry = Boolean(progress?.failure?.retryable) || retriesSubRun(progress);
+    return { kind: "retry", text: "Try again", isDisabled: !canRetry || indexerBehind };
   }
-  return { kind: "start", text: "Predict", isDisabled: !ready };
+  return { kind: "start", text: "Predict", isDisabled: !ready || indexerBehind };
 }
+
+/** Closing the popup throws a stopped run away only where no record is stored, so nothing of it was signed. */
+export const closeDiscards = (stage: GroupPredictProgress["stage"], stored: boolean): boolean =>
+  stage === "halted" && !stored;
 
 /** A sub-run that stopped on its own failure: the group retries it, or starts it again where it signed nothing. */
 const retriesSubRun = (progress: GroupPredictProgress | null | undefined) =>
   progress?.subRuns.some((sub) => sub.state === "halted") ?? false;
 
-const GROUP_COPY: Record<Extract<GroupFailureReason, "sessions-changed">, string> = {
-  "sessions-changed": "A question in this group changed since this prediction started. Discard it to start again.",
-};
+const SESSIONS_CHANGED =
+  "A question in this group changed since this prediction started. Discard it to start again.";
+
+/** The group popup has no Settings, so a revert names the button it does have. */
+const REVERTED = "The trade failed at these prices. Try again.";
 
 /** Said after a stop once a sub-run has placed part of the group. */
 export const NOT_PLACED = "Whatever is not placed stays in your trade wallet.";
 
 export const groupFailureText = (reason: GroupFailureReason): string =>
-  reason === "sessions-changed" ? GROUP_COPY[reason] : failureText(reason);
+  reason === "sessions-changed" ? SESSIONS_CHANGED : reason === "reverted" ? REVERTED : failureText(reason);
 
 const STATE_TEXT: Record<SubRunProgress["state"], string> = {
   pending: "To do",

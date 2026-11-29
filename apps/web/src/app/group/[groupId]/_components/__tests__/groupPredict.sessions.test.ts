@@ -7,7 +7,7 @@ import type { SessionDetail } from "@/features/sessions/types";
 import { groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
 
 import { groupBlocker, groupPicks, shareRows, toGroupMembers } from "../groupPredict";
-import { groupFailureText, groupStatusLine, groupSteps, mainAction } from "../groupPredictCopy";
+import { closeDiscards, groupFailureText, groupStatusLine, groupSteps, mainAction } from "../groupPredictCopy";
 import type { MemberRead } from "../MemberEvents";
 
 const SDAI = "0xaf204776c7245bF4147c2612BF6e5972Ee483701" as Address;
@@ -178,32 +178,53 @@ const sub = (sessionId: string, state: GroupPredictProgress["subRuns"][number]["
 });
 
 describe("the grouped popup's button and lines", () => {
-  it("starts only once the form is ready", () => {
-    expect(mainAction({ progress: null, ready: false })).toMatchObject({ kind: "start", isDisabled: true });
-    expect(mainAction({ progress: null, ready: true })).toMatchObject({ kind: "start", isDisabled: false });
+  const act = (over: Partial<Parameters<typeof mainAction>[0]>) =>
+    mainAction({ progress: null, ready: true, stored: false, indexerBehind: false, ...over });
+
+  it("starts only once the form is ready and the indexer has caught up", () => {
+    expect(act({ ready: false })).toMatchObject({ kind: "start", isDisabled: true });
+    expect(act({})).toMatchObject({ kind: "start", isDisabled: false });
+    expect(act({ indexerBehind: true })).toMatchObject({ kind: "start", isDisabled: true });
   });
 
   it("is busy while a sub-run signs or confirms", () => {
-    expect(mainAction({ progress: progress({ stage: "signing" }), ready: true })).toMatchObject({
+    expect(act({ progress: progress({ stage: "signing" }) })).toMatchObject({
       kind: "none",
       busyText: "Confirm in your wallet",
     });
   });
 
-  it("resumes a stored run, confirms moved prices and retries a stopped one", () => {
-    expect(mainAction({ progress: progress({ stage: "review" }), ready: false }).kind).toBe("resume");
-    expect(mainAction({ progress: progress({ stage: "moved" }), ready: false }).kind).toBe("confirm");
+  it("resumes a stored run, confirms moved prices and retries a stopped one, each once the indexer caught up", () => {
+    expect(act({ progress: progress({ stage: "review" }), stored: true })).toMatchObject({
+      kind: "resume",
+      isDisabled: false,
+    });
+    expect(act({ progress: progress({ stage: "review" }), stored: true, indexerBehind: true }).isDisabled).toBe(true);
+    expect(act({ progress: progress({ stage: "moved" }), stored: true }).kind).toBe("confirm");
     const stopped = progress({
       stage: "halted",
       subRuns: [sub("6", "settled"), sub("7", "halted")],
       failure: { reason: "rejected", retryable: true },
     });
-    expect(mainAction({ progress: stopped, ready: false })).toMatchObject({ kind: "retry", isDisabled: false });
+    expect(act({ progress: stopped, stored: true })).toMatchObject({ kind: "retry", isDisabled: false });
+    expect(act({ progress: stopped, stored: true, indexerBehind: true }).isDisabled).toBe(true);
   });
 
-  it("starts afresh after a stop that froze nothing", () => {
+  it("goes on from a stored run that stopped before planning, never from the form", () => {
+    // recover() stops in replan before any sub-run is listed, as when a member changed
+    const changed = progress({ stage: "halted", failure: { reason: "sessions-changed", retryable: true } });
+    expect(act({ progress: changed, stored: true })).toMatchObject({ kind: "retry", isDisabled: false });
+  });
+
+  it("keeps a stored run when the popup closes on a stop, and drops one that stored nothing", () => {
+    expect(closeDiscards("halted", true)).toBe(false);
+    expect(closeDiscards("halted", false)).toBe(true);
+    expect(closeDiscards("review", true)).toBe(false);
+  });
+
+  it("starts afresh after a stop that left no record", () => {
     const refused = progress({ stage: "halted", failure: { reason: "balance", retryable: false } });
-    expect(mainAction({ progress: refused, ready: true }).kind).toBe("start");
+    expect(act({ progress: refused }).kind).toBe("start");
   });
 
   it("names each session's row by its title, never its id", () => {
@@ -220,6 +241,7 @@ describe("the grouped popup's button and lines", () => {
 
   it("says a changed session in words, and which session moved", () => {
     expect(groupFailureText("sessions-changed")).toMatch(/changed since this prediction started/);
+    expect(groupFailureText("reverted")).not.toMatch(/Settings/);
     expect(
       groupStatusLine({
         progress: progress({ stage: "moved", subRuns: [sub("7", "moved")] }),
