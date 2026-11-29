@@ -45,6 +45,9 @@ const GROUP_COPY: Record<Extract<GroupFailureReason, "sessions-changed">, string
   "sessions-changed": "A question in this group changed since this prediction started. Discard it to start again.",
 };
 
+/** Said after a stop once a sub-run has placed part of the group. */
+export const NOT_PLACED = "Whatever is not placed stays in your trade wallet.";
+
 export const groupFailureText = (reason: GroupFailureReason): string =>
   reason === "sessions-changed" ? GROUP_COPY[reason] : failureText(reason);
 
@@ -95,7 +98,12 @@ export function groupStatusLine(args: {
   notice?: string;
 }): PopupStatusLine | null {
   const { progress, titleOf, notice } = args;
-  if (progress?.failure) return { text: groupFailureText(progress.failure.reason), tone: "error" };
+  if (progress?.failure) {
+    const text = groupFailureText(progress.failure.reason);
+    // the first sub-run to place anything carried the deposit and the credits, so the rest of them is in the trade wallet
+    const funded = progress.subRuns.some((sub) => sub.state === "settled" || sub.state === "partial");
+    return { text: funded ? `${text} ${NOT_PLACED}` : text, tone: "error" };
+  }
   const moved = progress?.subRuns.find((sub) => sub.state === "moved");
   if (moved) return { text: `Prices moved in ${titleOf(moved.sessionId)}. Check them, then confirm.`, tone: "warning" };
   if (progress?.stage === "review") {

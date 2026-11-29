@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { render, screen, within } from "@testing-library/react";
 import { getAddress, type Address } from "viem";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +10,7 @@ import { useParentPrices, type ParentPrice } from "@/features/liquidity/api/getP
 import type { SessionPools } from "@/features/liquidity/types";
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
+import { useIndexerBehind } from "@/features/sessions/api/getIndexerLag";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
 import { useSessionGroup, type SessionGroup } from "@/features/sessions/api/getSessionGroup";
@@ -48,6 +51,8 @@ vi.mock("@/features/resolution/api/useSessionResolution", async (importOriginal)
   useSessionResolution: vi.fn(),
 }));
 vi.mock("../useSettlement", () => ({ useSettlement: vi.fn() }));
+vi.mock("@/features/sessions/api/getIndexerLag", () => ({ useIndexerBehind: vi.fn(() => false) }));
+vi.mock("@/components/wallet/EnsureChain", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/app/market/[parentMarket]/_components/useOptionPositions", () => ({ useOptionPositions: () => ({}) }));
 vi.mock("@/features/sessions/components/SessionChart", () => ({
   SessionChart: ({
@@ -197,6 +202,7 @@ const ok = <T,>(data: T | undefined) => ({ data, isError: false, isPending: data
 
 beforeEach(() => {
   world.connected = true;
+  vi.mocked(useIndexerBehind).mockReturnValue(false);
   vi.mocked(useAccount).mockImplementation(() => ({ address: world.connected ? OWNER : undefined }) as never);
   vi.mocked(useSessionGroup).mockImplementation(() => ok(world.group) as never);
   vi.mocked(useSession).mockImplementation((parentMarket) => ok(of(parentMarket)?.detail) as never);
@@ -713,5 +719,72 @@ describe("the group page with hostile text", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
     expect(screen.getByText("Could not load this group")).toBeTruthy();
+  });
+});
+
+describe("the group page's one Predict (A3)", () => {
+  const SDAI = getAddress("0xaf204776c7245bf4147c2612bf6e5972ee483701");
+  /** A member on sDAI whose every event sits at 50 on the chart. */
+  const priced = (id: string, outcomeCount: number) => {
+    const each = member(id, outcomeCount);
+    const detail = { ...each.detail!, collateralToken: SDAI };
+    return {
+      ...each,
+      detail,
+      chart: detail.options.map((option) => ({ option, points: [{ timestamp: Math.floor(NOW / 1000), value: 50 }] })),
+    };
+  };
+  const card = () => screen.getByText("Place your estimates").closest("section, div[class*='flex-wrap']") as HTMLElement;
+
+  beforeEach(() => {
+    const [a, b] = [priced("13", 3), priced("14", 2)];
+    group("Devcon 8 events", [a, b]);
+    useEstimateStore.setState({
+      estimates: {
+        [a.detail.parentMarket.toLowerCase()]: { [a.detail.options[0]!.market.toLowerCase()]: 70 },
+        [b.detail.parentMarket.toLowerCase()]: { [b.detail.options[1]!.market.toLowerCase()]: 20 },
+      },
+    });
+  });
+
+  it("predicts every member's estimates at once", () => {
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(within(card()).getByText("2 estimates across 2 questions, paid once.")).toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: "Predict 2 estimates" })).toBeEnabled();
+  });
+
+  it("greys Predict out while the indexer trails the chain", () => {
+    vi.mocked(useIndexerBehind).mockReturnValue(true);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(within(card()).getByRole("button", { name: "Predict 2 estimates" })).toBeDisabled();
+    expect(within(card()).getByText(/catch up with the chain/)).toBeInTheDocument();
+  });
+
+  it("asks for a wallet before predicting", () => {
+    world.connected = false;
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(within(card()).getByRole("button", { name: "Predict 2 estimates" })).toBeDisabled();
+    expect(within(card()).getByText("Connect a wallet to predict.")).toBeInTheDocument();
+  });
+
+  it("names no group key or session id", () => {
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(card().textContent).not.toMatch(/0xdeployer|devcon-8|\b1[34]\b/);
+  });
+});
+
+describe("the group page's banner", () => {
+  it("keeps the gradient to a band where no member has a hero image", () => {
+    group("Devcon 8 events", [member("13", 2), member("14", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(screen.getByTestId("group-banner")).toHaveClass("h-2");
+  });
+
+  it("shows the first member's hero image at full height", () => {
+    const [a, b] = [member("13", 2), member("14", 2)];
+    group("Devcon 8 events", [a, { ...b, detail: { ...b.detail!, heroUri: "https://example.org/hero.png" } }]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(screen.getByTestId("group-banner")).toHaveClass("h-45");
+    expect(screen.getByTestId("group-banner").style.backgroundImage).toContain("hero.png");
   });
 });

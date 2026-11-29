@@ -92,7 +92,7 @@ export function GroupPredictDialog({
             fadeSize={32}
             className="mt-1 w-full max-h-28 max-sm:max-h-20"
           >
-            <PredictList selected={selected} onRemove={() => {}} isReadOnly />
+            <PredictList selected={selected} onRemove={() => {}} isReadOnly isFixed />
           </ScrollFade>
         </section>
 

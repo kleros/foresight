@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { createViemTxGateway, type FlowRunStore } from "@foresight/tx-orchestrator";
 import { getConnectorClient, sendTransaction } from "@wagmi/core";
@@ -50,9 +50,15 @@ export function useGroupPredictRun(input: GroupPredictRunInput | null): {
 
   const identity = latest.current && predictGroupFlowId(latest.current.groupId, latest.current.owner);
 
-  const driver = useMemo<GroupPredictDriver | null>(() => {
+  const [driver, setDriver] = useState<GroupPredictDriver | null>(null);
+
+  // built in an effect, since disposing a group driver is final and a remount disposes the previous one
+  useEffect(() => {
     const held = latest.current;
-    if (!identity || !held) return null;
+    if (!identity || !held) {
+      setDriver(null);
+      return;
+    }
     const { owner, collateral, credits } = held;
     const current = () => {
       const now = latest.current;
@@ -60,7 +66,7 @@ export function useGroupPredictRun(input: GroupPredictRunInput | null): {
       return now;
     };
 
-    return createGroupPredictRun({
+    const built = createGroupPredictRun({
       gateway: createViemTxGateway({
         client: publicClient,
         // wagmi refuses to send when the connected account or chain differs from these
@@ -93,9 +99,9 @@ export function useGroupPredictRun(input: GroupPredictRunInput | null): {
       request: () => current().request(),
       maySend: (sessionId) => latest.current?.maySend?.(sessionId) ?? Promise.resolve(true),
     });
+    setDriver(built);
+    return () => built.dispose();
   }, [identity, store]);
-
-  useEffect(() => () => driver?.dispose(), [driver]);
 
   const progress = useSyncExternalStore(
     (onChange) => driver?.subscribe(onChange) ?? (() => {}),
