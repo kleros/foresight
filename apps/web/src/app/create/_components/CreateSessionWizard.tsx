@@ -14,10 +14,12 @@ import { ResumeBanner } from "@/features/session-create/components/ResumeBanner"
 import { ReviewStep } from "@/features/session-create/components/ReviewStep";
 import { SessionPreview } from "@/features/session-create/components/SessionPreview";
 import { railState, StepRail, StepRailMobile, type RailEntry } from "@/features/session-create/components/StepRail";
+import { useGroupDeploy } from "@/features/session-create/hooks/useGroupDeploy";
 import { useScrollSpy } from "@/features/session-create/hooks/useScrollSpy";
 import { useSessionDeploy } from "@/features/session-create/hooks/useSessionDeploy";
 import { useDraftStore } from "@/features/session-create/stores/draftStore";
 import { imageIdOf, imageSlot, reconcileImageNames, setImageFile } from "@/features/session-create/stores/imageStore";
+import { useSplitStore } from "@/features/session-create/stores/splitStore";
 import type { WizardStep } from "@/features/session-create/types/draft";
 import { assessDraft } from "@/features/session-create/utils/assessDraft";
 import { interrupted } from "@/features/session-create/utils/deployStages";
@@ -56,6 +58,8 @@ export function CreateSessionWizard() {
 
   const assessment = useMemo(() => assessDraft(draft, now), [draft, now]);
   const { driver, progress } = useSessionDeploy(draft.outcomes.length);
+  const group = useGroupDeploy();
+  const clearSplit = useSplitStore((s) => s.clear);
 
   const railEntries = useMemo<RailEntry[]>(() => {
     const warned = (step: WizardStep) => assessment.warnings.some((w) => w.step === step);
@@ -150,6 +154,8 @@ export function CreateSessionWizard() {
     setImageFile("hero", null);
     setImageFile("icon", null);
     driver.reset();
+    group.driver.reset();
+    clearSplit();
     setPickedBranch(null);
     goToStep(1);
   };
@@ -220,6 +226,8 @@ export function CreateSessionWizard() {
           // it, not behind it.
           signInSlot={<EnsureAuth text="Sign in">{null}</EnsureAuth>}
           gateway={IPFS_GATEWAY}
+          group={{ progress: group.progress, driver: group.driver, onStartOver: clearSplit }}
+          onDeployGroup={group.begin}
         />
       </div>
 

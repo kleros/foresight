@@ -18,13 +18,12 @@ import { DEFAULT_CHAIN_ID } from "@/config/chains";
 import { sessionFactoryAddress } from "@/config/contracts";
 import { IPFS_GATEWAY } from "@/config/ipfs";
 
+import { draftSources } from "../deploy/draftSources";
 import { createIndexedProbe } from "../deploy/indexedProbe";
 import { createOrchestratedDeploy } from "../deploy/orchestratedDriver";
 import { createIndexerSessionLookup } from "../deploy/sessionLookup";
-import { toDeployInput, toMetadataInput } from "../deploy/toDeployInput";
 import type { SessionDeployDriver, SessionDeployProgress } from "../deploy/types";
 import { useDraftStore } from "../stores/draftStore";
-import { getImageFile, imageSlot } from "../stores/imageStore";
 
 export function useSessionDeploy(outcomeCount: number): {
   driver: SessionDeployDriver;
@@ -66,25 +65,7 @@ export function useSessionDeploy(outcomeCount: number): {
           if (!factory) throw new Error("There is no session factory on this network.");
           return { chainId: chainId ?? DEFAULT_CHAIN_ID, factory, deployer: address };
         },
-        sources: () => {
-          const { draft } = draftStore.getState();
-          const hero = getImageFile("hero");
-          if (!hero) throw new Error("Pick a hero image before deploying.");
-          const gallery = draft.outcomes.flatMap((outcome, outcomeIndex) =>
-            outcome.images.map((image) => {
-              const source = getImageFile(imageSlot(image.id));
-              if (!source) {
-                throw new Error(`The image "${image.fileName}" did not survive the last reload. Re-add or remove it.`);
-              }
-              return { outcomeIndex, label: image.title, source };
-            }),
-          );
-          return {
-            deploy: toDeployInput(draft),
-            metadata: toMetadataInput(draft),
-            images: { hero, icon: getImageFile("icon"), gallery },
-          };
-        },
+        sources: () => draftSources(draftStore.getState().draft),
       }),
     [address, factory, chainId, outcomeCount, draftStore],
   );

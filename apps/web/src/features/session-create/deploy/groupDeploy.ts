@@ -249,9 +249,7 @@ export function createGroupDeploy(args: {
       halt: busy ? undefined : halt,
       failure: !busy && halt ? { message: halt.message, retryable: halt.kind !== "blocked" } : undefined,
       uploading,
-      sent: (record?.members ?? []).some(
-        (m) => Object.keys(m.steps).length > 0 || m.snapshot?.sessionId !== undefined,
-      ),
+      sent: (record?.members ?? []).some((m) => Object.keys(m.steps).length > 0 || m.snapshot?.sessionId !== undefined),
       opened: (record?.members ?? []).filter((m) => m.snapshot?.sessionId !== undefined).length,
       ctx: record?.ctx,
     };
@@ -268,7 +266,11 @@ export function createGroupDeploy(args: {
     const member = record?.members[i];
     if (!live(l) || !member) return;
     const mark = member.steps[stepId];
-    member.steps[stepId] = { status: "unsure", reason, ...(mark?.status === "unsure" && mark.hash ? { hash: mark.hash } : {}) };
+    member.steps[stepId] = {
+      status: "unsure",
+      reason,
+      ...(mark?.status === "unsure" && mark.hash ? { hash: mark.hash } : {}),
+    };
     persist(l);
     stop(l, {
       kind: "held",
@@ -324,7 +326,8 @@ export function createGroupDeploy(args: {
     if (!isRecord(parsed)) {
       halt = {
         kind: "blocked",
-        message: "A stored group deploy could not be read. Start over to discard it; sessions already on chain stay there.",
+        message:
+          "A stored group deploy could not be read. Start over to discard it; sessions already on chain stay there.",
       };
       return;
     }
@@ -376,8 +379,8 @@ export function createGroupDeploy(args: {
     try {
       const startedAt = await chainTime();
       if (!live(l)) return false;
-      let shared: { hero: string; icon?: string } | undefined = group.members.find((m) => m.snapshot?.images)
-        ?.snapshot?.images;
+      let shared: { hero: string; icon?: string } | undefined = group.members.find((m) => m.snapshot?.images)?.snapshot
+        ?.images;
       for (const [i, member] of group.members.entries()) {
         if (member.snapshot) continue;
         const part = group.parts[i]!;
@@ -492,7 +495,11 @@ export function createGroupDeploy(args: {
     member.steps[step.id] = { status: "sending" };
     if (!persist(l)) {
       delete member.steps[step.id];
-      stop(l, { kind: "stopped", member: i, message: "This browser could not save the group's progress, so nothing was sent." });
+      stop(l, {
+        kind: "stopped",
+        member: i,
+        message: "This browser could not save the group's progress, so nothing was sent.",
+      });
       return false;
     }
     notify();
@@ -510,7 +517,12 @@ export function createGroupDeploy(args: {
           persist(l);
           stop(l, { kind: "stopped", member: i, message: `${memberName(i)}: ${describeTxError(error)}` });
         } else {
-          hold(l, i, step.id, `The wallet answered "${describeTxError(error)}", which does not say whether it sent it.`);
+          hold(
+            l,
+            i,
+            step.id,
+            `The wallet answered "${describeTxError(error)}", which does not say whether it sent it.`,
+          );
         }
         return false;
       }
