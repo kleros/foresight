@@ -62,10 +62,7 @@ describe("SessionGrid A5 Resolved group", () => {
   it("groups a resolved session whose resolution date is still ahead", () => {
     render(
       <SessionGrid
-        sessions={[
-          summary("3", "Resolved late talks", FUTURE, true),
-          summary("2", "Open trading talks", FUTURE, false),
-        ]}
+        sessions={[summary("3", "Resolved late talks", FUTURE, true), summary("2", "Open trading talks", FUTURE, false)]}
       />,
     );
 

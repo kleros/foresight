@@ -6,6 +6,7 @@ import { useAccount } from "wagmi";
 import { useLiquidityPools } from "@/features/liquidity/api/getLiquidityPools";
 import { useParentPrices, type ParentPrice } from "@/features/liquidity/api/getParentPrices";
 import type { SessionPools } from "@/features/liquidity/types";
+import { useEstimateStore } from "@/features/predict/stores/estimateStore";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
@@ -14,6 +15,7 @@ import { useSessionLedger, type SessionLedger } from "@/features/sessions/api/ge
 import { useSessionStats } from "@/features/sessions/api/getSessionStats";
 import type { SessionChartData, SessionDetail, SessionPool, SessionStats } from "@/features/sessions/types";
 import { groupOption, groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
+
 
 import { executorAddress } from "@/lib/trade-executor/executor";
 
@@ -644,6 +646,15 @@ describe("the group page reads as one market (A1)", () => {
       (row) => row.querySelector<HTMLElement>("h3 > span[aria-hidden]")!.style.backgroundColor,
     );
     expect(new Set(swatches).size).toBe(4);
+  });
+
+  it("loads saved estimates, as the session page does, before its option rows write any", () => {
+    const rehydrate = vi.spyOn(useEstimateStore.persist, "rehydrate");
+    group("Devcon 8 events", [member("13", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(rehydrate).toHaveBeenCalled();
+    rehydrate.mockRestore();
   });
 
   it("names an untitled group by its event count and noun", () => {
