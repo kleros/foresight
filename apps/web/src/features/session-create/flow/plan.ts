@@ -74,17 +74,14 @@ function batchLabel(batch: ChildConfig[]): string {
   return first === last ? `Create branch ${first}` : `Create branches ${first}-${last}`;
 }
 
-function askedOf(
-  findSession: SessionLookup,
-  ctx: SessionDeployCtx,
-  snap: SessionDeploySnapshot,
-  opts: { maxLag?: number } = {},
-) {
+type AskOpts = Pick<Parameters<SessionLookup>[0], "maxLag" | "branches">;
+
+function askedOf(findSession: SessionLookup, ctx: SessionDeployCtx, snap: SessionDeploySnapshot, opts: AskOpts = {}) {
   return findSession({
     deployer: ctx.deployer,
     metadataUri: requireMetadata(snap),
     since: snap.startedAt,
-    ...(opts.maxLag !== undefined ? { maxLag: opts.maxLag } : {}),
+    ...opts,
   });
 }
 
@@ -241,7 +238,7 @@ export async function witnessSession(
   findSession: SessionLookup,
   ctx: SessionDeployCtx,
   snapshot: SessionDeploySnapshot,
-  opts: { maxLag?: number } = {},
+  opts: AskOpts = {},
 ): Promise<{ snapshot: SessionDeploySnapshot; found: DeployedMarkets } | null> {
   const found = await askedOf(findSession, ctx, snapshot, opts);
   if (!found || nothingIn(found)) return null;

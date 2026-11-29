@@ -37,18 +37,26 @@ export const TEST_TIMEOUT = 30_000;
 export type SentParent = { metadataUri: string; outcomes: string[]; from: Address };
 
 type Call = ReturnType<typeof decodeFunctionData<typeof sessionFactoryAbi>>;
+type FactoryCall = Call["functionName"];
 
 /**
- * A factory that mines what it is sent, and an indexer over what it mined.
- * `holdParent` leaves that decision market's prompt open (1-based) until `approve` or `refuse`.
- * `dropParent` hands back that decision market's hash, which no node knows until `land`.
- * `refuse` decides, per call, whether the wallet declines it once.
+ * A factory that mines what it is sent, and an indexer over what it mined. A batch that does not
+ * continue its session's branches reverts, as the factory's index check does.
  */
 export function groupChain(
   opts: {
+    /** Leaves that decision market's prompt open (1-based) until `approve` or `refuse`. */
     holdParent?: number;
+    /** Leaves that branch batch's prompt open, counted over every member's batches. */
+    holdBatch?: number;
+    /** Hands back that decision market's hash, which no node knows until `land`. */
     dropParent?: number;
-    refuse?: (call: Call["functionName"], ask: number) => boolean;
+    /** Whether the wallet declines that call once. */
+    refuse?: (call: FactoryCall, ask: number) => boolean;
+    /** Throws from the `at`-th send of `call`, mining it first when `broadcast`. */
+    fail?: { call: FactoryCall; at: number; error: Error; broadcast: boolean };
+    /** Mines the `at`-th send of `call` reverted. */
+    revert?: { call: FactoryCall; at: number };
   } = {},
 ) {
   const parents: SentParent[] = [];
@@ -59,6 +67,8 @@ export function groupChain(
   let sends = 0;
   let asks = 0;
   let parentAsks = 0;
+  const callsOf = new Map<FactoryCall, number>();
+  let batchSends = 0;
   let nextSession = 0n;
   let held: { approve: () => void; refuse: () => void } | null = null;
   let dropped: (() => void) | null = null;
@@ -70,14 +80,15 @@ export function groupChain(
   };
 
   let mining: Hash | null = null;
-  const mine = (logs: Parameters<typeof minedReceipt>[0]): Hash => {
+  const mine = (logs: Parameters<typeof minedReceipt>[0], status: "success" | "reverted" = "success"): Hash => {
     const hash = mining ?? nextHash();
-    receipts.set(hash, { ...minedReceipt(logs), transactionHash: hash });
+    receipts.set(hash, { ...minedReceipt(logs), status, transactionHash: hash });
     landed.get(hash)?.();
     return hash;
   };
 
-  function execute(call: Call, from: Address): Hash {
+  function execute(call: Call, from: Address, nth: number): Hash {
+    if (opts.revert?.call === call.functionName && opts.revert.at === nth) return mine([], "reverted");
     if (call.functionName === "deploySession") {
       const [config] = call.args;
       parents.push({ metadataUri: config.metadataUri, outcomes: [...config.parent.outcomes], from });
@@ -101,8 +112,12 @@ export function groupChain(
     }
     if (call.functionName === "deploySessionChildBatch") {
       const [sessionId, children] = call.args;
+      batchSends += 1;
       const session = sessions.get(byId.get(sessionId) ?? "");
-      session?.children.push(...children.map((child) => Number(child.parentOutcomeIndex)));
+      if (!session || Number(children[0]?.parentOutcomeIndex ?? -1n) !== session.children.length) {
+        return mine([], "reverted");
+      }
+      session.children.push(...children.map((child) => Number(child.parentOutcomeIndex)));
       return mine(children.map((child) => childDeployedLog({ sessionId, outcomeIndex: child.parentOutcomeIndex })));
     }
     throw new Error(`The fake factory has no ${call.functionName}.`);
@@ -118,33 +133,40 @@ export function groupChain(
           refused.add(refuseKey);
           throw new Error("User rejected the request.");
         }
+        const nth = (callsOf.get(call.functionName) ?? 0) + 1;
+        callsOf.set(call.functionName, nth);
+        const holdPrompt = () =>
+          new Promise<Hash>((resolve, reject) => {
+            held = {
+              approve: () => {
+                held = null;
+                resolve(execute(call, from, nth));
+              },
+              refuse: () => {
+                held = null;
+                reject(new Error("User rejected the request."));
+              },
+            };
+          });
+        if (opts.fail?.call === call.functionName && opts.fail.at === nth) {
+          if (opts.fail.broadcast) execute(call, from, nth);
+          throw opts.fail.error;
+        }
         if (call.functionName === "openPhasedSession") {
           parentAsks += 1;
           if (parentAsks === opts.dropParent) {
             const hash = nextHash();
             dropped = () => {
               mining = hash;
-              execute(call, from);
+              execute(call, from, nth);
               mining = null;
             };
             return hash;
           }
-          if (parentAsks === opts.holdParent) {
-            return new Promise<Hash>((resolve, reject) => {
-              held = {
-                approve: () => {
-                  held = null;
-                  resolve(execute(call, from));
-                },
-                refuse: () => {
-                  held = null;
-                  reject(new Error("User rejected the request."));
-                },
-              };
-            });
-          }
+          if (parentAsks === opts.holdParent) return holdPrompt();
         }
-        return execute(call, from);
+        if (call.functionName === "deploySessionChildBatch" && nth === opts.holdBatch) return holdPrompt();
+        return execute(call, from, nth);
       },
       waitForReceipt: ({ hash, signal }) => {
         const receipt = receipts.get(hash);
@@ -159,23 +181,33 @@ export function groupChain(
     };
   }
 
+  /** An indexer over `seen`: the chain as it stands, unless a copy of an earlier moment is passed. */
+  const lookupOver =
+    (seen: typeof sessions): SessionLookup =>
+    async ({ deployer, metadataUri }) => {
+      const session = seen.get(metadataUri);
+      if (!session || session.deployer.toLowerCase() !== deployer.toLowerCase()) return null;
+      return {
+        sessionId: session.sessionId,
+        parentMarket: getAddress("0x1111111111111111111111111111111111111111"),
+        childMarkets: session.children.map((outcomeIndex) => ({
+          outcomeIndex,
+          address: childAddress(outcomeIndex + 10),
+        })),
+      } satisfies DeployedMarkets;
+    };
+
   /** An indexer that is never behind. */
-  const lookup: SessionLookup = async ({ deployer, metadataUri }) => {
-    const session = sessions.get(metadataUri);
-    if (!session || session.deployer.toLowerCase() !== deployer.toLowerCase()) return null;
-    return {
-      sessionId: session.sessionId,
-      parentMarket: getAddress("0x1111111111111111111111111111111111111111"),
-      childMarkets: session.children.map((outcomeIndex) => ({
-        outcomeIndex,
-        address: childAddress(outcomeIndex + 10),
-      })),
-    } satisfies DeployedMarkets;
-  };
+  const lookup = lookupOver(sessions);
 
   return {
     gateway,
     lookup,
+    /** An indexer that stays at the chain as it is now. */
+    frozenLookup: () =>
+      lookupOver(
+        new Map([...sessions].map(([uri, session]) => [uri, { ...session, children: [...session.children] }])),
+      ),
     parents,
     /** Whether the held prompt is open. */
     prompting: () => held !== null,
@@ -185,6 +217,7 @@ export function groupChain(
     approve: () => held?.approve(),
     refuse: () => held?.refuse(),
     sent: () => sends,
+    batchSends: () => batchSends,
   };
 }
 

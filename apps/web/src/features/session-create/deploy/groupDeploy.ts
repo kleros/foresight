@@ -110,12 +110,17 @@ function checkPartition(parts: SplitPart[]): void {
   });
 }
 
-function holdMessage(hold: GroupHold): string {
+function holdMessage(hold: GroupHold, error: FlowError | undefined): string {
   const member = memberOfStep(hold.stepId);
   const which = member ? `Session ${member.index + 1}` : "A session";
-  return hold.kind === "unknown"
-    ? `${which}'s wallet prompt was open when the page closed. Reject that prompt in your wallet if it is still open, then continue: the indexer is asked first, so a session that landed is not deployed again.`
-    : `${which}'s transaction is not known to the network. Continuing asks the indexer first, then signs it again.`;
+  switch (hold.kind) {
+    case "unknown":
+      return `${which}'s wallet prompt was open when the page closed. Reject that prompt in your wallet if it is still open, then continue: the indexer is asked first, so a session that landed is not deployed again.`;
+    case "dropped":
+      return `${which}'s transaction is not known to the network. Continuing asks the indexer first, then signs it again.`;
+    case "uncertain":
+      return `${which}'s wallet returned an error that does not say whether it sent the transaction${error ? `: ${error.message}` : "."} Continuing asks the indexer first, so a session that landed is not deployed again.`;
+  }
 }
 
 const settled = (step: StepSummary) => step.outcome.status === "confirmed" || step.outcome.status === "skipped";
@@ -184,9 +189,17 @@ export function createGroupDeploy(args: {
       }
       const run = orchestrator.getRun();
       if (run && !sameCtx(live, run.ctx)) throw new GroupSendRefused(wrongWallet(run.ctx));
+      const mine = token;
+      const asked = inFlightEntry(run?.steps ?? []);
       openPrompts += 1;
       try {
         return await args.gateway.sendTransaction(tx, opts);
+      } catch (error) {
+        // Only a decline proves nothing was broadcast.
+        if (mine === token && asked && orchestrator.getRun() && classifyTxError(error) !== "rejected") {
+          holdUnanswered(asked.stepId);
+        }
+        throw error;
       } finally {
         openPrompts -= 1;
         if (openPrompts === 0 && letGoWhenFree) letGo();
@@ -201,7 +214,22 @@ export function createGroupDeploy(args: {
     },
   };
 
-  const hooks = createGroupHooks({ findSession });
+  /**
+   * The orchestrator applies a rejected lookup to whichever run is open when it settles,
+   * so one begun before a reset or dispose never settles.
+   */
+  const lookup: SessionLookup | undefined =
+    findSession &&
+    ((query) => {
+      const mine = token;
+      const never = () => new Promise<never>(() => {});
+      return findSession(query).then(
+        (found) => (mine === token ? found : never()),
+        (error: unknown) => (mine === token ? Promise.reject(error) : never()),
+      );
+    });
+
+  const hooks = createGroupHooks({ findSession: lookup });
 
   const orchestrator = createTxOrchestrator<GroupDeploySnapshot, SessionDeployCtx>({
     adapterId: "session-create-group",
@@ -232,12 +260,11 @@ export function createGroupDeploy(args: {
     return "pending";
   }
 
+  /** Every stop is retryable: members already on chain are settled, and only a press resumes a failed run. */
   function runFailure(source: Run | Stored): DeployFailure | undefined {
-    if (source.snapshot.hold) return { message: holdMessage(source.snapshot.hold), retryable: true };
-    if (source.status === "failed") return { message: source.error.message, retryable: false, hash: source.error.hash };
-    if (source.status === "paused" && source.error) {
-      return { message: source.error.message, retryable: true, hash: source.error.hash };
-    }
+    const error = source.status === "paused" || source.status === "failed" ? source.error : undefined;
+    if (source.snapshot.hold) return { message: holdMessage(source.snapshot.hold, error), retryable: true };
+    if (error) return { message: error.message, retryable: true, hash: error.hash };
     return undefined;
   }
 
@@ -370,7 +397,7 @@ export function createGroupDeploy(args: {
     if (mine !== token) return;
     let steps;
     try {
-      steps = planGroupDeploy(snapshot, { now: now(), findSession, initial: true });
+      steps = planGroupDeploy(snapshot, { now: now(), findSession: lookup, initial: true });
     } catch (error) {
       preparing = false;
       report({ message: describeTxError(error), retryable: false });
@@ -409,8 +436,8 @@ export function createGroupDeploy(args: {
         }
       }
       const after = orchestrator.getRun();
-      if (findSession && after && after.snapshot.members[index]?.sessionId === undefined) {
-        const seen = await witnessSession(findSession, after.ctx, after.snapshot.members[index]!).catch(() => null);
+      if (lookup && after && after.snapshot.members[index]?.sessionId === undefined) {
+        const seen = await witnessSession(lookup, after.ctx, after.snapshot.members[index]!).catch(() => null);
         if (mine !== token) return false;
         if (seen) orchestrator.updateSnapshot(patchMember(index, seen.snapshot), { source: "adapter" });
       }
@@ -436,6 +463,14 @@ export function createGroupDeploy(args: {
     );
   }
 
+  function holdUnanswered(stepId: string) {
+    try {
+      setHold({ stepId, kind: "uncertain" });
+    } catch {
+      // The step is still stored awaiting a signature, which a reload holds as well.
+    }
+  }
+
   /** Lets go of a restored run whose checks failed, leaving its record for the next attempt. */
   function abandonRestore(error: unknown) {
     orchestrator.dispose();
@@ -448,7 +483,7 @@ export function createGroupDeploy(args: {
     try {
       orchestrator.restore({
         flowId,
-        steps: planGroupDeploy(stored.snapshot, { now: now(), findSession, initial: false }),
+        steps: planGroupDeploy(stored.snapshot, { now: now(), findSession: lookup, initial: false }),
       });
     } catch (error) {
       blocked = describeTxError(error);
@@ -486,36 +521,38 @@ export function createGroupDeploy(args: {
     }
 
     if (!(await witnessMissing(mine))) return;
-    await decide(mine);
+    await decide(mine, false);
   }
 
-  async function decide(mine: number) {
+  /** @param pressed whether the creator asked to continue: only a press resumes a failed run. */
+  async function decide(mine: number, pressed: boolean) {
     const run = orchestrator.getRun();
     if (mine !== token || !run) return;
-    if (run.status === "failed" || run.snapshot.hold) {
+    if (run.snapshot.hold || (run.status === "failed" && !pressed)) {
       notify();
       return;
     }
-    if (run.status === "paused") await orchestrator.resume();
+    if (run.status === "paused" || run.status === "failed") await orchestrator.resume();
   }
 
   /**
    * Whether a held member may be signed again: asked of an indexer with no lag,
-   * since the held transaction may be in the newest block. Folds in a session found.
+   * since the held transaction may be in the newest block. Folds in what it found.
    */
   async function heldIsClear(mine: number, hold: GroupHold): Promise<boolean> {
     const member = memberOfStep(hold.stepId);
     const run = orchestrator.getRun();
-    const opens = member?.inner === STEP_ID.parent || member?.inner === STEP_ID.atomic;
     const held = member && run?.snapshot.members[member.index];
-    if (!findSession || !opens || !run || !held || held.sessionId !== undefined) return true;
+    if (!lookup || !run || !held) return true;
+    const opens = member.inner === STEP_ID.parent || member.inner === STEP_ID.atomic;
+    if (opens && held.sessionId !== undefined) return true;
     let seen;
     try {
-      seen = await witnessSession(findSession, run.ctx, held, { maxLag: 0 });
+      seen = await witnessSession(lookup, run.ctx, held, { maxLag: 0, branches: !opens });
     } catch (error) {
       if (mine === token) {
         report({
-          message: `Session ${member.index + 1} may have landed while the page was closed, and the indexer cannot tell yet. ${describeTxError(error)}`,
+          message: `Session ${member.index + 1} may have landed, and the indexer cannot tell yet. ${describeTxError(error)}`,
           retryable: true,
         });
       }
@@ -528,7 +565,7 @@ export function createGroupDeploy(args: {
 
   async function continueRun(mine: number) {
     const run = orchestrator.getRun();
-    if (run?.status !== "paused") return;
+    if (run?.status !== "paused" && run?.status !== "failed") return;
     report(undefined);
     const hold = run.snapshot.hold;
     if (hold) {
@@ -536,7 +573,7 @@ export function createGroupDeploy(args: {
       setHold(undefined);
     }
     if (!(await witnessMissing(mine))) return;
-    await decide(mine);
+    await decide(mine, true);
   }
 
   function startOrRecover(mine: number) {
@@ -556,9 +593,13 @@ export function createGroupDeploy(args: {
           const stored = store.load<GroupDeploySnapshot, SessionDeployCtx>(flowId);
           if (!stored) return prepare(mine);
           await recover(mine, stored);
-          // The stored hold was on screen when this was pressed, so the press continues past it.
-          const held = orchestrator.getRun()?.snapshot.hold;
-          if (mine !== token || !held || held.stepId !== stored.snapshot.hold?.stepId) return;
+          // The stored stop was on screen when this was pressed, so the press continues past it.
+          const live = orchestrator.getRun();
+          const held = live?.snapshot.hold;
+          const shown = held
+            ? held.stepId === stored.snapshot.hold?.stepId
+            : stored.status === "failed" && live?.status === "failed";
+          if (mine !== token || !live || !shown) return;
         }
         await continueRun(mine);
       });

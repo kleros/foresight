@@ -28,7 +28,7 @@ import { DEPLOYER } from "../../flow/__tests__/support/chainLogs";
 import { NOW_MS } from "../../flow/__tests__/support/deployFixtures";
 import { fakeIpfs } from "../../flow/__tests__/support/ipfs";
 import type { GroupDeploySnapshot } from "../../flow/groupPlan";
-import type { SessionDeployCtx } from "../../flow/types";
+import type { SessionDeployCtx, SessionLookup } from "../../flow/types";
 import type { SplitPart } from "../../utils/splitDraft";
 import { wrongWallet, type GroupDeployDriver } from "../groupDeploy";
 import { createIndexerSessionLookup } from "../sessionLookup";
@@ -480,17 +480,18 @@ describe("A group let go of while its documents upload", () => {
   );
 });
 
-/** The real indexer lookup over the fake chain, one block behind a head of 100 until `catchUp`. */
+/**
+ * The real indexer lookup over the fake chain. Behind, one block under a head of 100, it answers
+ * from the chain as it was when it fell behind. It starts behind an empty chain.
+ */
 function laggingIndexer(chain: ReturnType<typeof groupChain>) {
-  let behind = true;
+  let behind: SessionLookup | null = chain.frozenLookup();
   const fetch = (async (_document: unknown, variables?: { [key: string]: unknown }) => {
-    const found = behind
-      ? null
-      : await chain.lookup({
-          deployer: variables?.deployer as `0x${string}`,
-          metadataUri: String(variables?.metadataUri),
-          since: 0,
-        });
+    const found = await (behind ?? chain.lookup)({
+      deployer: variables?.deployer as `0x${string}`,
+      metadataUri: String(variables?.metadataUri),
+      since: 0,
+    });
     return {
       Session: found
         ? [
@@ -511,7 +512,8 @@ function laggingIndexer(chain: ReturnType<typeof groupChain>) {
   }) as GraphqlFetch;
   return {
     lookup: createIndexerSessionLookup(fetch, () => Promise.resolve(100n)),
-    catchUp: () => void (behind = false),
+    catchUp: () => void (behind = null),
+    fallBehind: () => void (behind = chain.frozenLookup()),
   };
 }
 
@@ -637,6 +639,266 @@ describe("A receipt read for a group that Start over discarded", () => {
       expect(chain.parents.slice(3).every((p) => !old.has(p.metadataUri))).toBe(true);
       // Seven for the old group's parents and batches, nine for the new group's.
       expect(chain.sent()).toBe(16);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+const TIMED_OUT = new Error("The request timed out.");
+const INTERNAL_RPC = Object.assign(new Error("Internal JSON-RPC error."), { code: -32603 });
+const UNCLASSIFIED = new Error("Something went wrong in the wallet.");
+const NO_FUNDS = Object.assign(
+  new Error("The total cost (gas * gas fee + value) of executing this transaction exceeds the balance of the account."),
+  { name: "InsufficientFundsError" },
+);
+
+describe("A member whose send fails after the wallet broadcast it, with the indexer one block behind", () => {
+  it.each([
+    { name: "a timeout, continued in the same tab", error: TIMED_OUT, reload: false },
+    { name: "an internal RPC error, continued after a reload", error: INTERNAL_RPC, reload: true },
+    { name: "an unclassified error, continued in the same tab", error: UNCLASSIFIED, reload: false },
+    { name: "an unclassified error, continued after a reload", error: UNCLASSIFIED, reload: true },
+  ])(
+    "is held until the indexer catches up, then deploys three parents for three: $name",
+    async ({ error, reload }) => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain({ fail: { call: "openPhasedSession", at: 3, error, broadcast: true } });
+      const indexer = laggingIndexer(chain);
+      let driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: indexer.lookup });
+
+      driver.start();
+      await settle(driver, "halted");
+      expect(chain.parents).toHaveLength(3);
+      expect(driver.getProgress()).toMatchObject({ held: "uncertain", failure: { retryable: true } });
+      expect(driver.getProgress().failure?.message).toContain(error.message);
+
+      if (reload) {
+        driver.dispose();
+        driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: indexer.lookup });
+        expect(driver.getProgress()).toMatchObject({ stage: "halted", held: "uncertain" });
+      }
+
+      const sent = chain.sent();
+      driver.retry();
+      await settle(driver, "halted");
+      expect(driver.getProgress()).toMatchObject({
+        held: "uncertain",
+        failure: { retryable: true, message: expect.stringMatching(/1 blocks behind/) },
+      });
+      expect(chain.sent()).toBe(sent);
+
+      indexer.catchUp();
+      driver.retry();
+      await settle(driver, "complete");
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+const NO_FUNDS_AT_3 = { fail: { call: "openPhasedSession" as const, at: 3, error: NO_FUNDS, broadcast: false } };
+const REVERT_AT_3 = { revert: { call: "openPhasedSession" as const, at: 3 } };
+
+describe("A group whose third member fails for good after two landed", () => {
+  it.each([
+    { name: "a send refused for funds, in the same tab", chain: NO_FUNDS_AT_3, reload: undefined },
+    { name: "a send refused for funds, pressed after a reload", chain: NO_FUNDS_AT_3, reload: "press" as const },
+    { name: "a send refused for funds, reopened after a reload", chain: NO_FUNDS_AT_3, reload: "start" as const },
+    { name: "a reverted decision market, in the same tab", chain: REVERT_AT_3, reload: undefined },
+    { name: "a reverted decision market, pressed after a reload", chain: REVERT_AT_3, reload: "press" as const },
+    { name: "a reverted decision market, reopened after a reload", chain: REVERT_AT_3, reload: "start" as const },
+  ])(
+    "offers Try again and deploys only the third on one press: $name",
+    async ({ chain: failing, reload }) => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain(failing);
+      let driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: chain.lookup });
+
+      driver.start();
+      await settle(driver, "halted");
+      expect(chain.parents).toHaveLength(2);
+      expect(driver.getProgress().failure?.retryable).toBe(true);
+      expect(driver.getProgress().members.map((m) => m.state)).toEqual(["success", "success", "error"]);
+
+      if (reload) {
+        driver.dispose();
+        driver = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: chain.lookup });
+        expect(driver.getProgress()).toMatchObject({ stage: "halted", failure: { retryable: true } });
+      }
+      if (reload === "start") {
+        // Reopening the stored group shows its stop and signs nothing until asked.
+        const sent = chain.sent();
+        driver.start();
+        await settle(driver, "halted");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(chain.sent()).toBe(sent);
+        expect(driver.getProgress().failure?.retryable).toBe(true);
+      }
+
+      driver.retry();
+      await settle(driver, "complete");
+      expectThreeForThree(chain, ipfs);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+describe("A held branch batch whose transaction landed while the indexer is one block behind", () => {
+  it(
+    "stays held until the indexer can answer, then sends no batch twice",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      // Member 3's first batch is the fifth.
+      const chain = groupChain({ holdBatch: 5 });
+      const indexer = laggingIndexer(chain);
+      indexer.catchUp();
+      const lock = sharedLock();
+      const a = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: indexer.lookup,
+        ownership: lock.tab("a"),
+      });
+      a.start();
+      await vi.waitFor(() => expect(chain.prompting()).toBe(true), SETTLE);
+      indexer.fallBehind();
+      a.dispose();
+      lock.close("a");
+      // Approved after the page went: on chain, with no hash saved.
+      chain.approve();
+      expect(chain.batchSends()).toBe(5);
+
+      const b = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: indexer.lookup,
+        ownership: lock.tab("b"),
+      });
+      b.start();
+      await settle(b, "halted");
+      expect(b.getProgress().held).toBe("unknown");
+
+      b.retry();
+      await settle(b, "halted");
+      expect(b.getProgress()).toMatchObject({
+        held: "unknown",
+        failure: { retryable: true, message: expect.stringMatching(/1 blocks behind/) },
+      });
+      expect(chain.batchSends()).toBe(5);
+
+      indexer.catchUp();
+      b.retry();
+      await settle(b, "complete");
+      expectThreeForThree(chain, ipfs);
+      expect(chain.batchSends()).toBe(6);
+    },
+    TEST_TIMEOUT,
+  );
+});
+
+/** Where each decision market sits, read off its document. */
+function parentPlaces(chain: ReturnType<typeof groupChain>, ipfs: ReturnType<typeof fakeIpfs>): string[] {
+  return chain.parents.map((parent) => {
+    const group = (ipfs.stored.get(parent.metadataUri) as Partial<SessionMetadataDocument> | undefined)?.group;
+    return `${group?.key}#${group?.index}`;
+  });
+}
+
+/** The first lookup stays open until `fail`; every later one asks the chain. */
+function firstLookupOpen(chain: ReturnType<typeof groupChain>) {
+  let fail: (error: Error) => void = () => {};
+  let asked = false;
+  const lookup: SessionLookup = (query) => {
+    if (asked) return chain.lookup(query);
+    asked = true;
+    return new Promise((_, reject) => (fail = reject));
+  };
+  return { lookup, asked: () => asked, fail: (error: Error) => fail(error) };
+}
+
+describe("A lookup begun for a group that Start over discarded", () => {
+  it(
+    "keeps the next group's broadcast decision market when it fails, so a reload deploys three for three",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      // The new group's first decision market is handed out unmined, so its step waits on the hash.
+      const chain = groupChain({ dropParent: 1 });
+      const open = firstLookupOpen(chain);
+      let key = "key-a";
+      const before = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: open.lookup,
+        partition: () => partition(key),
+      });
+      before.start();
+      await vi.waitFor(() => expect(open.asked()).toBe(true), SETTLE);
+      before.reset();
+      await vi.waitFor(
+        () => expect(before.getProgress()).toMatchObject({ stage: "idle", members: [], busy: false }),
+        SETTLE,
+      );
+
+      key = "key-b";
+      before.start();
+      await vi.waitFor(() => expect(chain.droppedOut()).toBe(true), SETTLE);
+      open.fail(new Error("fetch failed"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      before.dispose();
+
+      const after = groupDriver({ gateway: chain.gateway(), storage, ipfs, findSession: chain.lookup });
+      after.start();
+      await settle(after, "halted");
+      expect(after.getProgress().held).toBe("dropped");
+      expect(chain.parents).toHaveLength(0);
+
+      chain.land();
+      after.retry();
+      await settle(after, "complete");
+      expect(parentPlaces(chain, ipfs)).toEqual(["key-b#0", "key-b#1", "key-b#2"]);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "leaves the next group complete and out of storage when it fails after that group finished",
+    async () => {
+      const storage = createMemoryStorage();
+      const ipfs = fakeIpfs();
+      const chain = groupChain();
+      const open = firstLookupOpen(chain);
+      let key = "key-a";
+      const driver = groupDriver({
+        gateway: chain.gateway(),
+        storage,
+        ipfs,
+        findSession: open.lookup,
+        partition: () => partition(key),
+      });
+      driver.start();
+      await vi.waitFor(() => expect(open.asked()).toBe(true), SETTLE);
+      driver.reset();
+      await vi.waitFor(
+        () => expect(driver.getProgress()).toMatchObject({ stage: "idle", members: [], busy: false }),
+        SETTLE,
+      );
+
+      key = "key-b";
+      driver.start();
+      await settle(driver, "complete");
+      open.fail(new Error("fetch failed"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(driver.getProgress().stage).toBe("complete");
+      expect(storage.keys()).toEqual([]);
+      expect(parentPlaces(chain, ipfs)).toEqual(["key-b#0", "key-b#1", "key-b#2"]);
     },
     TEST_TIMEOUT,
   );

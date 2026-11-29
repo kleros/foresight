@@ -116,4 +116,6 @@ export type SessionLookup = (args: {
   since: number;
   /** Blocks the answerer may trail the chain by and still be believed about a null. */
   maxLag?: number;
+  /** Holds a match to `maxLag` too, for a caller that reads its branches: they land after the session. */
+  branches?: boolean;
 }) => Promise<DeployedMarkets | null>;

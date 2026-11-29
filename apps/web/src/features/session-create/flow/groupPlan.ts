@@ -8,11 +8,14 @@ import type { SessionDeployCtx, SessionDeploySnapshot, SessionLookup } from "./t
  * back in one run, each step lensed onto its member's snapshot.
  */
 
-/** A member whose wallet prompt may have been approved after its page closed. */
+/** A member whose transaction may be on chain with no hash or receipt to show it. */
 export type GroupHold = {
   stepId: string;
-  /** `unknown`: a prompt was open. `dropped`: a broadcast hash no node knows. */
-  kind: "unknown" | "dropped";
+  /**
+   * `unknown`: a prompt was open when the page closed. `dropped`: a broadcast hash no node knows.
+   * `uncertain`: the wallet's send failed with an error that does not rule out a broadcast.
+   */
+  kind: "unknown" | "dropped" | "uncertain";
 };
 
 export type GroupDeploySnapshot = {

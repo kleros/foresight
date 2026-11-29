@@ -10,7 +10,8 @@ import type { DeployedMarkets, SessionLookup } from "../flow/types";
  * Whether a session already exists, answered by the indexer.
  *
  * An indexer that is behind has not seen a session that exists, so a null it
- * cannot stand behind is thrown instead. A match is returned at any lag.
+ * cannot stand behind is thrown instead. A match is returned at any lag, unless
+ * its branches are asked for.
  */
 
 /**
@@ -79,15 +80,16 @@ function assertCaughtUp(metadata: SessionByMetadataQuery["chain_metadata"], head
   }
 }
 
-/** @param chainHead read only when the indexer reports no session. */
+/** @param chainHead read only for a null, or for a match asked for its branches. */
 export function createIndexerSessionLookup(fetch: GraphqlFetch, chainHead: () => Promise<bigint>): SessionLookup {
-  return async ({ deployer, metadataUri, since, maxLag = ACCEPTABLE_LAG }) => {
+  return async ({ deployer, metadataUri, since, maxLag = ACCEPTABLE_LAG, branches = false }) => {
     const result = await askIndexer(() =>
       fetch(SESSION_BY_METADATA, { deployer: deployer.toLowerCase(), metadataUri, since: String(since) }),
     );
 
     const session = result.Session[0];
     if (session) {
+      if (branches) assertCaughtUp(result.chain_metadata, Number(await chainHead()), maxLag);
       return {
         sessionId: BigInt(session.sessionId),
         parentMarket: getAddress(session.parentMarket),
