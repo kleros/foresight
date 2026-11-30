@@ -358,6 +358,32 @@ describe("the group page leads and ranks each member's decision prices within th
     for (const row of rows) expect(within(row).getByText("Not trading")).toBeTruthy();
   });
 
+  it("marks no leader in a resolved member, whose result decides the question", () => {
+    const resolved = member("51", 2, {
+      parent: {
+        resolved: true,
+        invalid: false,
+        winningOutcomes: [1],
+        payoutNumerators: [0n, 1n, 0n],
+        payoutDenominator: 1n,
+      },
+    });
+    resolved.prices = [
+      { outcomeIndex: 0, price: 0.8, liquidity: WAD },
+      { outcomeIndex: 1, price: 0.1, liquidity: WAD },
+    ];
+    const open = member("52", 2);
+    open.prices = [
+      { outcomeIndex: 0, price: 0.3, liquidity: WAD },
+      { outcomeIndex: 1, price: 0.6, liquidity: WAD },
+    ];
+    group("Devcon 8 events", [resolved, open]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    for (const row of events("51")) expect(within(row).queryByText("Leads this question")).toBeNull();
+    expect(within(events("52")[0]!).getByText("Leads this question")).toBeTruthy();
+  });
+
   it("does not flag a pool with 1 wei of liquidity as having none", () => {
     group("Devcon 8 events", [member("49", 2, { liquidity: 1n })]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);

@@ -211,6 +211,7 @@ export function MemberEvents({
                     prices.data?.find((price) => price.outcomeIndex === option.outcomeIndex)?.liquidity === 0n
                   }
                   closed={closed}
+                  resolved={status === "resolved"}
                   pending={!pricesFailed && priced === undefined}
                   symbol={detail.collateralSymbol}
                 />
@@ -227,18 +228,21 @@ function Decision({
   decision,
   illiquid,
   closed,
+  resolved,
   pending,
   symbol,
 }: {
   decision: DecisionRow | undefined;
   illiquid: boolean;
   closed: boolean;
+  /** A result decides the question; the price leader no longer does. */
+  resolved: boolean;
   pending: boolean;
   symbol: string | null;
 }) {
   return (
     <>
-      {decision?.leading ? <StatusChip tone="done" label="Leads this question" /> : null}
+      {decision?.leading && !resolved ? <StatusChip tone="done" label="Leads this question" /> : null}
       {illiquid ? <Flag>No liquidity</Flag> : null}
       {closed ? <Flag>Not trading</Flag> : null}
       <span
