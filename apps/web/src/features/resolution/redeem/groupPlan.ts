@@ -36,13 +36,15 @@ export interface GroupRedeemMemberPlan {
   waiting: number[];
   /** sDAI base units. */
   payout: bigint;
+  /** This member's calls as one `batchExecute` on the trade wallet, sent on its own (A4); null when it redeems nothing. */
+  tx: FlowTx | null;
 }
 
 export interface GroupRedeemPlan {
   /** One per member, in member order. */
   members: GroupRedeemMemberPlan[];
   payout: bigint;
-  /** One `batchExecute` on the trade wallet; null when nothing is redeemable. */
+  /** Every member's calls in one `batchExecute`; null when nothing is redeemable. */
   tx: FlowTx | null;
 }
 
@@ -71,7 +73,7 @@ function sharedBudget(members: readonly GroupRedeemMember[]): RedeemBudget {
   };
 }
 
-/** What the trade wallet can redeem now across a group's members (oracle R10, R11), in one batch. */
+/** What the trade wallet can redeem now across a group's members (oracle R10, R11), as one batch per member. */
 export function planGroupTradeWalletRedeem({ chainId, owner, members }: GroupTradeWalletRedeemInput): GroupRedeemPlan {
   const factory = tradeExecutorFactoryAddress(chainId);
   const anyResolved = members.some(({ resolution }) => resolution.parent.resolved);
@@ -80,6 +82,8 @@ export function planGroupTradeWalletRedeem({ chainId, owner, members }: GroupTra
   }
 
   const budget = sharedBudget(members);
+  const batch = (calls: ExecutorCall[]) =>
+    factory && calls.length > 0 ? batchExecuteTx(executorAddress(factory, owner), calls) : null;
   const calls: ExecutorCall[] = [];
   const plans = members.map(({ sessionId, ...each }): GroupRedeemMemberPlan => {
     const planned = planRedeemCalls({ ...each, chainId, owner }, budget);
@@ -90,12 +94,9 @@ export function planGroupTradeWalletRedeem({ chainId, owner, members }: GroupTra
       parts: planned.parts,
       waiting: planned.waiting,
       payout: sum(planned.parts.map(({ payout }) => payout)),
+      tx: batch(planned.calls),
     };
   });
 
-  return {
-    members: plans,
-    payout: sum(plans.map(({ payout }) => payout)),
-    tx: factory && calls.length > 0 ? batchExecuteTx(executorAddress(factory, owner), calls) : null,
-  };
+  return { members: plans, payout: sum(plans.map(({ payout }) => payout)), tx: batch(calls) };
 }
