@@ -12,6 +12,7 @@ import { optionNoun } from "@/features/sessions/utils/optionNoun";
 import { statusChip } from "@/features/sessions/utils/statusChip";
 import { resolutionOpened } from "@/features/sessions/utils/toSessionDetail";
 
+import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusChip } from "@/components/ui/StatusChip";
 
 import ChartIcon from "@/assets/svg/chart-bar.svg";
@@ -21,16 +22,16 @@ import VolumeIcon from "@/assets/svg/tag-category.svg";
 import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 import { formatEstimate } from "@/utils/formatEstimate";
 
+import { splitDescriptions } from "./descriptions";
 import type { GroupTotals, TotalsPart } from "./memberFigures";
 
-/** The group's one header, laid out as a session page's: title, figures, then the card with its status. */
+/** The group's one header, laid out as a session page's: title, figures, then the card with its status and questions. */
 export function GroupHeader({
   title,
   status,
   members,
   memberCount,
   totals,
-  connected,
   redeem,
 }: {
   /** Undefined until the members it falls back on are read. */
@@ -40,7 +41,6 @@ export function GroupHeader({
   members: readonly SessionDetail[];
   memberCount: number;
   totals: GroupTotals;
-  connected: boolean;
   /** The group's Redeem control, which renders nothing until a member resolves. */
   redeem?: ReactNode;
 }) {
@@ -51,6 +51,15 @@ export function GroupHeader({
   const events = members.reduce((sum, member) => sum + member.outcomeCount, 0);
   const noun = optionNoun(members[0]?.itemNamePlural ?? null);
   const { market, symbol } = totals;
+  const description = splitDescriptions(allRead ? members.map((member) => member.description) : []);
+  // members asking one question show it once, with the first of their own descriptions
+  const asked = allRead
+    ? members.flatMap((member, index) =>
+        members.findIndex((each) => each.question === member.question) === index
+          ? [{ question: member.question, own: description.own[index] ?? null }]
+          : [],
+      )
+    : [];
 
   return (
     <header className="flex flex-col gap-4">
@@ -102,7 +111,15 @@ export function GroupHeader({
           ) : (
             <div className="fs-skeleton h-6 w-24" aria-busy />
           )}
-          <YourTrades part={totals.visitor} symbol={symbol} connected={connected} />
+          {description.shared ? (
+            <p className="text-fs-text-secondary text-sm leading-relaxed">{description.shared}</p>
+          ) : null}
+          {asked.map(({ question, own }) => (
+            <div key={question} className="flex flex-col gap-1">
+              <h2 className="text-fs-text-primary text-lg font-semibold text-pretty">{question}</h2>
+              {own ? <p className="text-fs-text-secondary text-sm leading-relaxed">{own}</p> : null}
+            </div>
+          ))}
           {/* hidden while empty, as the session page's row is when Redeem renders nothing */}
           <div className="border-fs-border flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 empty:hidden">
             {redeem}
@@ -127,35 +144,41 @@ const NOT_READ: Record<Exclude<TotalsPart["state"], "read">, string> = {
   none: "You have not traded in this group.",
 };
 
-function YourTrades({ part, symbol, connected }: { part: TotalsPart; symbol: string | null; connected: boolean }) {
+/** The visitor's trades across the group, where the session page shows its trades: under Predict. */
+export function YourTrades({
+  part,
+  symbol,
+  connected,
+}: {
+  part: TotalsPart;
+  symbol: string | null;
+  connected: boolean;
+}) {
   return (
-    <section aria-label="Your trades" className="border-fs-border flex min-w-0 flex-col gap-2 border-t pt-3">
-      <h2 className="type-label text-fs-text-secondary">Your trades</h2>
-      {!connected ? (
-        <p className="text-fs-text-secondary text-sm">Connect a wallet to see your trades.</p>
-      ) : part.state === "read" ? (
-        <>
-          <dl className="flex flex-wrap gap-x-6 gap-y-2">
-            <Figure label="Put in">{approxCollateral(part.amounts.cost, symbol)}</Figure>
-            <Figure label="Positions">{approxCollateral(part.amounts.positions, symbol)}</Figure>
-            <Figure label="P&L" className={toneOf(part.amounts.pnl)}>
-              {signed(part.amounts.pnl, symbol)}
-            </Figure>
-          </dl>
-          <p className="type-caption text-fs-text-secondary">
-            Open questions: held tokens at pool prices. Resolved: what they pay.
-          </p>
-          {part.partial ? (
-            <p className="type-caption text-fs-text-secondary">
-              Leaves out what could not be valued yet: a side with no pool price, or a result still to come.
-            </p>
-          ) : null}
-        </>
-      ) : part.state === "unread" ? (
-        <div className="fs-skeleton h-10" aria-busy aria-label={NOT_READ.unread} />
-      ) : (
-        <p className="text-fs-text-secondary text-sm">{NOT_READ[part.state]}</p>
-      )}
+    <section aria-label="Your trades">
+      <SectionCard className="flex min-w-0 flex-col gap-2 p-4 md:px-8">
+        <h2 className="text-fs-text-primary text-base font-semibold">Your trades</h2>
+        {!connected ? (
+          <p className="text-fs-text-secondary text-sm">Connect a wallet to see your trades.</p>
+        ) : part.state === "read" ? (
+          <>
+            <dl className="flex flex-wrap gap-x-6 gap-y-2">
+              <Figure label="Put in">{approxCollateral(part.amounts.cost, symbol)}</Figure>
+              <Figure label="Positions">{approxCollateral(part.amounts.positions, symbol)}</Figure>
+              <Figure label="P&L" className={toneOf(part.amounts.pnl)}>
+                {signed(part.amounts.pnl, symbol)}
+              </Figure>
+            </dl>
+            {part.partial ? (
+              <p className="type-caption text-fs-text-secondary">Leaves out what could not be valued yet.</p>
+            ) : null}
+          </>
+        ) : part.state === "unread" ? (
+          <div className="fs-skeleton h-10" aria-busy aria-label={NOT_READ.unread} />
+        ) : (
+          <p className="text-fs-text-secondary text-sm">{NOT_READ[part.state]}</p>
+        )}
+      </SectionCard>
     </section>
   );
 }

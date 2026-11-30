@@ -36,8 +36,10 @@ interface OptionCardProps {
   result?: OptionResult;
   /** The visitor's realised P&L in the option; undefined where there is none to show. */
   pnl?: PnlFigures;
-  /** Figures shown in the title row before its end mark, such as a group's decision price. */
+  /** Flags shown in the title row before its end mark, such as a group's leader chip. */
   aside?: ReactNode;
+  /** Figures shown in the open panel under the slider, such as a group's decision price. */
+  details?: ReactNode;
 }
 
 interface ResultLabel {
@@ -81,6 +83,7 @@ export function OptionCard({
   result,
   pnl,
   aside,
+  details,
 }: OptionCardProps) {
   const value = useEstimate(parentMarket, option.market);
   const setEstimate = useEstimateStore((state) => state.setEstimate);
@@ -129,6 +132,7 @@ export function OptionCard({
         ) : (
           <p className="type-caption text-fs-text-secondary">{"This option's range could not be read."}</p>
         )}
+        {details}
         {position ? (
           <PositionRow
             scale={option}

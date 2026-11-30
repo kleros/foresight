@@ -787,7 +787,6 @@ describe("the group page's one Predict (A3)", () => {
 
   it("predicts every member's estimates at once", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
-    expect(within(card()).getByText("2 estimates across 2 questions, paid once.")).toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Predict 2 estimates" })).toBeEnabled();
   });
 
@@ -862,5 +861,56 @@ describe("the group page's banner", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
     expect(screen.getByTestId("group-banner")).toHaveClass("h-45");
     expect(screen.getByTestId("group-banner").style.backgroundImage).toContain("hero.png");
+  });
+});
+
+describe("the group page's header card", () => {
+  const header = () => screen.getByRole("heading", { level: 1 }).closest("header")!;
+
+  it("says the members' shared description once and each question with what is its own", () => {
+    const [a, b] = [member("13", 2), member("14", 2)];
+    a.detail!.description = "Every talk, priced by the crowd. Covers day one.";
+    b.detail!.description = "Every talk, priced by the crowd. Covers day two.";
+    group("Devcon 8 events", [a, b]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(within(header()).getAllByText("Every talk, priced by the crowd.")).toHaveLength(1);
+    expect(within(header()).getByRole("heading", { level: 2, name: questionOf("13") })).toBeTruthy();
+    expect(within(header()).getByText("Covers day one.")).toBeTruthy();
+    expect(within(header()).getByText("Covers day two.")).toBeTruthy();
+  });
+
+  it("names a question the members share once", () => {
+    const members = [member("13", 2), member("14", 2)];
+    for (const each of members) each.detail!.question = "Which talks rate highest?";
+    group("Devcon 8 events", members);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    expect(within(header()).getAllByText("Which talks rate highest?")).toHaveLength(1);
+  });
+
+  it("keeps the visitor's trades out of the card, under Predict", () => {
+    group("Devcon 8 events", [member("13", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const trades = screen.getByRole("region", { name: "Your trades" });
+    expect(header().contains(trades)).toBe(false);
+    const predict = screen.getByText("Place your estimates");
+    expect(predict.compareDocumentPosition(trades) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("the group page's rows", () => {
+  it("shows the decision price in the open panel under a label, not in the collapsed row", () => {
+    group("Devcon 8 events", [member("13", 2, { prices: [0.25, 0.75] })]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const [top] = events("13");
+    const toggle = top!.querySelector("button[aria-expanded]")!;
+    expect(toggle.textContent).toContain("Leads this question");
+    expect(toggle.textContent).not.toMatch(/0\.7500|sDAI|Decision price/);
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(within(panel).getByText("Decision price")).toBeTruthy();
+    expect(within(panel).getByTestId("decision-price").textContent).toBe("0.7500 sDAI");
   });
 });

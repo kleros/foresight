@@ -179,10 +179,12 @@ export function MemberEvents({
   const closed = status === "closed" || status === "resolved";
 
   return (
-    <section aria-label={detail.question} className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2">
-        <h3 className="type-label text-fs-text-secondary min-w-0 text-pretty wrap-break-word">{detail.question}</h3>
-        <span className="type-caption text-fs-text-secondary whitespace-nowrap">
+    <section aria-label={detail.question} className="flex flex-col gap-3 not-first:mt-6">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-fs-text-primary min-w-0 text-lg font-semibold text-pretty wrap-break-word">
+          {detail.question}
+        </h2>
+        <span className="type-label text-fs-text-secondary whitespace-nowrap">
           {detail.outcomeCount} {noun}
         </span>
         {status !== groupStatus ? <StatusChip tone={statusChip[status].tone} label={statusChip[status].label} /> : null}
@@ -204,14 +206,18 @@ export function MemberEvents({
               collateralDecimals={detail.collateralDecimals ?? undefined}
               result={results?.options[option.market.toLowerCase()]}
               aside={
-                <Decision
-                  decision={decisionOf(option.outcomeIndex)}
+                <Flags
+                  leading={decisionOf(option.outcomeIndex)?.leading === true && status !== "resolved"}
                   illiquid={
                     !pricesFailed &&
                     prices.data?.find((price) => price.outcomeIndex === option.outcomeIndex)?.liquidity === 0n
                   }
                   closed={closed}
-                  resolved={status === "resolved"}
+                />
+              }
+              details={
+                <DecisionPrice
+                  decision={decisionOf(option.outcomeIndex)}
                   pending={!pricesFailed && priced === undefined}
                   symbol={detail.collateralSymbol}
                 />
@@ -224,32 +230,30 @@ export function MemberEvents({
   );
 }
 
-function Decision({
+function Flags({ leading, illiquid, closed }: { leading: boolean; illiquid: boolean; closed: boolean }) {
+  return (
+    <>
+      {leading ? <StatusChip tone="done" label="Leads this question" /> : null}
+      {illiquid ? <Flag>No liquidity</Flag> : null}
+      {closed ? <Flag>Not trading</Flag> : null}
+    </>
+  );
+}
+
+/** The option's decision price, labelled in the panel as the slider labels the market. */
+function DecisionPrice({
   decision,
-  illiquid,
-  closed,
-  resolved,
   pending,
   symbol,
 }: {
   decision: DecisionRow | undefined;
-  illiquid: boolean;
-  closed: boolean;
-  /** A result decides the question; the price leader no longer does. */
-  resolved: boolean;
   pending: boolean;
   symbol: string | null;
 }) {
   return (
-    <>
-      {decision?.leading && !resolved ? <StatusChip tone="done" label="Leads this question" /> : null}
-      {illiquid ? <Flag>No liquidity</Flag> : null}
-      {closed ? <Flag>Not trading</Flag> : null}
-      <span
-        data-testid="decision-price"
-        title="Decision price, comparable only within this question"
-        className="text-fs-text-secondary text-sm whitespace-nowrap tabular-nums"
-      >
+    <p className="type-label flex flex-wrap items-baseline justify-between gap-x-4">
+      <span className="text-fs-text-secondary">Decision price</span>
+      <span data-testid="decision-price" className="text-fs-text-secondary whitespace-nowrap tabular-nums">
         {decision ? (
           <>
             <span className="text-fs-text-primary font-semibold">{formatDecisionPrice(decision.price)}</span>
@@ -261,7 +265,7 @@ function Decision({
           "No price"
         )}
       </span>
-    </>
+    </p>
   );
 }
 

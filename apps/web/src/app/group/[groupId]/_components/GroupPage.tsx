@@ -23,7 +23,7 @@ import { PageMessage } from "@/components/layout/PageMessage";
 
 import { sessionFactoryAddress } from "@/config/contracts";
 
-import { GroupHeader } from "./GroupHeader";
+import { GroupHeader, YourTrades } from "./GroupHeader";
 import { GroupPredictCard } from "./GroupPredictCard";
 import { GroupRedeemPopup } from "./GroupRedeemPopup";
 import { MemberEvents, type MemberRead, type ReportRead } from "./MemberEvents";
@@ -96,7 +96,6 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
   const totals = groupTotals(memberReads.map((read) => (read?.failed ? "failed" : read?.figures)));
   const noun = optionNoun(details[0]?.itemNamePlural ?? null);
   const allRead = details.length === members.length;
-  const events = details.reduce((sum, detail) => sum + detail.outcomeCount, 0);
   const colors = groupColors(details);
 
   return (
@@ -107,7 +106,6 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         members={details}
         memberCount={members.length}
         totals={totals}
-        connected={Boolean(address)}
         redeem={
           <GroupRedeemPopup
             indexerBehind={indexerBehind !== false}
@@ -133,12 +131,6 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         aria-label={`Every ${optionNounSingular(details[0]?.itemName ?? null)} in this group`}
         className="mt-12 flex flex-col gap-4"
       >
-        <header className="flex flex-col gap-1.5">
-          <h2 className="type-h1 text-fs-text-primary">{allRead ? `${events} ${noun}` : noun}</h2>
-          <p className="type-label text-fs-text-secondary">
-            A decision price compares only with the others under its question.
-          </p>
-        </header>
         {members.map((member) => (
           <MemberEvents key={member.id} member={member} groupStatus={status} colors={colors} onRead={report} />
         ))}
@@ -147,6 +139,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
           reads={memberReads}
           readsById={Object.fromEntries(memberReads.flatMap((read) => (read?.detail ? [[read.detail.id, read]] : [])))}
         />
+        <YourTrades part={totals.visitor} symbol={totals.symbol} connected={Boolean(address)} />
       </section>
     </PageColumn>
   );
