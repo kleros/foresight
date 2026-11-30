@@ -44,8 +44,7 @@ export function mainAction({
   if (stage === "moved") return { kind: "confirm", text: CONFIRM_MOVED, isDisabled: indexerBehind };
   if (stage === "review") return { kind: "resume", text: "Resume", isDisabled: indexerBehind };
   if (stage === "halted" && stored) {
-    const canRetry = Boolean(progress?.failure?.retryable) || retriesSubRun(progress);
-    return { kind: "retry", text: "Try again", isDisabled: !canRetry || indexerBehind };
+    return { kind: "retry", text: "Try again", isDisabled: !progress?.mayRetry || indexerBehind };
   }
   return { kind: "start", text: "Predict", isDisabled: !ready || indexerBehind };
 }
@@ -54,12 +53,7 @@ export function mainAction({
 export const closeDiscards = (stage: GroupPredictProgress["stage"], stored: boolean): boolean =>
   stage === "halted" && !stored;
 
-/** A sub-run that stopped on its own failure: the group retries it, or starts it again where it signed nothing. */
-const retriesSubRun = (progress: GroupPredictProgress | null | undefined) =>
-  progress?.subRuns.some((sub) => sub.state === "halted") ?? false;
-
-const SESSIONS_CHANGED =
-  "A question in this group changed since this prediction started. Discard it to start again.";
+const SESSIONS_CHANGED = "A question in this group changed since this prediction started. Discard it to start again.";
 
 /** The group popup has no Settings, so a revert names the button it does have. */
 const REVERTED = "The trade failed at these prices. Try again.";

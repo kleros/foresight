@@ -87,7 +87,11 @@ export function GroupPredictRunner({
   const shareKey = `${total}:${moved.join()}`;
   const [edited, setEdited] = useState<{ key: string; shares: bigint[] }>();
   const shares =
-    edited?.key === shareKey ? edited.shares : total > 0n && moved.some((count) => count > 0) ? splitShares(total, moved) : undefined;
+    edited?.key === shareKey
+      ? edited.shares
+      : total > 0n && moved.some((count) => count > 0)
+        ? splitShares(total, moved)
+        : undefined;
 
   const router = gnosisRouterAddress(DEFAULT_CHAIN_ID);
   const factory = tradeExecutorFactoryAddress(DEFAULT_CHAIN_ID);
@@ -154,7 +158,8 @@ export function GroupPredictRunner({
     onPlaced(placedOf(progress));
   }, [stage, progress, picks, driver, owner, queryClient, onPlaced]);
 
-  const titleOf = (sessionId: string) => picks.find((pick) => pick.detail.id === sessionId)?.detail.name ?? "A question";
+  const titleOf = (sessionId: string) =>
+    picks.find((pick) => pick.detail.id === sessionId)?.detail.name ?? "A question";
   const syncing = indexerBehind;
   const over = funding !== null && amount !== undefined && amount > funding.available;
   // read each render: the driver writes the record before any sub-run signs and clears it once nothing is left
@@ -229,7 +234,7 @@ export function GroupPredictRunner({
       action={{ ...action, onPress: press }}
       secondary={
         action.kind === "resume" || (stage === "halted" && stored)
-          ? { text: "Discard", onPress: () => driver?.reset() }
+          ? { text: "Discard", isDisabled: !progress?.mayDiscard, onPress: () => driver?.reset() }
           : undefined
       }
     />

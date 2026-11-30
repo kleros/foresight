@@ -62,6 +62,10 @@ export interface GroupPredictProgress {
   failure?: { reason: GroupFailureReason; retryable: boolean };
   /** The request of a group run restored from storage. It, not the popup's form, is what the run signs. */
   recovered?: GroupRequest;
+  /** `retry()` would go on from the current stop. */
+  mayRetry?: true;
+  /** `reset()` would throw the run away: nothing is in flight and no stored send awaits its outcome. */
+  mayDiscard?: true;
 }
 
 /** What each session's sub-run is held to, by session id. */
@@ -219,6 +223,8 @@ export function createGroupPredictRun(args: {
       subRuns: subs.map((sub) => subRunProgress(sub, entries)),
       ...(shown ? { failure: shown } : {}),
       ...(recovered && frozen ? { recovered: frozen.request } : {}),
+      ...(!disposed && mayRetry() ? { mayRetry: true as const } : {}),
+      ...(!disposed && mayReset() ? { mayDiscard: true as const } : {}),
     };
     for (const listener of listeners) listener();
   }
@@ -538,6 +544,15 @@ export function createGroupPredictRun(args: {
   }
 
   const loaded = () => phase === "idle" || phase === "complete";
+
+  /** What `retry()` checks before it acts. */
+  function mayRetry(): boolean {
+    if (failure) return retryFailed !== undefined;
+    if (phase !== "running" || !current) return false;
+    const stop = current.driver.getProgress().failure;
+    if (!stop) return false;
+    return stop.retryable || journal()?.entries[current.sub.sessionId]?.state === "pending";
+  }
 
   /** True while nothing of the current sub-run is in flight and no stored send of any sub-run awaits its outcome. */
   function mayReset(): boolean {

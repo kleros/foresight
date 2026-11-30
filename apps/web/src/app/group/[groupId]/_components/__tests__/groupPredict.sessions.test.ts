@@ -110,7 +110,10 @@ describe("a grouped prediction's picks", () => {
       sDaiAdapter: null,
       credits: null,
     });
-    const shares = splitShares(3n * WAD, shareRows(picks).map((row) => row.moved));
+    const shares = splitShares(
+      3n * WAD,
+      shareRows(picks).map((row) => row.moved),
+    );
     const subs = planGroup(members, {
       deposit: WAD,
       depositNative: false,
@@ -205,6 +208,7 @@ describe("the grouped popup's button and lines", () => {
       stage: "halted",
       subRuns: [sub("6", "settled"), sub("7", "halted")],
       failure: { reason: "rejected", retryable: true },
+      mayRetry: true,
     });
     expect(act({ progress: stopped, stored: true })).toMatchObject({ kind: "retry", isDisabled: false });
     expect(act({ progress: stopped, stored: true, indexerBehind: true }).isDisabled).toBe(true);
@@ -212,8 +216,22 @@ describe("the grouped popup's button and lines", () => {
 
   it("goes on from a stored run that stopped before planning, never from the form", () => {
     // recover() stops in replan before any sub-run is listed, as when a member changed
-    const changed = progress({ stage: "halted", failure: { reason: "sessions-changed", retryable: true } });
+    const changed = progress({
+      stage: "halted",
+      failure: { reason: "sessions-changed", retryable: true },
+      mayRetry: true,
+    });
     expect(act({ progress: changed, stored: true })).toMatchObject({ kind: "retry", isDisabled: false });
+  });
+
+  it("greys out Try again where the run says retry would do nothing", () => {
+    // a halted sub-run whose stop is not retryable and that already signed
+    const stuck = progress({
+      stage: "halted",
+      subRuns: [sub("6", "settled"), sub("7", "halted")],
+      failure: { reason: "unlisted", retryable: false },
+    });
+    expect(act({ progress: stuck, stored: true })).toMatchObject({ kind: "retry", isDisabled: true });
   });
 
   it("keeps a stored run when the popup closes on a stop, and drops one that stored nothing", () => {

@@ -67,10 +67,18 @@ describe("the grouped predict popup", () => {
     const discard = vi.fn();
     dialog({
       action: { text: "Resume", isDisabled: false, onPress: vi.fn() },
-      secondary: { text: "Discard", onPress: discard },
+      secondary: { text: "Discard", isDisabled: false, onPress: discard },
     });
     await userEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(discard).toHaveBeenCalledOnce();
+  });
+
+  it("greys out Discard where the run would ignore it", () => {
+    dialog({
+      action: { text: "Try again", isDisabled: false, onPress: vi.fn() },
+      secondary: { text: "Discard", isDisabled: true, onPress: vi.fn() },
+    });
+    expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
   });
 
   it("cannot be closed while a send is open in the wallet", () => {

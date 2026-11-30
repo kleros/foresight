@@ -41,7 +41,7 @@ export interface GroupPredictDialogProps {
   status: PopupStatusLine | null;
   action: { text: string; busyText?: string; isDisabled: boolean; onPress: () => void };
   /** A quiet action beside the main one, such as throwing a stopped run away. */
-  secondary?: { text: string; onPress: () => void };
+  secondary?: { text: string; isDisabled: boolean; onPress: () => void };
 }
 
 /**
@@ -133,7 +133,7 @@ export function GroupPredictDialog({
         <div className="predict-footer bg-fs-surface sticky bottom-0 flex gap-2 pt-2 pb-4">
           {secondary ? (
             <div className="w-28 shrink-0">
-              <PopupButton text={secondary.text} quiet isDisabled={false} onPress={secondary.onPress} />
+              <PopupButton text={secondary.text} quiet isDisabled={secondary.isDisabled} onPress={secondary.onPress} />
             </div>
           ) : null}
           <PopupButton
