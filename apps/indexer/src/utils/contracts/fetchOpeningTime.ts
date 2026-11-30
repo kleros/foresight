@@ -1,6 +1,7 @@
 import { S, createEffect } from "envio";
 
 import { getClient } from "../client";
+import { isContractRefusal } from "./contractRefusal";
 import { getRealityContract, getRealityProxyContract, getSeerMarketContract } from "./contracts";
 
 export const fetchOpeningTime = createEffect(
@@ -42,7 +43,8 @@ export const fetchOpeningTime = createEffect(
 
       return Number(openingTime);
     } catch (error) {
-      context.log.error(`Opening time failed for ${input.address}: ${String(error)}`);
+      if (!isContractRefusal(error)) throw error;
+      context.log.error(`Opening time refused for ${input.address}: ${String(error)}`);
 
       return null;
     }

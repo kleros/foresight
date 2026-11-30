@@ -5,6 +5,14 @@ import { UNAVAILABLE } from "../unavailable";
 import { isContractRefusal } from "./contractRefusal";
 import { getSeerMarketContract } from "./contracts";
 
+/** `fallback` where the contract refused the read; a transport failure throws, so the cache never keeps it. */
+const refused =
+  <T>(fallback: T) =>
+  (error: unknown): T => {
+    if (!isContractRefusal(error)) throw error;
+    return fallback;
+  };
+
 export const fetchParentMarket = createEffect(
   {
     name: "fetchParentMarket",
@@ -25,7 +33,8 @@ export const fetchParentMarket = createEffect(
 
     const [marketName, outcomes, outcomeTokens, invalid] = await Promise.all([
       client.readContract({ ...market, functionName: "marketName" }).catch((error: unknown) => {
-        context.log.error(`marketName failed for ${input.address}: ${String(error)}`);
+        if (!isContractRefusal(error)) throw error;
+        context.log.error(`marketName refused for ${input.address}: ${String(error)}`);
 
         return UNAVAILABLE;
       }),
@@ -34,7 +43,7 @@ export const fetchParentMarket = createEffect(
           client
             .readContract({ ...market, functionName: "outcomes", args: [BigInt(index)] })
             // a missing outcome must not shorten the array
-            .catch(() => UNAVAILABLE),
+            .catch(refused(UNAVAILABLE)),
         ),
       ),
       Promise.all(
@@ -42,7 +51,7 @@ export const fetchParentMarket = createEffect(
           client
             .readContract({ ...market, functionName: "wrappedOutcome", args: [BigInt(index)] })
             .then(([token]) => token.toLowerCase())
-            .catch(() => UNAVAILABLE),
+            .catch(refused(UNAVAILABLE)),
         ),
       ),
       // Seer wraps INVALID one past the named outcomes
