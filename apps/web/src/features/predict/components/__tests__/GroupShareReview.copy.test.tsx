@@ -30,7 +30,7 @@ describe("GroupShareReview's words", () => {
     expect(screen.getByText("2 sDAI over 3 questions")).toBeInTheDocument();
     expect(screen.getByText("1 estimate, 1 sDAI at risk per event")).toBeInTheDocument();
     expect(screen.getByText("2 estimates, 0.5 sDAI at risk per event")).toBeInTheDocument();
-    expect(screen.getByText("No estimates here")).toBeInTheDocument();
+    expect(screen.getByText("No estimates")).toBeInTheDocument();
     expect(screen.queryByText(/moved|sessions/)).toBeNull();
   });
 

@@ -266,6 +266,6 @@ describe("the grouped popup's button and lines", () => {
         progress: progress({ stage: "moved", subRuns: [sub("7", "moved")] }),
         titleOf: () => "Documentaries",
       }),
-    ).toEqual({ text: "Prices moved in Documentaries. Check them, then confirm.", tone: "warning" });
+    ).toEqual({ text: "Prices moved in Documentaries.", tone: "warning" });
   });
 });

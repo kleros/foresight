@@ -59,7 +59,7 @@ const SESSIONS_CHANGED = "A question in this group changed since this prediction
 const REVERTED = "The trade failed at these prices. Try again.";
 
 /** Said after a stop once a sub-run has placed part of the group. */
-export const NOT_PLACED = "Whatever is not placed stays in your trade wallet.";
+export const NOT_PLACED = "The rest is in your trade wallet.";
 
 export const groupFailureText = (reason: GroupFailureReason): string =>
   reason === "sessions-changed" ? SESSIONS_CHANGED : reason === "reverted" ? REVERTED : failureText(reason);
@@ -118,9 +118,9 @@ export function groupStatusLine(args: {
     return { text: funded ? `${text} ${NOT_PLACED}` : text, tone: "error" };
   }
   const moved = progress?.subRuns.find((sub) => sub.state === "moved");
-  if (moved) return { text: `Prices moved in ${titleOf(moved.sessionId)}. Check them, then confirm.`, tone: "warning" };
+  if (moved) return { text: `Prices moved in ${titleOf(moved.sessionId)}.`, tone: "warning" };
   if (progress?.stage === "review") {
-    return { text: "This grouped prediction did not finish. Resume it, or discard it.", tone: "warning" };
+    return { text: "A grouped prediction did not finish.", tone: "warning" };
   }
   return notice ? { text: notice, tone: "neutral" } : null;
 }

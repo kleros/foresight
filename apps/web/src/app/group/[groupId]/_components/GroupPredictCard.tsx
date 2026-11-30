@@ -42,7 +42,7 @@ const blockerText = (blocker: GroupBlocker, noun: string): string | null =>
     loading: null,
     failed: "Could not load every question of this group. Try again in a moment.",
     closed: "Trading has closed.",
-    unsupported: "These questions do not share one collateral, so one prediction cannot cover them.",
+    unsupported: "These questions use different collateral.",
     unfinished: null,
     "no-liquidity": `None of the ${noun} can be traded yet.`,
     "no-move": "Set an estimate above or below the market to predict.",
@@ -124,15 +124,10 @@ export function GroupPredictCard({
   });
   const noun = optionNoun(picks?.[0]?.detail.itemNamePlural ?? null);
   const count = picks?.reduce((sum, pick) => sum + pick.selected.length, 0) ?? 0;
-  const sessions = picks?.filter((pick) => pick.selected.length > 0).length ?? 0;
   const text = blocker ? blockerText(blocker, noun) : null;
   const isDisabled = blocker !== null || (address !== undefined && known === undefined);
 
   const label = count > 0 ? `Predict ${count} ${count === 1 ? "estimate" : "estimates"}` : "Predict estimates";
-  const summary =
-    count > 0
-      ? `${count} ${count === 1 ? "estimate" : "estimates"} across ${sessions} ${sessions === 1 ? "question" : "questions"}, paid once.`
-      : "One amount backs your estimates across every question here.";
   // pinned to the viewport's foot while Predict is live and the card's own place, under every row, is out of view
   const dock = usePredictDock(!isDisabled && !hasStoredRun, label);
   const predict = () => {
@@ -166,13 +161,12 @@ export function GroupPredictCard({
         )}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {/* pinned on a phone, the heading folds away and leaves [summary | Predict] */}
+          {/* pinned on a phone, the heading folds away and leaves Predict */}
           <div className={dock.isDocked ? "predict-dock-fold" : "contents"}>
             <div className={dock.isDocked ? "min-h-0 overflow-hidden md:contents" : "contents"}>
               <h3 className="text-fs-text-primary text-base font-semibold">Place your estimates</h3>
             </div>
           </div>
-          <p className="text-fs-text-secondary text-sm">{summary}</p>
         </div>
         <div className="shrink-0">
           {hasStoredRun ? (
@@ -189,14 +183,14 @@ export function GroupPredictCard({
         {hasStoredRun ? (
           <p className="text-fs-text-secondary w-full text-sm">
             A grouped prediction did not finish.
-            {heldElsewhere ? ` ${RUNNING_ELSEWHERE}` : " Resume it, or open it to discard it."}
+            {heldElsewhere ? ` ${RUNNING_ELSEWHERE}` : null}
           </p>
         ) : text ? (
           <p className="text-fs-text-secondary w-full text-sm">{text}</p>
         ) : placed ? (
           <p role="status" className="text-fs-text-secondary w-full text-sm">
-            {`Placed across ${placed.sessions} ${placed.sessions === 1 ? "question" : "questions"}.`}
-            {placed.idle > 0 ? ` ${placed.idle} found nothing to trade; that share stays in your trade wallet.` : ""}
+            {`Placed in ${placed.sessions} ${placed.sessions === 1 ? "question" : "questions"}.`}
+            {placed.idle > 0 ? ` Nothing to trade in ${placed.idle}; its share is in your trade wallet.` : ""}
           </p>
         ) : null}
         {isOpen && runPicks ? (

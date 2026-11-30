@@ -177,23 +177,18 @@ export function GroupRedeemPopup({
               ))}
               {failedReads.map((member) => (
                 <p key={member.id} className="text-fs-popup-text-2 px-1 text-xs leading-4 text-pretty">
-                  Could not read {member.title ?? "one question"}. Redeem leaves it out.
+                  Could not read {member.title ?? "one question"}.
                 </p>
               ))}
               {open.length > 0 ? (
                 <p className="text-fs-popup-text-2 px-1 text-xs leading-4 text-pretty">
                   {open.length === 1
-                    ? `${open[0]!.title ?? "One question"} has no result yet and keeps trading.`
-                    : `${open.length} questions have no result yet and keep trading.`}
-                </p>
-              ) : null}
-              {redeemable.length > 0 && !sends ? (
-                <p className="text-fs-popup-text-2 px-1 text-xs leading-4 text-pretty tabular-nums">
-                  {payoutText(total)} goes to your trade wallet, in one transaction per question.
+                    ? `${open[0]!.title ?? "One question"}: waiting for result`
+                    : `${open.length} questions waiting for their result`}
                 </p>
               ) : null}
               {listed.length === 0 && !redeem.isPending ? (
-                <p className="text-fs-popup-text-2 px-1 text-sm">Nothing left to redeem in this group.</p>
+                <p className="text-fs-popup-text-2 px-1 text-sm">Nothing to redeem.</p>
               ) : null}
             </div>
           </ScrollFade>

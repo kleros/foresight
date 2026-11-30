@@ -106,7 +106,7 @@ export function GroupShareReview({
                 <span className="text-fs-popup-text truncate font-medium">{session.title}</span>
                 <span className="text-fs-popup-text-3 text-xs leading-4 tabular-nums">
                   {session.moved === 0
-                    ? "No estimates here"
+                    ? "No estimates"
                     : `${session.moved} ${session.moved === 1 ? "estimate" : "estimates"}, ${amount(share / BigInt(session.moved))} at risk per event`}
                 </span>
               </span>

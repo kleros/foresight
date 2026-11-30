@@ -108,7 +108,7 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("the group page's Redeem", () => {
-  it("lists each resolved question's parts, says the open one keeps trading, and redeems one batch per question", async () => {
+  it("lists each resolved question's parts, says the open one waits for its result, and redeems one batch per question", async () => {
     const shown = readOf().plan;
     renderPopup();
     await userEvent.click(await screen.findByRole("button", { name: /^Redeem \d/ }));
@@ -117,7 +117,7 @@ describe("the group page's Redeem", () => {
     expect(within(dialog).getByRole("list", { name: "Main competition" })).toBeInTheDocument();
     expect(within(dialog).getByRole("list", { name: "Documentaries" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("list", { name: "Debut features" })).toBeNull();
-    expect(within(dialog).getByText("Debut features has no result yet and keeps trading.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Debut features: waiting for result")).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Redeem" }));
 
@@ -171,7 +171,7 @@ describe("the group page's Redeem", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^Redeem \d/ }));
     const dialog = screen.getByRole("dialog");
 
-    expect(within(dialog).getByText("Could not read Documentaries. Redeem leaves it out.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Could not read Documentaries.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Redeem" }));
     await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Redeemed" })).toBeInTheDocument());
     expect(sent).toHaveLength(1);

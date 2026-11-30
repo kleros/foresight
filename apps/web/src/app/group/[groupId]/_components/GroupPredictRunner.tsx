@@ -228,7 +228,7 @@ export function GroupPredictRunner({
           : chainId !== DEFAULT_CHAIN_ID
             ? "Switch to Gnosis to predict."
             : syncing && action.kind === "start"
-              ? "Updating the market data. Predict comes back once it is read."
+              ? "Waiting for the market data to catch up with the chain."
               : undefined,
       })}
       action={{ ...action, onPress: press }}
