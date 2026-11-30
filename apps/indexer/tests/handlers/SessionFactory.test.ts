@@ -2,7 +2,7 @@ import { createTestIndexer, type Session } from "envio";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo } from "node:net";
 import { decodeFunctionData, encodeFunctionResult, getAddress, type Address, type Hex } from "viem";
-import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 
 import { EXAMPLE_METADATA, EXAMPLE_METADATA_CID, EXAMPLE_METADATA_URI } from "@foresight/session-metadata";
 
@@ -103,6 +103,8 @@ const answer = (call: RpcCall) => {
 /** Documents served by path besides the example, called with the request count for that path. */
 const served = new Map<string, (request: number) => unknown>();
 const requests = new Map<string, number>();
+/** Markets whose `marketName` read fails at the transport, as a busy node times out. */
+const unreachable = new Set<string>();
 /** A 200 the parser refuses, so the fetch fails without falling through to the public gateways. */
 const UNUSABLE = { schemaVersion: 1 };
 
@@ -139,6 +141,16 @@ beforeAll(async () => {
       // batched request must come back as an array or viem cannot match up the ids
       const payload = JSON.parse(body) as RpcCall | RpcCall[];
       const calls = Array.isArray(payload) ? payload : [payload];
+      const failing = (call: RpcCall) => {
+        const [request] = (call.params as [{ to?: string; data?: Hex }] | undefined) ?? [];
+        if (!request?.to || !request.data || !unreachable.has(request.to.toLowerCase())) return false;
+        return decodeFunctionData({ abi: readableAbi, data: request.data }).functionName === "marketName";
+      };
+      if (calls.some(failing)) {
+        response.writeHead(503).end();
+
+        return;
+      }
       const answers = calls.map(answer);
 
       response
@@ -439,6 +451,19 @@ describe("SessionFactory indexing", () => {
     t.expect(child.upperBound).toBe(0n);
     // still counted, because the chain says the branch exists
     t.expect((await indexer.Session.getOrThrow("0")).deployedChildCount).toBe(1n);
+  });
+});
+
+describe("a child market read that fails at the transport", () => {
+  const flaky = "0x00000000000000000000000000000000000f1a00" as const;
+  afterEach(() => unreachable.clear());
+
+  it("stops the batch rather than index the child blank", async (t) => {
+    const indexer = createTestIndexer();
+    unreachable.add(flaky);
+
+    await t.expect(indexEvents(indexer, [parentDeployed(BLOCK), childDeployed(BLOCK, 0, flaky)])).rejects.toThrow();
+    t.expect(await indexer.ChildMarket.get(flaky)).toBeUndefined();
   });
 });
 

@@ -2,6 +2,7 @@ import { S, createEffect } from "envio";
 
 import { getClient } from "../client";
 import { UNAVAILABLE } from "../unavailable";
+import { isContractRefusal } from "./contractRefusal";
 import { getSeerMarketContract } from "./contracts";
 
 export const fetchChildMarket = createEffect(
@@ -46,7 +47,8 @@ export const fetchChildMarket = createEffect(
         underlying: underlying[0].toLowerCase(),
       };
     } catch (error) {
-      context.log.error(`Child market read failed for ${input.address}: ${String(error)}`);
+      if (!isContractRefusal(error)) throw error;
+      context.log.error(`Child market read refused for ${input.address}: ${String(error)}`);
 
       return {
         marketName: UNAVAILABLE,
