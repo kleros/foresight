@@ -15,6 +15,7 @@ export type Scalars = {
   Int: { input: number; output: number; }
   Float: { input: number; output: number; }
   bigint: { input: string; output: string; }
+  groupstatus: { input: any; output: any; }
   jsonb: { input: unknown; output: unknown; }
   numeric: { input: string; output: string; }
   timestamptz: { input: string; output: string; }
@@ -480,6 +481,133 @@ export type Int_Comparison_Exp = {
   _nin?: InputMaybe<Array<Scalars['Int']['input']>>;
 };
 
+/** A Seer market's ConditionalTokens condition. Markets that ask the same question share one. */
+export type MarketCondition = {
+  __typename?: 'MarketCondition';
+  conditionId: Scalars['String']['output'];
+  /** market address */
+  id: Scalars['String']['output'];
+  /** from ConditionResolution, one per outcome slot; empty until the condition resolves */
+  payoutNumerators: Array<Scalars['String']['output']>;
+};
+
+/** Boolean expression to filter rows from the table "MarketCondition". All fields are combined with a logical 'AND'. */
+export type MarketCondition_Bool_Exp = {
+  _and?: InputMaybe<Array<MarketCondition_Bool_Exp>>;
+  _not?: InputMaybe<MarketCondition_Bool_Exp>;
+  _or?: InputMaybe<Array<MarketCondition_Bool_Exp>>;
+  conditionId?: InputMaybe<String_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  payoutNumerators?: InputMaybe<String_Array_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "MarketCondition". */
+export type MarketCondition_Order_By = {
+  conditionId?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+  payoutNumerators?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "MarketCondition" */
+export enum MarketCondition_Select_Column {
+  /** column name */
+  ConditionId = 'conditionId',
+  /** column name */
+  Id = 'id',
+  /** column name */
+  PayoutNumerators = 'payoutNumerators'
+}
+
+/** Streaming cursor of the table "MarketCondition" */
+export type MarketCondition_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: MarketCondition_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type MarketCondition_Stream_Cursor_Value_Input = {
+  conditionId?: InputMaybe<Scalars['String']['input']>;
+  /** market address */
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** from ConditionResolution, one per outcome slot; empty until the condition resolves */
+  payoutNumerators?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
+/**
+ * One parent outcome token of one session, the parent's INVALID included. Seer gives parents that ask the same question
+ * the same tokens, so one token can have a row per session.
+ */
+export type ParentOutcomeToken = {
+  __typename?: 'ParentOutcomeToken';
+  /** session-token */
+  id: Scalars['String']['output'];
+  invalid: Scalars['Boolean']['output'];
+  /** the parent's INVALID is the session's outcomeCount */
+  parentOutcomeIndex: Scalars['numeric']['output'];
+  /** An object relationship */
+  session?: Maybe<Session>;
+  session_id: Scalars['String']['output'];
+  token: Scalars['String']['output'];
+};
+
+/** Boolean expression to filter rows from the table "ParentOutcomeToken". All fields are combined with a logical 'AND'. */
+export type ParentOutcomeToken_Bool_Exp = {
+  _and?: InputMaybe<Array<ParentOutcomeToken_Bool_Exp>>;
+  _not?: InputMaybe<ParentOutcomeToken_Bool_Exp>;
+  _or?: InputMaybe<Array<ParentOutcomeToken_Bool_Exp>>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  invalid?: InputMaybe<Boolean_Comparison_Exp>;
+  parentOutcomeIndex?: InputMaybe<Numeric_Comparison_Exp>;
+  session?: InputMaybe<Session_Bool_Exp>;
+  session_id?: InputMaybe<String_Comparison_Exp>;
+  token?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "ParentOutcomeToken". */
+export type ParentOutcomeToken_Order_By = {
+  id?: InputMaybe<Order_By>;
+  invalid?: InputMaybe<Order_By>;
+  parentOutcomeIndex?: InputMaybe<Order_By>;
+  session?: InputMaybe<Session_Order_By>;
+  session_id?: InputMaybe<Order_By>;
+  token?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "ParentOutcomeToken" */
+export enum ParentOutcomeToken_Select_Column {
+  /** column name */
+  Id = 'id',
+  /** column name */
+  Invalid = 'invalid',
+  /** column name */
+  ParentOutcomeIndex = 'parentOutcomeIndex',
+  /** column name */
+  SessionId = 'session_id',
+  /** column name */
+  Token = 'token'
+}
+
+/** Streaming cursor of the table "ParentOutcomeToken" */
+export type ParentOutcomeToken_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: ParentOutcomeToken_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type ParentOutcomeToken_Stream_Cursor_Value_Input = {
+  /** session-token */
+  id?: InputMaybe<Scalars['String']['input']>;
+  invalid?: InputMaybe<Scalars['Boolean']['input']>;
+  /** the parent's INVALID is the session's outcomeCount */
+  parentOutcomeIndex?: InputMaybe<Scalars['numeric']['input']>;
+  session_id?: InputMaybe<Scalars['String']['input']>;
+  token?: InputMaybe<Scalars['String']['input']>;
+};
+
 /** An Algebra pool trading one side of a child market. */
 export type Pool = {
   __typename?: 'Pool';
@@ -517,6 +645,46 @@ export type PoolSwapsArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
   order_by?: InputMaybe<Array<Swap_Order_By>>;
   where?: InputMaybe<Swap_Bool_Exp>;
+};
+
+/** A pool's Burn in a transaction: the pool's tokens reaching a trade wallet later in it are a liquidity withdrawal. */
+export type PoolWithdrawal = {
+  __typename?: 'PoolWithdrawal';
+  /** transactionHash-pool */
+  id: Scalars['String']['output'];
+};
+
+/** Boolean expression to filter rows from the table "PoolWithdrawal". All fields are combined with a logical 'AND'. */
+export type PoolWithdrawal_Bool_Exp = {
+  _and?: InputMaybe<Array<PoolWithdrawal_Bool_Exp>>;
+  _not?: InputMaybe<PoolWithdrawal_Bool_Exp>;
+  _or?: InputMaybe<Array<PoolWithdrawal_Bool_Exp>>;
+  id?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "PoolWithdrawal". */
+export type PoolWithdrawal_Order_By = {
+  id?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "PoolWithdrawal" */
+export enum PoolWithdrawal_Select_Column {
+  /** column name */
+  Id = 'id'
+}
+
+/** Streaming cursor of the table "PoolWithdrawal" */
+export type PoolWithdrawal_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: PoolWithdrawal_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type PoolWithdrawal_Stream_Cursor_Value_Input = {
+  /** transactionHash-pool */
+  id?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** order by aggregate values of table "Pool" */
@@ -1475,10 +1643,236 @@ export type Prediction_Variance_Order_By = {
   upSwapUnderlying?: InputMaybe<Order_By>;
 };
 
+/** One account's redeem of one market's tokens for sDAI, in one transaction. */
+export type Redeem = {
+  __typename?: 'Redeem';
+  /** the trade wallet or connected wallet that held the redeemed tokens, lowercase */
+  account: Scalars['String']['output'];
+  blockNumber: Scalars['numeric']['output'];
+  /** An object relationship */
+  childMarket?: Maybe<ChildMarket>;
+  /** the child market redeemed through the conditional router; null for parent outcome tokens redeemed through Seer's router */
+  childMarket_id?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  /** the parent outcome the redeemed tokens belong to; the parent's INVALID is outcomeCount */
+  parentOutcomeIndex: Scalars['numeric']['output'];
+  /** sDAI paid to the account, base units */
+  payout: Scalars['numeric']['output'];
+  /** An object relationship */
+  session?: Maybe<Session>;
+  session_id: Scalars['String']['output'];
+  timestamp: Scalars['numeric']['output'];
+  transactionHash: Scalars['String']['output'];
+};
+
+/** A session token an account sent one of Seer's routers, waiting for what the router sends back in the same transaction. */
+export type RedeemPull = {
+  __typename?: 'RedeemPull';
+  account: Scalars['String']['output'];
+  amount: Scalars['numeric']['output'];
+  /** transactionHash-logIndex-account */
+  id: Scalars['String']['output'];
+  logIndex: Scalars['Int']['output'];
+  router: Scalars['String']['output'];
+  token: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
+};
+
+/** Boolean expression to filter rows from the table "RedeemPull". All fields are combined with a logical 'AND'. */
+export type RedeemPull_Bool_Exp = {
+  _and?: InputMaybe<Array<RedeemPull_Bool_Exp>>;
+  _not?: InputMaybe<RedeemPull_Bool_Exp>;
+  _or?: InputMaybe<Array<RedeemPull_Bool_Exp>>;
+  account?: InputMaybe<String_Comparison_Exp>;
+  amount?: InputMaybe<Numeric_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  logIndex?: InputMaybe<Int_Comparison_Exp>;
+  router?: InputMaybe<String_Comparison_Exp>;
+  token?: InputMaybe<String_Comparison_Exp>;
+  transactionHash?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "RedeemPull". */
+export type RedeemPull_Order_By = {
+  account?: InputMaybe<Order_By>;
+  amount?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+  logIndex?: InputMaybe<Order_By>;
+  router?: InputMaybe<Order_By>;
+  token?: InputMaybe<Order_By>;
+  transactionHash?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "RedeemPull" */
+export enum RedeemPull_Select_Column {
+  /** column name */
+  Account = 'account',
+  /** column name */
+  Amount = 'amount',
+  /** column name */
+  Id = 'id',
+  /** column name */
+  LogIndex = 'logIndex',
+  /** column name */
+  Router = 'router',
+  /** column name */
+  Token = 'token',
+  /** column name */
+  TransactionHash = 'transactionHash'
+}
+
+/** Streaming cursor of the table "RedeemPull" */
+export type RedeemPull_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: RedeemPull_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type RedeemPull_Stream_Cursor_Value_Input = {
+  account?: InputMaybe<Scalars['String']['input']>;
+  amount?: InputMaybe<Scalars['numeric']['input']>;
+  /** transactionHash-logIndex-account */
+  id?: InputMaybe<Scalars['String']['input']>;
+  logIndex?: InputMaybe<Scalars['Int']['input']>;
+  router?: InputMaybe<Scalars['String']['input']>;
+  token?: InputMaybe<Scalars['String']['input']>;
+  transactionHash?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** Boolean expression to filter rows from the table "Redeem". All fields are combined with a logical 'AND'. */
+export type Redeem_Bool_Exp = {
+  _and?: InputMaybe<Array<Redeem_Bool_Exp>>;
+  _not?: InputMaybe<Redeem_Bool_Exp>;
+  _or?: InputMaybe<Array<Redeem_Bool_Exp>>;
+  account?: InputMaybe<String_Comparison_Exp>;
+  blockNumber?: InputMaybe<Numeric_Comparison_Exp>;
+  childMarket?: InputMaybe<ChildMarket_Bool_Exp>;
+  childMarket_id?: InputMaybe<String_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  parentOutcomeIndex?: InputMaybe<Numeric_Comparison_Exp>;
+  payout?: InputMaybe<Numeric_Comparison_Exp>;
+  session?: InputMaybe<Session_Bool_Exp>;
+  session_id?: InputMaybe<String_Comparison_Exp>;
+  timestamp?: InputMaybe<Numeric_Comparison_Exp>;
+  transactionHash?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "Redeem". */
+export type Redeem_Order_By = {
+  account?: InputMaybe<Order_By>;
+  blockNumber?: InputMaybe<Order_By>;
+  childMarket?: InputMaybe<ChildMarket_Order_By>;
+  childMarket_id?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+  parentOutcomeIndex?: InputMaybe<Order_By>;
+  payout?: InputMaybe<Order_By>;
+  session?: InputMaybe<Session_Order_By>;
+  session_id?: InputMaybe<Order_By>;
+  timestamp?: InputMaybe<Order_By>;
+  transactionHash?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "Redeem" */
+export enum Redeem_Select_Column {
+  /** column name */
+  Account = 'account',
+  /** column name */
+  BlockNumber = 'blockNumber',
+  /** column name */
+  ChildMarketId = 'childMarket_id',
+  /** column name */
+  Id = 'id',
+  /** column name */
+  ParentOutcomeIndex = 'parentOutcomeIndex',
+  /** column name */
+  Payout = 'payout',
+  /** column name */
+  SessionId = 'session_id',
+  /** column name */
+  Timestamp = 'timestamp',
+  /** column name */
+  TransactionHash = 'transactionHash'
+}
+
+/** Streaming cursor of the table "Redeem" */
+export type Redeem_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: Redeem_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type Redeem_Stream_Cursor_Value_Input = {
+  /** the trade wallet or connected wallet that held the redeemed tokens, lowercase */
+  account?: InputMaybe<Scalars['String']['input']>;
+  blockNumber?: InputMaybe<Scalars['numeric']['input']>;
+  /** the child market redeemed through the conditional router; null for parent outcome tokens redeemed through Seer's router */
+  childMarket_id?: InputMaybe<Scalars['String']['input']>;
+  id?: InputMaybe<Scalars['String']['input']>;
+  /** the parent outcome the redeemed tokens belong to; the parent's INVALID is outcomeCount */
+  parentOutcomeIndex?: InputMaybe<Scalars['numeric']['input']>;
+  /** sDAI paid to the account, base units */
+  payout?: InputMaybe<Scalars['numeric']['input']>;
+  session_id?: InputMaybe<Scalars['String']['input']>;
+  timestamp?: InputMaybe<Scalars['numeric']['input']>;
+  transactionHash?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** Every ConditionalTokens resolution, so a market noted after its condition resolved still gets its payouts. */
+export type ResolvedCondition = {
+  __typename?: 'ResolvedCondition';
+  /** conditionId, lowercase */
+  id: Scalars['String']['output'];
+  payoutNumerators: Array<Scalars['String']['output']>;
+};
+
+/** Boolean expression to filter rows from the table "ResolvedCondition". All fields are combined with a logical 'AND'. */
+export type ResolvedCondition_Bool_Exp = {
+  _and?: InputMaybe<Array<ResolvedCondition_Bool_Exp>>;
+  _not?: InputMaybe<ResolvedCondition_Bool_Exp>;
+  _or?: InputMaybe<Array<ResolvedCondition_Bool_Exp>>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  payoutNumerators?: InputMaybe<String_Array_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "ResolvedCondition". */
+export type ResolvedCondition_Order_By = {
+  id?: InputMaybe<Order_By>;
+  payoutNumerators?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "ResolvedCondition" */
+export enum ResolvedCondition_Select_Column {
+  /** column name */
+  Id = 'id',
+  /** column name */
+  PayoutNumerators = 'payoutNumerators'
+}
+
+/** Streaming cursor of the table "ResolvedCondition" */
+export type ResolvedCondition_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: ResolvedCondition_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type ResolvedCondition_Stream_Cursor_Value_Input = {
+  /** conditionId, lowercase */
+  id?: InputMaybe<Scalars['String']['input']>;
+  payoutNumerators?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
 /** columns and relationships of "Session" */
 export type Session = {
   __typename?: 'Session';
   blocks: Scalars['jsonb']['output'];
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId: Scalars['Int']['output'];
   /** An array relationship */
   children: Array<ChildMarket>;
   collateralDecimals?: Maybe<Scalars['Int']['output']>;
@@ -1489,6 +1883,15 @@ export type Session = {
   deployedChildCount: Scalars['numeric']['output'];
   deployer: Scalars['String']['output'];
   description?: Maybe<Scalars['String']['output']>;
+  factory: Scalars['String']['output'];
+  /** An object relationship */
+  group?: Maybe<SessionGroup>;
+  /** the place the session claims in its group */
+  groupIndex?: Maybe<Scalars['Int']['output']>;
+  /** null for a session with no group */
+  groupStatus?: Maybe<Scalars['groupstatus']['output']>;
+  /** set while the session is a member of its group, conflicting or not */
+  group_id?: Maybe<Scalars['String']['output']>;
   heroImage?: Maybe<Scalars['String']['output']>;
   icon?: Maybe<Scalars['String']['output']>;
   /** sessionId */
@@ -1501,8 +1904,11 @@ export type Session = {
   keyword: Scalars['String']['output'];
   /** read from the Seer parent market */
   marketName: Scalars['String']['output'];
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts: Scalars['Int']['output'];
   /** false when the document is unreachable or malformed, which is when every field below is null */
   metadataResolved: Scalars['Boolean']['output'];
+  metadataRetryAt?: Maybe<Scalars['numeric']['output']>;
   /** emitted by SessionFactory, fixed at deploy */
   metadataUri: Scalars['String']['output'];
   openedAt: Scalars['numeric']['output'];
@@ -1579,12 +1985,274 @@ export type SessionCounter_Stream_Cursor_Value_Input = {
   id?: InputMaybe<Scalars['String']['input']>;
 };
 
+/**
+ * Sessions shown as one market, from their metadata's group key or the curated table (src/utils/curatedGroups.ts).
+ * Every member shares the first member's chain, factory and collateral.
+ */
+export type SessionGroup = {
+  __typename?: 'SessionGroup';
+  chainId: Scalars['Int']['output'];
+  collateralToken: Scalars['String']['output'];
+  /** the first member's claim of the group's size, information only */
+  count: Scalars['Int']['output'];
+  deployer: Scalars['String']['output'];
+  factory: Scalars['String']['output'];
+  /** sessions linked to the group, conflicting ones included */
+  found: Scalars['Int']['output'];
+  /** deployer-key, shared by curated and metadata members with the same key */
+  id: Scalars['String']['output'];
+  key: Scalars['String']['output'];
+  /** An array relationship */
+  sessions: Array<Session>;
+  title: Scalars['String']['output'];
+};
+
+
+/**
+ * Sessions shown as one market, from their metadata's group key or the curated table (src/utils/curatedGroups.ts).
+ * Every member shares the first member's chain, factory and collateral.
+ */
+export type SessionGroupSessionsArgs = {
+  distinct_on?: InputMaybe<Array<Session_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Session_Order_By>>;
+  where?: InputMaybe<Session_Bool_Exp>;
+};
+
+/** Boolean expression to filter rows from the table "SessionGroup". All fields are combined with a logical 'AND'. */
+export type SessionGroup_Bool_Exp = {
+  _and?: InputMaybe<Array<SessionGroup_Bool_Exp>>;
+  _not?: InputMaybe<SessionGroup_Bool_Exp>;
+  _or?: InputMaybe<Array<SessionGroup_Bool_Exp>>;
+  chainId?: InputMaybe<Int_Comparison_Exp>;
+  collateralToken?: InputMaybe<String_Comparison_Exp>;
+  count?: InputMaybe<Int_Comparison_Exp>;
+  deployer?: InputMaybe<String_Comparison_Exp>;
+  factory?: InputMaybe<String_Comparison_Exp>;
+  found?: InputMaybe<Int_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  key?: InputMaybe<String_Comparison_Exp>;
+  sessions?: InputMaybe<Session_Bool_Exp>;
+  title?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "SessionGroup". */
+export type SessionGroup_Order_By = {
+  chainId?: InputMaybe<Order_By>;
+  collateralToken?: InputMaybe<Order_By>;
+  count?: InputMaybe<Order_By>;
+  deployer?: InputMaybe<Order_By>;
+  factory?: InputMaybe<Order_By>;
+  found?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+  key?: InputMaybe<Order_By>;
+  sessions_aggregate?: InputMaybe<Session_Aggregate_Order_By>;
+  title?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "SessionGroup" */
+export enum SessionGroup_Select_Column {
+  /** column name */
+  ChainId = 'chainId',
+  /** column name */
+  CollateralToken = 'collateralToken',
+  /** column name */
+  Count = 'count',
+  /** column name */
+  Deployer = 'deployer',
+  /** column name */
+  Factory = 'factory',
+  /** column name */
+  Found = 'found',
+  /** column name */
+  Id = 'id',
+  /** column name */
+  Key = 'key',
+  /** column name */
+  Title = 'title'
+}
+
+/** Streaming cursor of the table "SessionGroup" */
+export type SessionGroup_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: SessionGroup_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type SessionGroup_Stream_Cursor_Value_Input = {
+  chainId?: InputMaybe<Scalars['Int']['input']>;
+  collateralToken?: InputMaybe<Scalars['String']['input']>;
+  /** the first member's claim of the group's size, information only */
+  count?: InputMaybe<Scalars['Int']['input']>;
+  deployer?: InputMaybe<Scalars['String']['input']>;
+  factory?: InputMaybe<Scalars['String']['input']>;
+  /** sessions linked to the group, conflicting ones included */
+  found?: InputMaybe<Scalars['Int']['input']>;
+  /** deployer-key, shared by curated and metadata members with the same key */
+  id?: InputMaybe<Scalars['String']['input']>;
+  key?: InputMaybe<Scalars['String']['input']>;
+  title?: InputMaybe<Scalars['String']['input']>;
+};
+
+/**
+ * A trade wallet's move of a session token, credited to one session. A token that several sessions share is split
+ * between them (see src/utils/ledger.ts), so the rows of one session hold its own balances and cost.
+ */
+export type SessionMove = {
+  __typename?: 'SessionMove';
+  account: Scalars['String']['output'];
+  /** this session's part of the move, positive into the trade wallet */
+  amount: Scalars['numeric']['output'];
+  blockNumber: Scalars['numeric']['output'];
+  /** sDAI this part adds to the session's cost: the parent INVALID tokens a split mints; negative on the row a merge or a liquidity deposit releases */
+  cost: Scalars['numeric']['output'];
+  /** transactionHash-logIndex-account-session */
+  id: Scalars['String']['output'];
+  logIndex: Scalars['Int']['output'];
+  /** the token left in a redeem, which splits a shared token pro rata by holdings */
+  redeemed: Scalars['Boolean']['output'];
+  /** An object relationship */
+  session?: Maybe<Session>;
+  session_id: Scalars['String']['output'];
+  /** the token belongs to more than one session */
+  shared: Scalars['Boolean']['output'];
+  token: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
+};
+
+/** Boolean expression to filter rows from the table "SessionMove". All fields are combined with a logical 'AND'. */
+export type SessionMove_Bool_Exp = {
+  _and?: InputMaybe<Array<SessionMove_Bool_Exp>>;
+  _not?: InputMaybe<SessionMove_Bool_Exp>;
+  _or?: InputMaybe<Array<SessionMove_Bool_Exp>>;
+  account?: InputMaybe<String_Comparison_Exp>;
+  amount?: InputMaybe<Numeric_Comparison_Exp>;
+  blockNumber?: InputMaybe<Numeric_Comparison_Exp>;
+  cost?: InputMaybe<Numeric_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  logIndex?: InputMaybe<Int_Comparison_Exp>;
+  redeemed?: InputMaybe<Boolean_Comparison_Exp>;
+  session?: InputMaybe<Session_Bool_Exp>;
+  session_id?: InputMaybe<String_Comparison_Exp>;
+  shared?: InputMaybe<Boolean_Comparison_Exp>;
+  token?: InputMaybe<String_Comparison_Exp>;
+  transactionHash?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "SessionMove". */
+export type SessionMove_Order_By = {
+  account?: InputMaybe<Order_By>;
+  amount?: InputMaybe<Order_By>;
+  blockNumber?: InputMaybe<Order_By>;
+  cost?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+  logIndex?: InputMaybe<Order_By>;
+  redeemed?: InputMaybe<Order_By>;
+  session?: InputMaybe<Session_Order_By>;
+  session_id?: InputMaybe<Order_By>;
+  shared?: InputMaybe<Order_By>;
+  token?: InputMaybe<Order_By>;
+  transactionHash?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "SessionMove" */
+export enum SessionMove_Select_Column {
+  /** column name */
+  Account = 'account',
+  /** column name */
+  Amount = 'amount',
+  /** column name */
+  BlockNumber = 'blockNumber',
+  /** column name */
+  Cost = 'cost',
+  /** column name */
+  Id = 'id',
+  /** column name */
+  LogIndex = 'logIndex',
+  /** column name */
+  Redeemed = 'redeemed',
+  /** column name */
+  SessionId = 'session_id',
+  /** column name */
+  Shared = 'shared',
+  /** column name */
+  Token = 'token',
+  /** column name */
+  TransactionHash = 'transactionHash'
+}
+
+/** Streaming cursor of the table "SessionMove" */
+export type SessionMove_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: SessionMove_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type SessionMove_Stream_Cursor_Value_Input = {
+  account?: InputMaybe<Scalars['String']['input']>;
+  /** this session's part of the move, positive into the trade wallet */
+  amount?: InputMaybe<Scalars['numeric']['input']>;
+  blockNumber?: InputMaybe<Scalars['numeric']['input']>;
+  /** sDAI this part adds to the session's cost: the parent INVALID tokens a split mints; negative on the row a merge or a liquidity deposit releases */
+  cost?: InputMaybe<Scalars['numeric']['input']>;
+  /** transactionHash-logIndex-account-session */
+  id?: InputMaybe<Scalars['String']['input']>;
+  logIndex?: InputMaybe<Scalars['Int']['input']>;
+  /** the token left in a redeem, which splits a shared token pro rata by holdings */
+  redeemed?: InputMaybe<Scalars['Boolean']['input']>;
+  session_id?: InputMaybe<Scalars['String']['input']>;
+  /** the token belongs to more than one session */
+  shared?: InputMaybe<Scalars['Boolean']['input']>;
+  token?: InputMaybe<Scalars['String']['input']>;
+  transactionHash?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** order by aggregate values of table "Session" */
+export type Session_Aggregate_Order_By = {
+  avg?: InputMaybe<Session_Avg_Order_By>;
+  count?: InputMaybe<Order_By>;
+  max?: InputMaybe<Session_Max_Order_By>;
+  min?: InputMaybe<Session_Min_Order_By>;
+  stddev?: InputMaybe<Session_Stddev_Order_By>;
+  stddev_pop?: InputMaybe<Session_Stddev_Pop_Order_By>;
+  stddev_samp?: InputMaybe<Session_Stddev_Samp_Order_By>;
+  sum?: InputMaybe<Session_Sum_Order_By>;
+  var_pop?: InputMaybe<Session_Var_Pop_Order_By>;
+  var_samp?: InputMaybe<Session_Var_Samp_Order_By>;
+  variance?: InputMaybe<Session_Variance_Order_By>;
+};
+
+/** order by avg() on columns of table "Session" */
+export type Session_Avg_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
 /** Boolean expression to filter rows from the table "Session". All fields are combined with a logical 'AND'. */
 export type Session_Bool_Exp = {
   _and?: InputMaybe<Array<Session_Bool_Exp>>;
   _not?: InputMaybe<Session_Bool_Exp>;
   _or?: InputMaybe<Array<Session_Bool_Exp>>;
   blocks?: InputMaybe<Jsonb_Comparison_Exp>;
+  chainId?: InputMaybe<Int_Comparison_Exp>;
   children?: InputMaybe<ChildMarket_Bool_Exp>;
   collateralDecimals?: InputMaybe<Int_Comparison_Exp>;
   collateralSymbol?: InputMaybe<String_Comparison_Exp>;
@@ -1593,6 +2261,11 @@ export type Session_Bool_Exp = {
   deployedChildCount?: InputMaybe<Numeric_Comparison_Exp>;
   deployer?: InputMaybe<String_Comparison_Exp>;
   description?: InputMaybe<String_Comparison_Exp>;
+  factory?: InputMaybe<String_Comparison_Exp>;
+  group?: InputMaybe<SessionGroup_Bool_Exp>;
+  groupIndex?: InputMaybe<Int_Comparison_Exp>;
+  groupStatus?: InputMaybe<Groupstatus_Comparison_Exp>;
+  group_id?: InputMaybe<String_Comparison_Exp>;
   heroImage?: InputMaybe<String_Comparison_Exp>;
   icon?: InputMaybe<String_Comparison_Exp>;
   id?: InputMaybe<String_Comparison_Exp>;
@@ -1601,7 +2274,9 @@ export type Session_Bool_Exp = {
   itemNamePlural?: InputMaybe<String_Comparison_Exp>;
   keyword?: InputMaybe<String_Comparison_Exp>;
   marketName?: InputMaybe<String_Comparison_Exp>;
+  metadataAttempts?: InputMaybe<Int_Comparison_Exp>;
   metadataResolved?: InputMaybe<Boolean_Comparison_Exp>;
+  metadataRetryAt?: InputMaybe<Numeric_Comparison_Exp>;
   metadataUri?: InputMaybe<String_Comparison_Exp>;
   openedAt?: InputMaybe<Numeric_Comparison_Exp>;
   openingTime?: InputMaybe<Numeric_Comparison_Exp>;
@@ -1614,9 +2289,110 @@ export type Session_Bool_Exp = {
   transactionHash?: InputMaybe<String_Comparison_Exp>;
 };
 
+/** order by max() on columns of table "Session" */
+export type Session_Max_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  collateralSymbol?: InputMaybe<Order_By>;
+  /** the seer factory's collateral */
+  collateralToken?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  deployer?: InputMaybe<Order_By>;
+  description?: InputMaybe<Order_By>;
+  factory?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** null for a session with no group */
+  groupStatus?: InputMaybe<Order_By>;
+  /** set while the session is a member of its group, conflicting or not */
+  group_id?: InputMaybe<Order_By>;
+  heroImage?: InputMaybe<Order_By>;
+  icon?: InputMaybe<Order_By>;
+  /** sessionId */
+  id?: InputMaybe<Order_By>;
+  /** the parent's INVALID outcome token */
+  invalidToken?: InputMaybe<Order_By>;
+  itemName?: InputMaybe<Order_By>;
+  itemNamePlural?: InputMaybe<Order_By>;
+  /** market name, outcomes, title, description and child display names, for search  */
+  keyword?: InputMaybe<Order_By>;
+  /** read from the Seer parent market */
+  marketName?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  /** emitted by SessionFactory, fixed at deploy */
+  metadataUri?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  /** wrapped ERC-20 per named outcome */
+  outcomeTokens?: InputMaybe<Order_By>;
+  outcomes?: InputMaybe<Order_By>;
+  parentMarket?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+  /** resolved from metadataUri */
+  title?: InputMaybe<Order_By>;
+  transactionHash?: InputMaybe<Order_By>;
+};
+
+/** order by min() on columns of table "Session" */
+export type Session_Min_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  collateralSymbol?: InputMaybe<Order_By>;
+  /** the seer factory's collateral */
+  collateralToken?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  deployer?: InputMaybe<Order_By>;
+  description?: InputMaybe<Order_By>;
+  factory?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** null for a session with no group */
+  groupStatus?: InputMaybe<Order_By>;
+  /** set while the session is a member of its group, conflicting or not */
+  group_id?: InputMaybe<Order_By>;
+  heroImage?: InputMaybe<Order_By>;
+  icon?: InputMaybe<Order_By>;
+  /** sessionId */
+  id?: InputMaybe<Order_By>;
+  /** the parent's INVALID outcome token */
+  invalidToken?: InputMaybe<Order_By>;
+  itemName?: InputMaybe<Order_By>;
+  itemNamePlural?: InputMaybe<Order_By>;
+  /** market name, outcomes, title, description and child display names, for search  */
+  keyword?: InputMaybe<Order_By>;
+  /** read from the Seer parent market */
+  marketName?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  /** emitted by SessionFactory, fixed at deploy */
+  metadataUri?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  /** wrapped ERC-20 per named outcome */
+  outcomeTokens?: InputMaybe<Order_By>;
+  outcomes?: InputMaybe<Order_By>;
+  parentMarket?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+  /** resolved from metadataUri */
+  title?: InputMaybe<Order_By>;
+  transactionHash?: InputMaybe<Order_By>;
+};
+
 /** Ordering options when selecting data from "Session". */
 export type Session_Order_By = {
   blocks?: InputMaybe<Order_By>;
+  chainId?: InputMaybe<Order_By>;
   children_aggregate?: InputMaybe<ChildMarket_Aggregate_Order_By>;
   collateralDecimals?: InputMaybe<Order_By>;
   collateralSymbol?: InputMaybe<Order_By>;
@@ -1625,6 +2401,11 @@ export type Session_Order_By = {
   deployedChildCount?: InputMaybe<Order_By>;
   deployer?: InputMaybe<Order_By>;
   description?: InputMaybe<Order_By>;
+  factory?: InputMaybe<Order_By>;
+  group?: InputMaybe<SessionGroup_Order_By>;
+  groupIndex?: InputMaybe<Order_By>;
+  groupStatus?: InputMaybe<Order_By>;
+  group_id?: InputMaybe<Order_By>;
   heroImage?: InputMaybe<Order_By>;
   icon?: InputMaybe<Order_By>;
   id?: InputMaybe<Order_By>;
@@ -1633,7 +2414,9 @@ export type Session_Order_By = {
   itemNamePlural?: InputMaybe<Order_By>;
   keyword?: InputMaybe<Order_By>;
   marketName?: InputMaybe<Order_By>;
+  metadataAttempts?: InputMaybe<Order_By>;
   metadataResolved?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
   metadataUri?: InputMaybe<Order_By>;
   openedAt?: InputMaybe<Order_By>;
   openingTime?: InputMaybe<Order_By>;
@@ -1651,6 +2434,8 @@ export enum Session_Select_Column {
   /** column name */
   Blocks = 'blocks',
   /** column name */
+  ChainId = 'chainId',
+  /** column name */
   CollateralDecimals = 'collateralDecimals',
   /** column name */
   CollateralSymbol = 'collateralSymbol',
@@ -1664,6 +2449,14 @@ export enum Session_Select_Column {
   Deployer = 'deployer',
   /** column name */
   Description = 'description',
+  /** column name */
+  Factory = 'factory',
+  /** column name */
+  GroupIndex = 'groupIndex',
+  /** column name */
+  GroupStatus = 'groupStatus',
+  /** column name */
+  GroupId = 'group_id',
   /** column name */
   HeroImage = 'heroImage',
   /** column name */
@@ -1681,7 +2474,11 @@ export enum Session_Select_Column {
   /** column name */
   MarketName = 'marketName',
   /** column name */
+  MetadataAttempts = 'metadataAttempts',
+  /** column name */
   MetadataResolved = 'metadataResolved',
+  /** column name */
+  MetadataRetryAt = 'metadataRetryAt',
   /** column name */
   MetadataUri = 'metadataUri',
   /** column name */
@@ -1704,6 +2501,63 @@ export enum Session_Select_Column {
   TransactionHash = 'transactionHash'
 }
 
+/** order by stddev() on columns of table "Session" */
+export type Session_Stddev_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
+/** order by stddev_pop() on columns of table "Session" */
+export type Session_Stddev_Pop_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
+/** order by stddev_samp() on columns of table "Session" */
+export type Session_Stddev_Samp_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
 /** Streaming cursor of the table "Session" */
 export type Session_Stream_Cursor_Input = {
   /** Stream column input with initial value */
@@ -1715,6 +2569,8 @@ export type Session_Stream_Cursor_Input = {
 /** Initial value of the column from where the streaming should start */
 export type Session_Stream_Cursor_Value_Input = {
   blocks?: InputMaybe<Scalars['jsonb']['input']>;
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Scalars['Int']['input']>;
   collateralDecimals?: InputMaybe<Scalars['Int']['input']>;
   collateralSymbol?: InputMaybe<Scalars['String']['input']>;
   /** the seer factory's collateral */
@@ -1723,6 +2579,13 @@ export type Session_Stream_Cursor_Value_Input = {
   deployedChildCount?: InputMaybe<Scalars['numeric']['input']>;
   deployer?: InputMaybe<Scalars['String']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
+  factory?: InputMaybe<Scalars['String']['input']>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Scalars['Int']['input']>;
+  /** null for a session with no group */
+  groupStatus?: InputMaybe<Scalars['groupstatus']['input']>;
+  /** set while the session is a member of its group, conflicting or not */
+  group_id?: InputMaybe<Scalars['String']['input']>;
   heroImage?: InputMaybe<Scalars['String']['input']>;
   icon?: InputMaybe<Scalars['String']['input']>;
   /** sessionId */
@@ -1735,8 +2598,11 @@ export type Session_Stream_Cursor_Value_Input = {
   keyword?: InputMaybe<Scalars['String']['input']>;
   /** read from the Seer parent market */
   marketName?: InputMaybe<Scalars['String']['input']>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Scalars['Int']['input']>;
   /** false when the document is unreachable or malformed, which is when every field below is null */
   metadataResolved?: InputMaybe<Scalars['Boolean']['input']>;
+  metadataRetryAt?: InputMaybe<Scalars['numeric']['input']>;
   /** emitted by SessionFactory, fixed at deploy */
   metadataUri?: InputMaybe<Scalars['String']['input']>;
   openedAt?: InputMaybe<Scalars['numeric']['input']>;
@@ -1751,6 +2617,82 @@ export type Session_Stream_Cursor_Value_Input = {
   /** resolved from metadataUri */
   title?: InputMaybe<Scalars['String']['input']>;
   transactionHash?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** order by sum() on columns of table "Session" */
+export type Session_Sum_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
+/** order by var_pop() on columns of table "Session" */
+export type Session_Var_Pop_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
+/** order by var_samp() on columns of table "Session" */
+export type Session_Var_Samp_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
+};
+
+/** order by variance() on columns of table "Session" */
+export type Session_Variance_Order_By = {
+  /** the chain and SessionFactory that emitted the session, lowercase */
+  chainId?: InputMaybe<Order_By>;
+  collateralDecimals?: InputMaybe<Order_By>;
+  completedAt?: InputMaybe<Order_By>;
+  deployedChildCount?: InputMaybe<Order_By>;
+  /** the place the session claims in its group */
+  groupIndex?: InputMaybe<Order_By>;
+  /** the last fetch attempt, 0 at deploy; while unresolved, the next is due at metadataRetryAt, a block number */
+  metadataAttempts?: InputMaybe<Order_By>;
+  metadataRetryAt?: InputMaybe<Order_By>;
+  openedAt?: InputMaybe<Order_By>;
+  /** the Reality question's opening time, when answers can be submitted */
+  openingTime?: InputMaybe<Order_By>;
+  outcomeCount?: InputMaybe<Order_By>;
+  sessionId?: InputMaybe<Order_By>;
 };
 
 /** Boolean expression to compare columns of type "String". All fields are combined with logical 'AND'. */
@@ -2431,6 +3373,71 @@ export type Transfer_Stream_Cursor_Value_Input = {
   transactionHash?: InputMaybe<Scalars['String']['input']>;
 };
 
+/**
+ * A trade wallet's tokens in one session that came back from a liquidity position and carry no cost, by weight: a
+ * parent outcome token 2, a child's DOWN or UP 1 (see src/utils/ledger.ts).
+ */
+export type UncostedHolding = {
+  __typename?: 'UncostedHolding';
+  account: Scalars['String']['output'];
+  /** account-session */
+  id: Scalars['String']['output'];
+  /** An object relationship */
+  session?: Maybe<Session>;
+  session_id: Scalars['String']['output'];
+  weight: Scalars['numeric']['output'];
+};
+
+/** Boolean expression to filter rows from the table "UncostedHolding". All fields are combined with a logical 'AND'. */
+export type UncostedHolding_Bool_Exp = {
+  _and?: InputMaybe<Array<UncostedHolding_Bool_Exp>>;
+  _not?: InputMaybe<UncostedHolding_Bool_Exp>;
+  _or?: InputMaybe<Array<UncostedHolding_Bool_Exp>>;
+  account?: InputMaybe<String_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+  session?: InputMaybe<Session_Bool_Exp>;
+  session_id?: InputMaybe<String_Comparison_Exp>;
+  weight?: InputMaybe<Numeric_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "UncostedHolding". */
+export type UncostedHolding_Order_By = {
+  account?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+  session?: InputMaybe<Session_Order_By>;
+  session_id?: InputMaybe<Order_By>;
+  weight?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "UncostedHolding" */
+export enum UncostedHolding_Select_Column {
+  /** column name */
+  Account = 'account',
+  /** column name */
+  Id = 'id',
+  /** column name */
+  SessionId = 'session_id',
+  /** column name */
+  Weight = 'weight'
+}
+
+/** Streaming cursor of the table "UncostedHolding" */
+export type UncostedHolding_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: UncostedHolding_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type UncostedHolding_Stream_Cursor_Value_Input = {
+  account?: InputMaybe<Scalars['String']['input']>;
+  /** account-session */
+  id?: InputMaybe<Scalars['String']['input']>;
+  session_id?: InputMaybe<Scalars['String']['input']>;
+  weight?: InputMaybe<Scalars['numeric']['input']>;
+};
+
 /** columns and relationships of "_meta" */
 export type _Meta = {
   __typename?: '_meta';
@@ -2642,6 +3649,19 @@ export enum Cursor_Ordering {
   Desc = 'DESC'
 }
 
+/** Boolean expression to compare columns of type "groupstatus". All fields are combined with logical 'AND'. */
+export type Groupstatus_Comparison_Exp = {
+  _eq?: InputMaybe<Scalars['groupstatus']['input']>;
+  _gt?: InputMaybe<Scalars['groupstatus']['input']>;
+  _gte?: InputMaybe<Scalars['groupstatus']['input']>;
+  _in?: InputMaybe<Array<Scalars['groupstatus']['input']>>;
+  _is_null?: InputMaybe<Scalars['Boolean']['input']>;
+  _lt?: InputMaybe<Scalars['groupstatus']['input']>;
+  _lte?: InputMaybe<Scalars['groupstatus']['input']>;
+  _neq?: InputMaybe<Scalars['groupstatus']['input']>;
+  _nin?: InputMaybe<Array<Scalars['groupstatus']['input']>>;
+};
+
 export type Jsonb_Cast_Exp = {
   String?: InputMaybe<String_Comparison_Exp>;
 };
@@ -2709,8 +3729,20 @@ export type Query_Root = {
   Executor: Array<Executor>;
   /** fetch data from the table: "Executor" using primary key columns */
   Executor_by_pk?: Maybe<Executor>;
+  /** fetch data from the table: "MarketCondition" */
+  MarketCondition: Array<MarketCondition>;
+  /** fetch data from the table: "MarketCondition" using primary key columns */
+  MarketCondition_by_pk?: Maybe<MarketCondition>;
+  /** fetch data from the table: "ParentOutcomeToken" */
+  ParentOutcomeToken: Array<ParentOutcomeToken>;
+  /** fetch data from the table: "ParentOutcomeToken" using primary key columns */
+  ParentOutcomeToken_by_pk?: Maybe<ParentOutcomeToken>;
   /** fetch data from the table: "Pool" */
   Pool: Array<Pool>;
+  /** fetch data from the table: "PoolWithdrawal" */
+  PoolWithdrawal: Array<PoolWithdrawal>;
+  /** fetch data from the table: "PoolWithdrawal" using primary key columns */
+  PoolWithdrawal_by_pk?: Maybe<PoolWithdrawal>;
   /** fetch data from the table: "Pool" using primary key columns */
   Pool_by_pk?: Maybe<Pool>;
   /** fetch data from the table: "Position" */
@@ -2721,12 +3753,32 @@ export type Query_Root = {
   Prediction: Array<Prediction>;
   /** fetch data from the table: "Prediction" using primary key columns */
   Prediction_by_pk?: Maybe<Prediction>;
+  /** fetch data from the table: "Redeem" */
+  Redeem: Array<Redeem>;
+  /** fetch data from the table: "RedeemPull" */
+  RedeemPull: Array<RedeemPull>;
+  /** fetch data from the table: "RedeemPull" using primary key columns */
+  RedeemPull_by_pk?: Maybe<RedeemPull>;
+  /** fetch data from the table: "Redeem" using primary key columns */
+  Redeem_by_pk?: Maybe<Redeem>;
+  /** fetch data from the table: "ResolvedCondition" */
+  ResolvedCondition: Array<ResolvedCondition>;
+  /** fetch data from the table: "ResolvedCondition" using primary key columns */
+  ResolvedCondition_by_pk?: Maybe<ResolvedCondition>;
   /** fetch data from the table: "Session" */
   Session: Array<Session>;
   /** fetch data from the table: "SessionCounter" */
   SessionCounter: Array<SessionCounter>;
   /** fetch data from the table: "SessionCounter" using primary key columns */
   SessionCounter_by_pk?: Maybe<SessionCounter>;
+  /** fetch data from the table: "SessionGroup" */
+  SessionGroup: Array<SessionGroup>;
+  /** fetch data from the table: "SessionGroup" using primary key columns */
+  SessionGroup_by_pk?: Maybe<SessionGroup>;
+  /** fetch data from the table: "SessionMove" */
+  SessionMove: Array<SessionMove>;
+  /** fetch data from the table: "SessionMove" using primary key columns */
+  SessionMove_by_pk?: Maybe<SessionMove>;
   /** fetch data from the table: "Session" using primary key columns */
   Session_by_pk?: Maybe<Session>;
   /** fetch data from the table: "Swap" */
@@ -2741,6 +3793,10 @@ export type Query_Root = {
   Transfer: Array<Transfer>;
   /** fetch data from the table: "Transfer" using primary key columns */
   Transfer_by_pk?: Maybe<Transfer>;
+  /** fetch data from the table: "UncostedHolding" */
+  UncostedHolding: Array<UncostedHolding>;
+  /** fetch data from the table: "UncostedHolding" using primary key columns */
+  UncostedHolding_by_pk?: Maybe<UncostedHolding>;
   /** fetch data from the table: "_meta" */
   _meta: Array<_Meta>;
   /** fetch data from the table: "chain_metadata" */
@@ -2780,12 +3836,54 @@ export type Query_RootExecutor_By_PkArgs = {
 };
 
 
+export type Query_RootMarketConditionArgs = {
+  distinct_on?: InputMaybe<Array<MarketCondition_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<MarketCondition_Order_By>>;
+  where?: InputMaybe<MarketCondition_Bool_Exp>;
+};
+
+
+export type Query_RootMarketCondition_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Query_RootParentOutcomeTokenArgs = {
+  distinct_on?: InputMaybe<Array<ParentOutcomeToken_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<ParentOutcomeToken_Order_By>>;
+  where?: InputMaybe<ParentOutcomeToken_Bool_Exp>;
+};
+
+
+export type Query_RootParentOutcomeToken_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
 export type Query_RootPoolArgs = {
   distinct_on?: InputMaybe<Array<Pool_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   order_by?: InputMaybe<Array<Pool_Order_By>>;
   where?: InputMaybe<Pool_Bool_Exp>;
+};
+
+
+export type Query_RootPoolWithdrawalArgs = {
+  distinct_on?: InputMaybe<Array<PoolWithdrawal_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<PoolWithdrawal_Order_By>>;
+  where?: InputMaybe<PoolWithdrawal_Bool_Exp>;
+};
+
+
+export type Query_RootPoolWithdrawal_By_PkArgs = {
+  id: Scalars['String']['input'];
 };
 
 
@@ -2822,6 +3920,48 @@ export type Query_RootPrediction_By_PkArgs = {
 };
 
 
+export type Query_RootRedeemArgs = {
+  distinct_on?: InputMaybe<Array<Redeem_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Redeem_Order_By>>;
+  where?: InputMaybe<Redeem_Bool_Exp>;
+};
+
+
+export type Query_RootRedeemPullArgs = {
+  distinct_on?: InputMaybe<Array<RedeemPull_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<RedeemPull_Order_By>>;
+  where?: InputMaybe<RedeemPull_Bool_Exp>;
+};
+
+
+export type Query_RootRedeemPull_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Query_RootRedeem_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Query_RootResolvedConditionArgs = {
+  distinct_on?: InputMaybe<Array<ResolvedCondition_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<ResolvedCondition_Order_By>>;
+  where?: InputMaybe<ResolvedCondition_Bool_Exp>;
+};
+
+
+export type Query_RootResolvedCondition_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
 export type Query_RootSessionArgs = {
   distinct_on?: InputMaybe<Array<Session_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -2841,6 +3981,34 @@ export type Query_RootSessionCounterArgs = {
 
 
 export type Query_RootSessionCounter_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Query_RootSessionGroupArgs = {
+  distinct_on?: InputMaybe<Array<SessionGroup_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<SessionGroup_Order_By>>;
+  where?: InputMaybe<SessionGroup_Bool_Exp>;
+};
+
+
+export type Query_RootSessionGroup_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Query_RootSessionMoveArgs = {
+  distinct_on?: InputMaybe<Array<SessionMove_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<SessionMove_Order_By>>;
+  where?: InputMaybe<SessionMove_Bool_Exp>;
+};
+
+
+export type Query_RootSessionMove_By_PkArgs = {
   id: Scalars['String']['input'];
 };
 
@@ -2888,6 +4056,20 @@ export type Query_RootTransferArgs = {
 
 
 export type Query_RootTransfer_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Query_RootUncostedHoldingArgs = {
+  distinct_on?: InputMaybe<Array<UncostedHolding_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<UncostedHolding_Order_By>>;
+  where?: InputMaybe<UncostedHolding_Bool_Exp>;
+};
+
+
+export type Query_RootUncostedHolding_By_PkArgs = {
   id: Scalars['String']['input'];
 };
 
@@ -3065,8 +4247,26 @@ export type Subscription_Root = {
   Executor_by_pk?: Maybe<Executor>;
   /** fetch data from the table in a streaming manner: "Executor" */
   Executor_stream: Array<Executor>;
+  /** fetch data from the table: "MarketCondition" */
+  MarketCondition: Array<MarketCondition>;
+  /** fetch data from the table: "MarketCondition" using primary key columns */
+  MarketCondition_by_pk?: Maybe<MarketCondition>;
+  /** fetch data from the table in a streaming manner: "MarketCondition" */
+  MarketCondition_stream: Array<MarketCondition>;
+  /** fetch data from the table: "ParentOutcomeToken" */
+  ParentOutcomeToken: Array<ParentOutcomeToken>;
+  /** fetch data from the table: "ParentOutcomeToken" using primary key columns */
+  ParentOutcomeToken_by_pk?: Maybe<ParentOutcomeToken>;
+  /** fetch data from the table in a streaming manner: "ParentOutcomeToken" */
+  ParentOutcomeToken_stream: Array<ParentOutcomeToken>;
   /** fetch data from the table: "Pool" */
   Pool: Array<Pool>;
+  /** fetch data from the table: "PoolWithdrawal" */
+  PoolWithdrawal: Array<PoolWithdrawal>;
+  /** fetch data from the table: "PoolWithdrawal" using primary key columns */
+  PoolWithdrawal_by_pk?: Maybe<PoolWithdrawal>;
+  /** fetch data from the table in a streaming manner: "PoolWithdrawal" */
+  PoolWithdrawal_stream: Array<PoolWithdrawal>;
   /** fetch data from the table: "Pool" using primary key columns */
   Pool_by_pk?: Maybe<Pool>;
   /** fetch data from the table in a streaming manner: "Pool" */
@@ -3083,6 +4283,24 @@ export type Subscription_Root = {
   Prediction_by_pk?: Maybe<Prediction>;
   /** fetch data from the table in a streaming manner: "Prediction" */
   Prediction_stream: Array<Prediction>;
+  /** fetch data from the table: "Redeem" */
+  Redeem: Array<Redeem>;
+  /** fetch data from the table: "RedeemPull" */
+  RedeemPull: Array<RedeemPull>;
+  /** fetch data from the table: "RedeemPull" using primary key columns */
+  RedeemPull_by_pk?: Maybe<RedeemPull>;
+  /** fetch data from the table in a streaming manner: "RedeemPull" */
+  RedeemPull_stream: Array<RedeemPull>;
+  /** fetch data from the table: "Redeem" using primary key columns */
+  Redeem_by_pk?: Maybe<Redeem>;
+  /** fetch data from the table in a streaming manner: "Redeem" */
+  Redeem_stream: Array<Redeem>;
+  /** fetch data from the table: "ResolvedCondition" */
+  ResolvedCondition: Array<ResolvedCondition>;
+  /** fetch data from the table: "ResolvedCondition" using primary key columns */
+  ResolvedCondition_by_pk?: Maybe<ResolvedCondition>;
+  /** fetch data from the table in a streaming manner: "ResolvedCondition" */
+  ResolvedCondition_stream: Array<ResolvedCondition>;
   /** fetch data from the table: "Session" */
   Session: Array<Session>;
   /** fetch data from the table: "SessionCounter" */
@@ -3091,6 +4309,18 @@ export type Subscription_Root = {
   SessionCounter_by_pk?: Maybe<SessionCounter>;
   /** fetch data from the table in a streaming manner: "SessionCounter" */
   SessionCounter_stream: Array<SessionCounter>;
+  /** fetch data from the table: "SessionGroup" */
+  SessionGroup: Array<SessionGroup>;
+  /** fetch data from the table: "SessionGroup" using primary key columns */
+  SessionGroup_by_pk?: Maybe<SessionGroup>;
+  /** fetch data from the table in a streaming manner: "SessionGroup" */
+  SessionGroup_stream: Array<SessionGroup>;
+  /** fetch data from the table: "SessionMove" */
+  SessionMove: Array<SessionMove>;
+  /** fetch data from the table: "SessionMove" using primary key columns */
+  SessionMove_by_pk?: Maybe<SessionMove>;
+  /** fetch data from the table in a streaming manner: "SessionMove" */
+  SessionMove_stream: Array<SessionMove>;
   /** fetch data from the table: "Session" using primary key columns */
   Session_by_pk?: Maybe<Session>;
   /** fetch data from the table in a streaming manner: "Session" */
@@ -3113,6 +4343,12 @@ export type Subscription_Root = {
   Transfer_by_pk?: Maybe<Transfer>;
   /** fetch data from the table in a streaming manner: "Transfer" */
   Transfer_stream: Array<Transfer>;
+  /** fetch data from the table: "UncostedHolding" */
+  UncostedHolding: Array<UncostedHolding>;
+  /** fetch data from the table: "UncostedHolding" using primary key columns */
+  UncostedHolding_by_pk?: Maybe<UncostedHolding>;
+  /** fetch data from the table in a streaming manner: "UncostedHolding" */
+  UncostedHolding_stream: Array<UncostedHolding>;
   /** fetch data from the table: "_meta" */
   _meta: Array<_Meta>;
   /** fetch data from the table in a streaming manner: "_meta" */
@@ -3172,12 +4408,75 @@ export type Subscription_RootExecutor_StreamArgs = {
 };
 
 
+export type Subscription_RootMarketConditionArgs = {
+  distinct_on?: InputMaybe<Array<MarketCondition_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<MarketCondition_Order_By>>;
+  where?: InputMaybe<MarketCondition_Bool_Exp>;
+};
+
+
+export type Subscription_RootMarketCondition_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootMarketCondition_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<MarketCondition_Stream_Cursor_Input>>;
+  where?: InputMaybe<MarketCondition_Bool_Exp>;
+};
+
+
+export type Subscription_RootParentOutcomeTokenArgs = {
+  distinct_on?: InputMaybe<Array<ParentOutcomeToken_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<ParentOutcomeToken_Order_By>>;
+  where?: InputMaybe<ParentOutcomeToken_Bool_Exp>;
+};
+
+
+export type Subscription_RootParentOutcomeToken_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootParentOutcomeToken_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<ParentOutcomeToken_Stream_Cursor_Input>>;
+  where?: InputMaybe<ParentOutcomeToken_Bool_Exp>;
+};
+
+
 export type Subscription_RootPoolArgs = {
   distinct_on?: InputMaybe<Array<Pool_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   order_by?: InputMaybe<Array<Pool_Order_By>>;
   where?: InputMaybe<Pool_Bool_Exp>;
+};
+
+
+export type Subscription_RootPoolWithdrawalArgs = {
+  distinct_on?: InputMaybe<Array<PoolWithdrawal_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<PoolWithdrawal_Order_By>>;
+  where?: InputMaybe<PoolWithdrawal_Bool_Exp>;
+};
+
+
+export type Subscription_RootPoolWithdrawal_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootPoolWithdrawal_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<PoolWithdrawal_Stream_Cursor_Input>>;
+  where?: InputMaybe<PoolWithdrawal_Bool_Exp>;
 };
 
 
@@ -3235,6 +4534,69 @@ export type Subscription_RootPrediction_StreamArgs = {
 };
 
 
+export type Subscription_RootRedeemArgs = {
+  distinct_on?: InputMaybe<Array<Redeem_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Redeem_Order_By>>;
+  where?: InputMaybe<Redeem_Bool_Exp>;
+};
+
+
+export type Subscription_RootRedeemPullArgs = {
+  distinct_on?: InputMaybe<Array<RedeemPull_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<RedeemPull_Order_By>>;
+  where?: InputMaybe<RedeemPull_Bool_Exp>;
+};
+
+
+export type Subscription_RootRedeemPull_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootRedeemPull_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<RedeemPull_Stream_Cursor_Input>>;
+  where?: InputMaybe<RedeemPull_Bool_Exp>;
+};
+
+
+export type Subscription_RootRedeem_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootRedeem_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<Redeem_Stream_Cursor_Input>>;
+  where?: InputMaybe<Redeem_Bool_Exp>;
+};
+
+
+export type Subscription_RootResolvedConditionArgs = {
+  distinct_on?: InputMaybe<Array<ResolvedCondition_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<ResolvedCondition_Order_By>>;
+  where?: InputMaybe<ResolvedCondition_Bool_Exp>;
+};
+
+
+export type Subscription_RootResolvedCondition_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootResolvedCondition_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<ResolvedCondition_Stream_Cursor_Input>>;
+  where?: InputMaybe<ResolvedCondition_Bool_Exp>;
+};
+
+
 export type Subscription_RootSessionArgs = {
   distinct_on?: InputMaybe<Array<Session_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -3262,6 +4624,48 @@ export type Subscription_RootSessionCounter_StreamArgs = {
   batch_size: Scalars['Int']['input'];
   cursor: Array<InputMaybe<SessionCounter_Stream_Cursor_Input>>;
   where?: InputMaybe<SessionCounter_Bool_Exp>;
+};
+
+
+export type Subscription_RootSessionGroupArgs = {
+  distinct_on?: InputMaybe<Array<SessionGroup_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<SessionGroup_Order_By>>;
+  where?: InputMaybe<SessionGroup_Bool_Exp>;
+};
+
+
+export type Subscription_RootSessionGroup_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootSessionGroup_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<SessionGroup_Stream_Cursor_Input>>;
+  where?: InputMaybe<SessionGroup_Bool_Exp>;
+};
+
+
+export type Subscription_RootSessionMoveArgs = {
+  distinct_on?: InputMaybe<Array<SessionMove_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<SessionMove_Order_By>>;
+  where?: InputMaybe<SessionMove_Bool_Exp>;
+};
+
+
+export type Subscription_RootSessionMove_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootSessionMove_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<SessionMove_Stream_Cursor_Input>>;
+  where?: InputMaybe<SessionMove_Bool_Exp>;
 };
 
 
@@ -3340,6 +4744,27 @@ export type Subscription_RootTransfer_StreamArgs = {
 };
 
 
+export type Subscription_RootUncostedHoldingArgs = {
+  distinct_on?: InputMaybe<Array<UncostedHolding_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<UncostedHolding_Order_By>>;
+  where?: InputMaybe<UncostedHolding_Bool_Exp>;
+};
+
+
+export type Subscription_RootUncostedHolding_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootUncostedHolding_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<UncostedHolding_Stream_Cursor_Input>>;
+  where?: InputMaybe<UncostedHolding_Bool_Exp>;
+};
+
+
 export type Subscription_Root_MetaArgs = {
   distinct_on?: InputMaybe<Array<_Meta_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -3405,10 +4830,6 @@ export type Timestamptz_Comparison_Exp = {
   _nin?: InputMaybe<Array<Scalars['timestamptz']['input']>>;
 };
 
-export type IndexerHeightQueryVariables = Exact<{ [key: string]: never; }>;
-
-export type IndexerHeightQuery = { __typename?: 'query_root', chain_metadata: Array<{ __typename?: 'chain_metadata', latest_processed_block?: number | null, block_height?: number | null }> };
-
 export type RealisedPnlQueryVariables = Exact<{
   sessionId: Scalars['String']['input'];
   account: Scalars['String']['input'];
@@ -3433,6 +4854,11 @@ export type SessionByMetadataQueryVariables = Exact<{
 
 export type SessionByMetadataQuery = { __typename?: 'query_root', Session: Array<{ __typename?: 'Session', sessionId: string, parentMarket: string, transactionHash: string, children: Array<{ __typename?: 'ChildMarket', id: string, parentOutcomeIndex: string, transactionHash: string }> }>, chain_metadata: Array<{ __typename?: 'chain_metadata', latest_processed_block?: number | null, block_height?: number | null }> };
 
+export type IndexerHeightQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type IndexerHeightQuery = { __typename?: 'query_root', chain_metadata: Array<{ __typename?: 'chain_metadata', latest_processed_block?: number | null, block_height?: number | null }> };
+
 export type SessionDetailQueryVariables = Exact<{
   parentMarket: Scalars['String']['input'];
 }>;
@@ -3447,6 +4873,21 @@ export type SessionChartQueryVariables = Exact<{
 
 
 export type SessionChartQuery = { __typename?: 'query_root', Pool: Array<{ __typename?: 'Pool', id: string, childMarket_id: string, outcomeIsToken0: boolean, underlyingPerOutcome?: string | null, updatedAt: string, swaps: Array<{ __typename?: 'Swap', underlyingPerOutcomeAfter?: string | null, timestamp: string }>, firstSwap: Array<{ __typename?: 'Swap', priceBefore: string }> }> };
+
+export type SessionGroupMembersQueryVariables = Exact<{
+  id: Scalars['String']['input'];
+}>;
+
+
+export type SessionGroupMembersQuery = { __typename?: 'query_root', SessionGroup: Array<{ __typename?: 'SessionGroup', id: string, title: string, sessions: Array<{ __typename?: 'Session', id: string, parentMarket: string }> }> };
+
+export type SessionLedgerQueryVariables = Exact<{
+  sessionId: Scalars['String']['input'];
+  account: Scalars['String']['input'];
+}>;
+
+
+export type SessionLedgerQuery = { __typename?: 'query_root', SessionMove: Array<{ __typename?: 'SessionMove', token: string, amount: string, cost: string }> };
 
 export type SessionMetadataQueryVariables = Exact<{
   parentMarket: Scalars['String']['input'];
@@ -3498,14 +4939,6 @@ export type SessionsQueryVariables = Exact<{
 
 export type SessionsQuery = { __typename?: 'query_root', SessionCounter: Array<{ __typename?: 'SessionCounter', count: string }>, Session: Array<{ __typename?: 'Session', id: string, parentMarket: string, deployer: string, marketName: string, title?: string | null, description?: string | null, icon?: string | null, heroImage?: string | null, itemNamePlural?: string | null, outcomeCount: string, keyword: string, openingTime?: string | null }> };
 
-export type SessionWinnersQueryVariables = Exact<{
-  sessionId: Scalars['String']['input'];
-  indexes: Array<Scalars['numeric']['input']> | Scalars['numeric']['input'];
-}>;
-
-
-export type SessionWinnersQuery = { __typename?: 'query_root', Session: Array<{ __typename?: 'Session', outcomes: Array<string>, children: Array<{ __typename?: 'ChildMarket', parentOutcomeIndex: string, parentOutcome: string, displayName?: string | null }> }> };
-
 export type WalletTradesQueryVariables = Exact<{
   sessionId: Scalars['String']['input'];
   executor: Scalars['String']['input'];
@@ -3516,6 +4949,13 @@ export type WalletTradesQueryVariables = Exact<{
 
 export type WalletTradesQuery = { __typename?: 'query_root', Prediction: Array<{ __typename?: 'Prediction', transactionHash: string, blockNumber: string, timestamp: string, childMarket_id: string, executor_id: string, downDelta: string, upDelta: string, downBalance: string, upBalance: string, downSwapUnderlying: string, downSwapTokens: string, upSwapUnderlying: string, upSwapTokens: string, downAvgPrice?: string | null, upAvgPrice?: string | null, downPriceBefore?: string | null, downPriceAfter?: string | null, upPriceBefore?: string | null, upPriceAfter?: string | null, childMarket?: { __typename?: 'ChildMarket', downToken: string, upToken: string } | null, executor?: { __typename?: 'Executor', owner: string } | null }>, Swap: Array<{ __typename?: 'Swap', transactionHash: string, executor_id?: string | null, childMarket_id: string, logIndex: number, outcomeAmount: string, underlyingAmount: string, pool?: { __typename?: 'Pool', outcomeIndex: number } | null }>, Transfer: Array<{ __typename?: 'Transfer', id: string, transactionHash: string, executor_id: string, token: string, amount: string }>, Position: Array<{ __typename?: 'Position', token: string, balance: string }> };
 
+export type SessionWinnersQueryVariables = Exact<{
+  sessionId: Scalars['String']['input'];
+  indexes: Array<Scalars['numeric']['input']> | Scalars['numeric']['input'];
+}>;
+
+
+export type SessionWinnersQuery = { __typename?: 'query_root', Session: Array<{ __typename?: 'Session', outcomes: Array<string>, children: Array<{ __typename?: 'ChildMarket', parentOutcomeIndex: string, parentOutcome: string, displayName?: string | null }> }> };
 
 export type SessionGroupsQueryVariables = Exact<{
   where: Session_Bool_Exp;
@@ -3524,35 +4964,21 @@ export type SessionGroupsQueryVariables = Exact<{
 
 export type SessionGroupsQuery = { __typename?: 'query_root', SessionGroup: Array<{ __typename?: 'SessionGroup', id: string, title: string, sessions: Array<{ __typename?: 'Session', id: string, parentMarket: string, deployer: string, marketName: string, title?: string | null, description?: string | null, icon?: string | null, heroImage?: string | null, itemNamePlural?: string | null, outcomeCount: string, keyword: string, openingTime?: string | null }> }> };
 
-export type SessionGroupMembersQueryVariables = Exact<{
-  id: Scalars['String']['input'];
-}>;
 
-
-export type SessionGroupMembersQuery = { __typename?: 'query_root', SessionGroup: Array<{ __typename?: 'SessionGroup', id: string, title: string, sessions: Array<{ __typename?: 'Session', id: string, parentMarket: string }> }> };
-
-export type SessionLedgerQueryVariables = Exact<{
-  sessionId: Scalars['String']['input'];
-  account: Scalars['String']['input'];
-}>;
-
-
-export type SessionLedgerQuery = { __typename?: 'query_root', SessionMove: Array<{ __typename?: 'SessionMove', token: string, amount: string, cost: string }> };
-
-export const IndexerHeightDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"IndexerHeight"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"chain_metadata"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"latest_processed_block"}},{"kind":"Field","name":{"kind":"Name","value":"block_height"}}]}}]}}]} as unknown as DocumentNode<IndexerHeightQuery, IndexerHeightQueryVariables>;
 export const RealisedPnlDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"RealisedPnl"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"account"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionMove"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"account"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"account"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"token"}},{"kind":"Field","name":{"kind":"Name","value":"amount"}},{"kind":"Field","name":{"kind":"Name","value":"cost"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}}]}},{"kind":"Field","name":{"kind":"Name","value":"Redeem"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"account"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"account"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"account"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"parentOutcomeIndex"}},{"kind":"Field","name":{"kind":"Name","value":"payout"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}}]}}]}}]} as unknown as DocumentNode<RealisedPnlQuery, RealisedPnlQueryVariables>;
 export const SessionIndexedDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionIndexed"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"children"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}}]}}]}}]}}]} as unknown as DocumentNode<SessionIndexedQuery, SessionIndexedQueryVariables>;
 export const SessionByMetadataDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionByMetadata"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"deployer"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"metadataUri"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"since"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"numeric"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"deployer"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"deployer"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"metadataUri"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"metadataUri"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"openedAt"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_gte"},"value":{"kind":"Variable","name":{"kind":"Name","value":"since"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"openedAt"},"value":{"kind":"EnumValue","value":"desc"}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"sessionId"}},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"children"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"parentOutcomeIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentOutcomeIndex"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"chain_metadata"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"latest_processed_block"}},{"kind":"Field","name":{"kind":"Name","value":"block_height"}}]}}]}}]} as unknown as DocumentNode<SessionByMetadataQuery, SessionByMetadataQueryVariables>;
+export const IndexerHeightDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"IndexerHeight"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"chain_metadata"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"latest_processed_block"}},{"kind":"Field","name":{"kind":"Name","value":"block_height"}}]}}]}}]} as unknown as DocumentNode<IndexerHeightQuery, IndexerHeightQueryVariables>;
 export const SessionDetailDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionDetail"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"parentMarket"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"parentMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"parentMarket"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}},{"kind":"Field","name":{"kind":"Name","value":"deployer"}},{"kind":"Field","name":{"kind":"Name","value":"marketName"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"icon"}},{"kind":"Field","name":{"kind":"Name","value":"heroImage"}},{"kind":"Field","name":{"kind":"Name","value":"itemName"}},{"kind":"Field","name":{"kind":"Name","value":"itemNamePlural"}},{"kind":"Field","name":{"kind":"Name","value":"metadataResolved"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeCount"}},{"kind":"Field","name":{"kind":"Name","value":"deployedChildCount"}},{"kind":"Field","name":{"kind":"Name","value":"invalidToken"}},{"kind":"Field","name":{"kind":"Name","value":"collateralToken"}},{"kind":"Field","name":{"kind":"Name","value":"collateralDecimals"}},{"kind":"Field","name":{"kind":"Name","value":"collateralSymbol"}},{"kind":"Field","name":{"kind":"Name","value":"openedAt"}},{"kind":"Field","name":{"kind":"Name","value":"completedAt"}},{"kind":"Field","name":{"kind":"Name","value":"openingTime"}},{"kind":"Field","name":{"kind":"Name","value":"blocks"}},{"kind":"Field","name":{"kind":"Name","value":"children"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"parentOutcomeIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentOutcomeIndex"}},{"kind":"Field","name":{"kind":"Name","value":"parentOutcome"}},{"kind":"Field","name":{"kind":"Name","value":"marketName"}},{"kind":"Field","name":{"kind":"Name","value":"lowerBound"}},{"kind":"Field","name":{"kind":"Name","value":"upperBound"}},{"kind":"Field","name":{"kind":"Name","value":"displayName"}},{"kind":"Field","name":{"kind":"Name","value":"color"}},{"kind":"Field","name":{"kind":"Name","value":"blocks"}},{"kind":"Field","name":{"kind":"Name","value":"upToken"}},{"kind":"Field","name":{"kind":"Name","value":"downToken"}},{"kind":"Field","name":{"kind":"Name","value":"invalidToken"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingToken"}}]}}]}}]}}]} as unknown as DocumentNode<SessionDetailQuery, SessionDetailQueryVariables>;
 export const SessionChartDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionChart"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"upOutcome"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Pool"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"outcomeIndex"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"upOutcome"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeIsToken0"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingPerOutcome"}},{"kind":"Field","name":{"kind":"Name","value":"updatedAt"}},{"kind":"Field","name":{"kind":"Name","value":"swaps"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"timestamp"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"logIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"underlyingPerOutcomeAfter"}},{"kind":"Field","name":{"kind":"Name","value":"timestamp"}}]}},{"kind":"Field","alias":{"kind":"Name","value":"firstSwap"},"name":{"kind":"Name","value":"swaps"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"timestamp"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"logIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"priceBefore"}}]}}]}}]}}]} as unknown as DocumentNode<SessionChartQuery, SessionChartQueryVariables>;
+export const SessionGroupMembersDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionGroupMembers"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionGroup"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"sessions"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"groupIndex"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}}]}}]}}]}}]} as unknown as DocumentNode<SessionGroupMembersQuery, SessionGroupMembersQueryVariables>;
+export const SessionLedgerDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionLedger"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"account"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionMove"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"account"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"account"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"token"}},{"kind":"Field","name":{"kind":"Name","value":"amount"}},{"kind":"Field","name":{"kind":"Name","value":"cost"}}]}}]}}]} as unknown as DocumentNode<SessionLedgerQuery, SessionLedgerQueryVariables>;
 export const SessionMetadataDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionMetadata"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"parentMarket"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"parentMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"parentMarket"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}},{"kind":"Field","name":{"kind":"Name","value":"deployer"}},{"kind":"Field","name":{"kind":"Name","value":"marketName"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"icon"}},{"kind":"Field","name":{"kind":"Name","value":"heroImage"}},{"kind":"Field","name":{"kind":"Name","value":"openingTime"}}]}}]}}]} as unknown as DocumentNode<SessionMetadataQuery, SessionMetadataQueryVariables>;
 export const SessionPathsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionPaths"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"limit"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"openedAt"},"value":{"kind":"EnumValue","value":"desc"}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"Variable","name":{"kind":"Name","value":"limit"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}}]}}]}}]} as unknown as DocumentNode<SessionPathsQuery, SessionPathsQueryVariables>;
 export const SessionStatsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionStats"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Prediction"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"distinct_on"},"value":{"kind":"EnumValue","value":"executor_id"}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"executor"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"owner"}}]}}]}},{"kind":"Field","alias":{"kind":"Name","value":"directSwaps"},"name":{"kind":"Name","value":"Swap"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"sender"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":false}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"distinct_on"},"value":{"kind":"EnumValue","value":"sender"}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"sender"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"sender"}}]}},{"kind":"Field","alias":{"kind":"Name","value":"senderlessSwaps"},"name":{"kind":"Name","value":"Swap"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"sender"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":true}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":false}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"distinct_on"},"value":{"kind":"EnumValue","value":"executor_id"}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"executor"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"owner"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"Pool"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeToken"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingToken"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeIndex"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingPerOutcome"}},{"kind":"Field","name":{"kind":"Name","value":"volumeUnderlying"}},{"kind":"Field","name":{"kind":"Name","value":"volumeOutcome"}}]}}]}}]} as unknown as DocumentNode<SessionStatsQuery, SessionStatsQueryVariables>;
 export const SessionTradeKeysDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionTradeKeys"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"predictionOffset"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"externalOffset"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"limit"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Prediction"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"distinct_on"},"value":{"kind":"ListValue","values":[{"kind":"EnumValue","value":"blockNumber"},{"kind":"EnumValue","value":"transactionHash"},{"kind":"EnumValue","value":"executor_id"}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"blockNumber"},"value":{"kind":"EnumValue","value":"desc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"EnumValue","value":"desc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}},{"kind":"Argument","name":{"kind":"Name","value":"offset"},"value":{"kind":"Variable","name":{"kind":"Name","value":"predictionOffset"}}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"Variable","name":{"kind":"Name","value":"limit"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"blockNumber"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}}]}},{"kind":"Field","name":{"kind":"Name","value":"Swap"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":true}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"distinct_on"},"value":{"kind":"ListValue","values":[{"kind":"EnumValue","value":"blockNumber"},{"kind":"EnumValue","value":"transactionHash"}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"blockNumber"},"value":{"kind":"EnumValue","value":"desc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"EnumValue","value":"desc"}}]}]}},{"kind":"Argument","name":{"kind":"Name","value":"offset"},"value":{"kind":"Variable","name":{"kind":"Name","value":"externalOffset"}}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"Variable","name":{"kind":"Name","value":"limit"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"blockNumber"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}}]}}]}}]} as unknown as DocumentNode<SessionTradeKeysQuery, SessionTradeKeysQueryVariables>;
 export const SessionTradeRowsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionTradeRows"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"predictionTxs"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"externalTxs"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"routers"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Prediction"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"predictionTxs"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"EnumValue","value":"desc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket_id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"blockNumber"}},{"kind":"Field","name":{"kind":"Name","value":"timestamp"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"downToken"}},{"kind":"Field","name":{"kind":"Name","value":"upToken"}}]}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}},{"kind":"Field","name":{"kind":"Name","value":"executor"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"owner"}}]}},{"kind":"Field","name":{"kind":"Name","value":"downDelta"}},{"kind":"Field","name":{"kind":"Name","value":"upDelta"}},{"kind":"Field","name":{"kind":"Name","value":"downBalance"}},{"kind":"Field","name":{"kind":"Name","value":"upBalance"}},{"kind":"Field","name":{"kind":"Name","value":"downSwapUnderlying"}},{"kind":"Field","name":{"kind":"Name","value":"downSwapTokens"}},{"kind":"Field","name":{"kind":"Name","value":"upSwapUnderlying"}},{"kind":"Field","name":{"kind":"Name","value":"upSwapTokens"}},{"kind":"Field","name":{"kind":"Name","value":"downAvgPrice"}},{"kind":"Field","name":{"kind":"Name","value":"upAvgPrice"}},{"kind":"Field","name":{"kind":"Name","value":"downPriceBefore"}},{"kind":"Field","name":{"kind":"Name","value":"downPriceAfter"}},{"kind":"Field","name":{"kind":"Name","value":"upPriceBefore"}},{"kind":"Field","name":{"kind":"Name","value":"upPriceAfter"}}]}},{"kind":"Field","alias":{"kind":"Name","value":"predictionSwaps"},"name":{"kind":"Name","value":"Swap"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"predictionTxs"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":false}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"logIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"logIndex"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeAmount"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingAmount"}},{"kind":"Field","name":{"kind":"Name","value":"pool"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"outcomeIndex"}}]}}]}},{"kind":"Field","alias":{"kind":"Name","value":"externalSwaps"},"name":{"kind":"Name","value":"Swap"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"externalTxs"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":true}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"logIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"blockNumber"}},{"kind":"Field","name":{"kind":"Name","value":"timestamp"}},{"kind":"Field","name":{"kind":"Name","value":"sender"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeAmount"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingAmount"}},{"kind":"Field","name":{"kind":"Name","value":"pool"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"outcomeIndex"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"Transfer"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"predictionTxs"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"counterparty"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"routers"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}},{"kind":"Field","name":{"kind":"Name","value":"token"}},{"kind":"Field","name":{"kind":"Name","value":"amount"}}]}}]}}]} as unknown as DocumentNode<SessionTradeRowsQuery, SessionTradeRowsQueryVariables>;
-export const SessionsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"Sessions"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"limit"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}},"directives":[]},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"offset"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}},"directives":[]},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"where"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Session_bool_exp"}}},"directives":[]}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionCounter"},"arguments":[],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"count"},"arguments":[],"directives":[]}]}},{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_and"},"value":{"kind":"ListValue","values":[{"kind":"Variable","name":{"kind":"Name","value":"where"}},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"group_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":true}}]}}]}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"openedAt"},"value":{"kind":"EnumValue","value":"desc"}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"Variable","name":{"kind":"Name","value":"limit"}}},{"kind":"Argument","name":{"kind":"Name","value":"offset"},"value":{"kind":"Variable","name":{"kind":"Name","value":"offset"}}}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"deployer"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"marketName"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"title"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"description"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"icon"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"heroImage"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"itemNamePlural"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"outcomeCount"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"keyword"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"openingTime"},"arguments":[],"directives":[]}]}}]}}]} as unknown as DocumentNode<SessionsQuery, SessionsQueryVariables>;
-export const SessionWinnersDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionWinners"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"indexes"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"numeric"}}}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"outcomes"}},{"kind":"Field","name":{"kind":"Name","value":"children"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"parentOutcomeIndex"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"indexes"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"parentOutcomeIndex"}},{"kind":"Field","name":{"kind":"Name","value":"parentOutcome"}},{"kind":"Field","name":{"kind":"Name","value":"displayName"}}]}}]}}]}}]} as unknown as DocumentNode<SessionWinnersQuery, SessionWinnersQueryVariables>;
+export const SessionsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"Sessions"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"limit"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"offset"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"where"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Session_bool_exp"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionCounter"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"count"}}]}},{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_and"},"value":{"kind":"ListValue","values":[{"kind":"Variable","name":{"kind":"Name","value":"where"}},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"group_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_is_null"},"value":{"kind":"BooleanValue","value":true}}]}}]}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"openedAt"},"value":{"kind":"EnumValue","value":"desc"}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"Variable","name":{"kind":"Name","value":"limit"}}},{"kind":"Argument","name":{"kind":"Name","value":"offset"},"value":{"kind":"Variable","name":{"kind":"Name","value":"offset"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}},{"kind":"Field","name":{"kind":"Name","value":"deployer"}},{"kind":"Field","name":{"kind":"Name","value":"marketName"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"icon"}},{"kind":"Field","name":{"kind":"Name","value":"heroImage"}},{"kind":"Field","name":{"kind":"Name","value":"itemNamePlural"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeCount"}},{"kind":"Field","name":{"kind":"Name","value":"keyword"}},{"kind":"Field","name":{"kind":"Name","value":"openingTime"}}]}}]}}]} as unknown as DocumentNode<SessionsQuery, SessionsQueryVariables>;
 export const WalletTradesDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"WalletTrades"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"executor"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"tokens"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"routers"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Prediction"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"executor"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"blockNumber"},"value":{"kind":"EnumValue","value":"desc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"transactionHash"},"value":{"kind":"EnumValue","value":"desc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket_id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"blockNumber"}},{"kind":"Field","name":{"kind":"Name","value":"timestamp"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"downToken"}},{"kind":"Field","name":{"kind":"Name","value":"upToken"}}]}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}},{"kind":"Field","name":{"kind":"Name","value":"executor"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"owner"}}]}},{"kind":"Field","name":{"kind":"Name","value":"downDelta"}},{"kind":"Field","name":{"kind":"Name","value":"upDelta"}},{"kind":"Field","name":{"kind":"Name","value":"downBalance"}},{"kind":"Field","name":{"kind":"Name","value":"upBalance"}},{"kind":"Field","name":{"kind":"Name","value":"downSwapUnderlying"}},{"kind":"Field","name":{"kind":"Name","value":"downSwapTokens"}},{"kind":"Field","name":{"kind":"Name","value":"upSwapUnderlying"}},{"kind":"Field","name":{"kind":"Name","value":"upSwapTokens"}},{"kind":"Field","name":{"kind":"Name","value":"downAvgPrice"}},{"kind":"Field","name":{"kind":"Name","value":"upAvgPrice"}},{"kind":"Field","name":{"kind":"Name","value":"downPriceBefore"}},{"kind":"Field","name":{"kind":"Name","value":"downPriceAfter"}},{"kind":"Field","name":{"kind":"Name","value":"upPriceBefore"}},{"kind":"Field","name":{"kind":"Name","value":"upPriceAfter"}}]}},{"kind":"Field","name":{"kind":"Name","value":"Swap"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"childMarket"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"executor"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"logIndex"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}},{"kind":"Field","name":{"kind":"Name","value":"childMarket_id"}},{"kind":"Field","name":{"kind":"Name","value":"logIndex"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeAmount"}},{"kind":"Field","name":{"kind":"Name","value":"underlyingAmount"}},{"kind":"Field","name":{"kind":"Name","value":"pool"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"outcomeIndex"}}]}}]}},{"kind":"Field","name":{"kind":"Name","value":"Transfer"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"executor"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"token"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"tokens"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"counterparty"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"routers"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"transactionHash"}},{"kind":"Field","name":{"kind":"Name","value":"executor_id"}},{"kind":"Field","name":{"kind":"Name","value":"token"}},{"kind":"Field","name":{"kind":"Name","value":"amount"}}]}},{"kind":"Field","name":{"kind":"Name","value":"Position"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"executor_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"executor"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"token"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"tokens"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"token"}},{"kind":"Field","name":{"kind":"Name","value":"balance"}}]}}]}}]} as unknown as DocumentNode<WalletTradesQuery, WalletTradesQueryVariables>;
-export const SessionGroupsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionGroups"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"where"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Session_bool_exp"}}},"directives":[]}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionGroup"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"sessions"},"value":{"kind":"Variable","name":{"kind":"Name","value":"where"}}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"title"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"sessions"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"groupIndex"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"deployer"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"marketName"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"title"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"description"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"icon"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"heroImage"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"itemNamePlural"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"outcomeCount"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"keyword"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"openingTime"},"arguments":[],"directives":[]}]}}]}}]}}]} as unknown as DocumentNode<SessionGroupsQuery, SessionGroupsQueryVariables>;
-export const SessionGroupMembersDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionGroupMembers"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}},"directives":[]}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionGroup"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"title"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"sessions"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"groupIndex"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"},"arguments":[],"directives":[]}]}}]}}]}}]} as unknown as DocumentNode<SessionGroupMembersQuery, SessionGroupMembersQueryVariables>;
-export const SessionLedgerDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionLedger"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}},"directives":[]},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"account"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}},"directives":[]}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionMove"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"session_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"account"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"account"}}}]}}]}}],"directives":[],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"token"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"amount"},"arguments":[],"directives":[]},{"kind":"Field","name":{"kind":"Name","value":"cost"},"arguments":[],"directives":[]}]}}]}}]} as unknown as DocumentNode<SessionLedgerQuery, SessionLedgerQueryVariables>;
+export const SessionWinnersDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionWinners"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"indexes"}},"type":{"kind":"NonNullType","type":{"kind":"ListType","type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"numeric"}}}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"Session"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"sessionId"}}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"outcomes"}},{"kind":"Field","name":{"kind":"Name","value":"children"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"parentOutcomeIndex"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_in"},"value":{"kind":"Variable","name":{"kind":"Name","value":"indexes"}}}]}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"parentOutcomeIndex"}},{"kind":"Field","name":{"kind":"Name","value":"parentOutcome"}},{"kind":"Field","name":{"kind":"Name","value":"displayName"}}]}}]}}]}}]} as unknown as DocumentNode<SessionWinnersQuery, SessionWinnersQueryVariables>;
+export const SessionGroupsDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"SessionGroups"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"where"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Session_bool_exp"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"SessionGroup"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"sessions"},"value":{"kind":"Variable","name":{"kind":"Name","value":"where"}}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"EnumValue","value":"asc"}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"sessions"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"groupIndex"},"value":{"kind":"EnumValue","value":"asc"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"EnumValue","value":"asc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"parentMarket"}},{"kind":"Field","name":{"kind":"Name","value":"deployer"}},{"kind":"Field","name":{"kind":"Name","value":"marketName"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"icon"}},{"kind":"Field","name":{"kind":"Name","value":"heroImage"}},{"kind":"Field","name":{"kind":"Name","value":"itemNamePlural"}},{"kind":"Field","name":{"kind":"Name","value":"outcomeCount"}},{"kind":"Field","name":{"kind":"Name","value":"keyword"}},{"kind":"Field","name":{"kind":"Name","value":"openingTime"}}]}}]}}]}}]} as unknown as DocumentNode<SessionGroupsQuery, SessionGroupsQueryVariables>;
