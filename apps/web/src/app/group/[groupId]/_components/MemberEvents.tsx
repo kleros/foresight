@@ -59,8 +59,8 @@ export interface MemberRead {
 export type ReportRead = (memberId: string, read: MemberRead) => void;
 
 /**
- * One member's events inside the group's one list, read as its own session page reads them, under a quiet label
- * with its question. Its decision prices are ranked and led within the member alone (D36).
+ * One member's events inside the group's one list, read as its own session page reads them, under its question as a
+ * heading. Its decision prices are ranked and led within the member alone (D36).
  */
 export function MemberEvents({
   member,
