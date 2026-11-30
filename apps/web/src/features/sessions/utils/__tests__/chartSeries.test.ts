@@ -40,15 +40,13 @@ describe("chartTimestamps", () => {
     expect(new Set(gaps(times))).toEqual(new Set([gridStep(2 * S)]));
   });
 
-  it("starts on the whole step at or before the first timestamp, and ends on the exact last timestamp", () => {
+  it("puts the steps between on whole multiples of the step, and ends on the exact last timestamp", () => {
     const first = 16 * S + 29 * 60;
     const last = 19 * S + 39 * 60 + 7;
     const step = gridStep(last - first);
     const times = chartTimestamps(first, last);
 
-    expect(times.slice(0, -1).every((time) => time % step === 0)).toBe(true);
-    expect(times[0]).toBeLessThanOrEqual(first);
-    expect(first - times[0]!).toBeLessThan(step);
+    expect(times.slice(1, -1).every((time) => time % step === 0)).toBe(true);
     expect(times.at(-1)).toBe(last);
     expect(Math.max(...gaps(times))).toBe(step);
   });

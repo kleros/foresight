@@ -21,17 +21,16 @@ export const gridStep = (span: number): number => {
   return GRID_STEPS.find((step) => span / step <= MAX_BARS) ?? day * Math.ceil(span / day / MAX_BARS);
 };
 
-/**
- * Every multiple of the step from the one at or before `first`, then `last`: one bar per step, so the axis reads in
- * even time, and the first bar sits on a whole step, where lightweight-charts can label it inside the chart.
- */
+/** `first`, every multiple of the step between, and `last`: one bar per step, so the axis reads in even time. */
 export const chartTimestamps = (firstTimestamp: number, lastTimestamp: number): number[] => {
   if (firstTimestamp > lastTimestamp) return [];
   const step = gridStep(lastTimestamp - firstTimestamp);
 
-  const timestamps: number[] = [];
-  for (let time = Math.floor(firstTimestamp / step) * step; time < lastTimestamp; time += step) timestamps.push(time);
-  timestamps.push(lastTimestamp);
+  const timestamps = [firstTimestamp];
+  for (let time = (Math.floor(firstTimestamp / step) + 1) * step; time < lastTimestamp; time += step) {
+    timestamps.push(time);
+  }
+  if (lastTimestamp !== firstTimestamp) timestamps.push(lastTimestamp);
 
   return timestamps;
 };
