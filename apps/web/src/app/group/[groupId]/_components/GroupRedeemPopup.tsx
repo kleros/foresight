@@ -188,7 +188,7 @@ export function GroupRedeemPopup({
                 </p>
               ) : null}
               {listed.length === 0 && !redeem.isPending ? (
-                <p className="text-fs-popup-text-2 px-1 text-sm">Nothing to redeem.</p>
+                <p className="text-fs-popup-text-2 px-1 text-sm">Nothing left to redeem in this group.</p>
               ) : null}
             </div>
           </ScrollFade>
