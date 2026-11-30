@@ -82,7 +82,9 @@ export function buildGroupDocuments(
     schemaVersion: 1,
     session: {
       title: strandOf(index),
-      description: `Scores from the festival audience, 0 to 100, for each film in the ${strandOf(index).toLowerCase()} strand.`,
+      description:
+        "The Harbour Film Festival runs from 18 to 28 February 2027. " +
+        `Its jury names the ${strandOf(index).toLowerCase()} shortlist on 1 March, and the festival audience scores each film from 0 to 100.`,
       heroImage: "",
       itemName: "Film",
       itemNamePlural: "Films",
