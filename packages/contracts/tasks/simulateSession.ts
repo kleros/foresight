@@ -9,8 +9,8 @@ import {
   groupOutcomeLabels,
   memberQuestion,
   parseSizes,
-  type GroupMemberDocument,
 } from "./sessionGroupSeed";
+import { atlasUploadDocument } from "./atlas";
 
 const DAY_IN_SECONDS = 24 * 60 * 60;
 
@@ -22,30 +22,6 @@ interface SimulateSessionArgs {
   metadataUri?: string;
   sizes?: string;
   atlasUrl: string;
-}
-
-/** Signs in to mock-atlas as the deployer and stores the document on its IPFS store. */
-async function uploadDocument(hre: HardhatRuntimeEnvironment, atlasUrl: string, document: GroupMemberDocument) {
-  const signer = await hre.ethers.provider.getSigner();
-  const message = "foresight simulate-session";
-  const login = await fetch(`${atlasUrl}/graphql`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      operationName: "Login",
-      variables: { message, signature: await signer.signMessage(message) },
-    }),
-  });
-  const token = ((await login.json()) as { data: { login: { accessToken: string } } }).data.login.accessToken;
-  const form = new FormData();
-  form.set("file", new File([JSON.stringify(document)], "metadata.json", { type: "application/json" }));
-  const upload = await fetch(`${atlasUrl}/ipfs/file`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}` },
-    body: form,
-  });
-  if (!upload.ok) throw new Error(`mock-atlas upload failed: ${upload.status}`);
-  return `ipfs://${(await upload.text()).trim()}`;
 }
 
 task("simulate-session", "Deploys a sample session through the deployed SessionFactory")
@@ -177,7 +153,7 @@ task("simulate-session", "Deploys a sample session through the deployed SessionF
     const documents = buildGroupDocuments(sizes);
     const labels = groupOutcomeLabels(sizes);
     for (const [index, size] of sizes.entries()) {
-      const metadataUri = await uploadDocument(hre, args.atlasUrl, documents[index]!);
+      const metadataUri = await atlasUploadDocument(hre, args.atlasUrl, documents[index]!);
       await deploy(size, metadataUri, { labels: labels[index]!, question: memberQuestion(index) });
     }
   });
