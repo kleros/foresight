@@ -31,6 +31,8 @@ interface CopyGroupArgs {
   atlasUrl: string;
   days: number;
   liquidity: boolean;
+  key?: string;
+  from: number;
 }
 
 interface SourceSession {
@@ -165,7 +167,9 @@ task("copy-group", "Copies sessions from a source chain into one new group on th
   )
   .addOptionalParam("atlasUrl", "mock-atlas base URL", "http://127.0.0.1:4747", types.string)
   .addOptionalParam("days", "Days from this chain's time until resolution opens", 14, types.int)
-  .addFlag("liquidity", "Seed Swapr pools for every copied session")
+  .addFlag("liquidity", "Seed Swapr pools for every session this run deploys")
+  .addOptionalParam("key", "Group key; reuse a stopped run's to finish its group", undefined, types.string)
+  .addOptionalParam("from", "First member to deploy; those before it are the stopped run's", 0, types.int)
   .setAction(async (args: CopyGroupArgs, hre: HardhatRuntimeEnvironment) => {
     const deployment = await hre.deployments.get("SessionFactory");
     const parents = args.parents.split(",").map((parent) => parent.trim().toLowerCase());
@@ -177,10 +181,12 @@ task("copy-group", "Copies sessions from a source chain into one new group on th
     if (!latest) throw new Error("Could not read the latest block");
     const closesAt = latest.timestamp + args.days * DAY_IN_SECONDS;
     const token = await atlasLogin(hre, args.atlasUrl);
-    const key = `copy-${Date.now().toString(36)}`;
+    const key = args.key ?? `copy-${Date.now().toString(36)}`;
+    const deployed: bigint[] = [];
     const deployer = await (await hre.ethers.provider.getSigner()).getAddress();
 
     for (const [index, source] of sources.entries()) {
+      if (index < args.from) continue;
       const document = await rehostImages(args, token, {
         ...source.document,
         group: { key, title: args.title, index, count: sources.length },
@@ -228,7 +234,10 @@ task("copy-group", "Copies sessions from a source chain into one new group on th
         ).wait();
         console.log(`  children ${start}–${Math.min(start + CHILD_BATCH, children.length) - 1}`);
       }
-      if (args.liquidity) await hre.run("simulate-liquidity", { session: Number(sessionId) });
+      deployed.push(sessionId);
     }
     console.log(`\nGroup ${deployer.toLowerCase()}-${key}`);
+    // every member is listed before any pools are seeded, which takes minutes per session on a fork
+    if (args.liquidity)
+      for (const sessionId of deployed) await hre.run("simulate-liquidity", { session: Number(sessionId) });
   });
