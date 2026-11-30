@@ -6,6 +6,8 @@ import { useCallback, useState, type ReactNode } from "react";
 import { useAccount } from "wagmi";
 
 import { useEstimateHydration } from "@/features/predict/hooks/useEstimateHydration";
+import { sessionKey } from "@/features/resolution/api/useSessionResolution";
+import { useIndexerBehind } from "@/features/sessions/api/getIndexerLag";
 import { useSessionGroup } from "@/features/sessions/api/getSessionGroup";
 import type { SessionChartData } from "@/features/sessions/types";
 import { optionNoun, optionNounSingular } from "@/features/sessions/utils/optionNoun";
@@ -19,8 +21,11 @@ import {
 
 import { PageMessage } from "@/components/layout/PageMessage";
 
+import { sessionFactoryAddress } from "@/config/contracts";
+
 import { GroupHeader } from "./GroupHeader";
 import { GroupPredictCard } from "./GroupPredictCard";
+import { GroupRedeemPopup } from "./GroupRedeemPopup";
 import { MemberEvents, type MemberRead, type ReportRead } from "./MemberEvents";
 import { figuresKey, groupTotals } from "./memberFigures";
 
@@ -39,6 +44,7 @@ const sameRead = (a: MemberRead | undefined, b: MemberRead) =>
   a.chartFailed === b.chartFailed &&
   a.marketUnknown === b.marketUnknown &&
   a.hasLiquidity === b.hasLiquidity &&
+  a.parentInvalid === b.parentInvalid &&
   JSON.stringify(a.marketEstimates) === JSON.stringify(b.marketEstimates) &&
   figuresKey(a.figures) === figuresKey(b.figures);
 
@@ -46,6 +52,7 @@ const sameRead = (a: MemberRead | undefined, b: MemberRead) =>
 export function GroupPage({ groupId }: { groupId: string | null }) {
   const group = useSessionGroup(groupId ?? undefined);
   const { address } = useAccount();
+  const indexerBehind = useIndexerBehind();
   useEstimateHydration();
   const [reads, setReads] = useState<Record<string, MemberRead | undefined>>({});
   const report = useCallback<ReportRead>(
@@ -101,6 +108,24 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         memberCount={members.length}
         totals={totals}
         connected={Boolean(address)}
+        redeem={
+          <GroupRedeemPopup
+            indexerBehind={indexerBehind !== false}
+            members={members.map((member, position) => {
+              const read = memberReads[position];
+              const detail = read?.detail;
+              return {
+                id: member.id,
+                session: detail && sessionKey(detail.id, sessionFactoryAddress()),
+                title: detail?.name,
+                parentMarket: detail?.parentMarket,
+                options: detail?.options ?? [],
+                resolved: read?.status === "resolved",
+                parentInvalid: read?.parentInvalid ?? false,
+              };
+            })}
+          />
+        }
       />
       <GroupChart reads={memberReads} colors={colors} noun={noun} />
       <section
@@ -119,9 +144,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         <GroupPredictCard
           groupId={group.data.id}
           reads={memberReads}
-          readsById={Object.fromEntries(
-            memberReads.flatMap((read) => (read?.detail ? [[read.detail.id, read]] : [])),
-          )}
+          readsById={Object.fromEntries(memberReads.flatMap((read) => (read?.detail ? [[read.detail.id, read]] : [])))}
         />
       </section>
     </PageColumn>

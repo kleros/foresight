@@ -31,6 +31,7 @@ export function GroupHeader({
   memberCount,
   totals,
   connected,
+  redeem,
 }: {
   /** Undefined until the members it falls back on are read. */
   title: string | undefined;
@@ -40,6 +41,8 @@ export function GroupHeader({
   memberCount: number;
   totals: GroupTotals;
   connected: boolean;
+  /** The group's Redeem control, which renders nothing until a member resolves. */
+  redeem?: ReactNode;
 }) {
   const heroUri = members.find((member) => member.heroUri)?.heroUri ?? null;
   const closes = members.flatMap((member) => (member.closesAt ? [member.closesAt.getTime()] : []));
@@ -100,6 +103,10 @@ export function GroupHeader({
             <div className="fs-skeleton h-6 w-24" aria-busy />
           )}
           <YourTrades part={totals.visitor} symbol={symbol} connected={connected} />
+          {/* hidden while empty, as the session page's row is when Redeem renders nothing */}
+          <div className="border-fs-border flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 empty:hidden">
+            {redeem}
+          </div>
         </div>
       </div>
     </header>

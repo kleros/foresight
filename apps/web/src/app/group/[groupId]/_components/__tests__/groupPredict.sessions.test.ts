@@ -47,6 +47,7 @@ function read(session: SessionDetail, overrides: Partial<MemberRead> = {}): Memb
     marketEstimates: Object.fromEntries(session.options.map((option) => [option.market.toLowerCase(), 50])),
     marketUnknown: false,
     hasLiquidity: true,
+    parentInvalid: false,
     ...overrides,
   };
 }

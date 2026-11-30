@@ -52,6 +52,8 @@ export interface MemberRead {
   marketUnknown: boolean;
   /** Whether any of the member's pools holds liquidity; undefined until the pools are read. */
   hasLiquidity: boolean | undefined;
+  /** The parent resolved INVALID, so its outcome tokens pay a refund. */
+  parentInvalid: boolean;
 }
 
 export type ReportRead = (memberId: string, read: MemberRead) => void;
@@ -98,6 +100,8 @@ export function MemberEvents({
   const failed = session.data === null || session.isError;
   const hasLiquidity = pools.data ? sessionHasLiquidity(pools.data) : undefined;
   const status = detail && sessionStatus(detail, now, hasLiquidity, resolution.parent);
+  const parent = resolution.parent;
+  const parentInvalid = parent !== undefined && !(parent instanceof Error) && parent.resolved && parent.invalid;
   const figures = failed
     ? "failed"
     : detail &&
@@ -136,6 +140,7 @@ export function MemberEvents({
       marketEstimates: estimates,
       marketUnknown: chart.isPending || chart.isError,
       hasLiquidity,
+      parentInvalid,
     }),
   );
 
