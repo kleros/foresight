@@ -2,18 +2,35 @@ import type { SessionChartData, SessionChartOption, SessionChartPoint } from "..
 
 export const GRID_STEP_SECONDS = 60 * 60;
 
+/** Bar widths in seconds. lightweight-charts gives every timestamp one equal-width bar, whatever the gap to the next. */
+const GRID_STEPS = [
+  60,
+  5 * 60,
+  15 * 60,
+  30 * 60,
+  GRID_STEP_SECONDS,
+  2 * GRID_STEP_SECONDS,
+  6 * GRID_STEP_SECONDS,
+  24 * GRID_STEP_SECONDS,
+];
+const MAX_BARS = 300;
+
+/** The smallest step that draws `span` seconds in at most MAX_BARS bars. */
+export const gridStep = (span: number): number => {
+  const day = GRID_STEPS.at(-1)!;
+  return GRID_STEPS.find((step) => span / step <= MAX_BARS) ?? day * Math.ceil(span / day / MAX_BARS);
+};
+
+/** `first`, every multiple of the step between, and `last`: one bar per step, so the axis reads in even time. */
 export const chartTimestamps = (firstTimestamp: number, lastTimestamp: number): number[] => {
   if (firstTimestamp > lastTimestamp) return [];
+  const step = gridStep(lastTimestamp - firstTimestamp);
 
-  let currentTimestamp = firstTimestamp;
-  const timestamps: number[] = [];
-  while (currentTimestamp <= lastTimestamp) {
-    timestamps.push(currentTimestamp);
-    currentTimestamp += GRID_STEP_SECONDS;
+  const timestamps = [firstTimestamp];
+  for (let time = (Math.floor(firstTimestamp / step) + 1) * step; time < lastTimestamp; time += step) {
+    timestamps.push(time);
   }
-  if (timestamps.at(-1) !== lastTimestamp) {
-    timestamps.push(lastTimestamp);
-  }
+  if (lastTimestamp !== firstTimestamp) timestamps.push(lastTimestamp);
 
   return timestamps;
 };
@@ -43,10 +60,9 @@ export function buildChartSeries(data: SessionChartData, startTime: number, endT
   return data.map(({ option, points }) => {
     const normalized = points.slice(firstTradedIndex(points, option));
     const first = normalized[0];
-    const tradeTimes = normalized.map((point) => point.timestamp).filter((t) => t > startTime && t < endTime);
-    const times = [...new Set([...timestamps, ...tradeTimes])].sort((a, b) => a - b);
 
-    const gridPoints = times.map((timestamp) => {
+    // a trade between grid times shows from the next grid time on
+    const gridPoints = timestamps.map((timestamp) => {
       if (first === undefined) return { timestamp, value: option.lowerBound };
 
       let closest = first;
