@@ -103,7 +103,10 @@ export function GroupShareReview({
           return (
             <li key={session.sessionId} className="flex items-center justify-between gap-3 text-[13px] leading-5">
               <span className="flex min-w-0 flex-col">
-                <span className="text-fs-popup-text truncate font-medium">{session.title}</span>
+                {/* three lines: titles in one group often share a long opening and differ only at the end */}
+                <span title={session.title} className="text-fs-popup-text line-clamp-3 font-medium wrap-break-word">
+                  {session.title}
+                </span>
                 <span className="text-fs-popup-text-3 text-xs leading-4 tabular-nums">
                   {session.moved === 0
                     ? "No estimates"
