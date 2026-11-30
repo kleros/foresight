@@ -86,7 +86,7 @@ export function GroupShareReview({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-fs-popup-text-2 text-[13px] leading-5 font-medium">{`${amount(total)} across sessions`}</span>
+        <span className="text-fs-popup-text-2 text-[13px] leading-5 font-medium">{`${amount(total)} over ${sessions.length} ${sessions.length === 1 ? "question" : "questions"}`}</span>
         {!isAdjusting && !isReadOnly && (
           <LightButton
             small
@@ -106,8 +106,8 @@ export function GroupShareReview({
                 <span className="text-fs-popup-text truncate font-medium">{session.title}</span>
                 <span className="text-fs-popup-text-3 text-xs leading-4 tabular-nums">
                   {session.moved === 0
-                    ? "No moved events"
-                    : `${amount(share / BigInt(session.moved))} at risk per event, ${session.moved} moved`}
+                    ? "No estimates here"
+                    : `${session.moved} ${session.moved === 1 ? "estimate" : "estimates"}, ${amount(share / BigInt(session.moved))} at risk per event`}
                 </span>
               </span>
               {isAdjusting && !isReadOnly && !isDerived ? (
