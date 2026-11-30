@@ -31,11 +31,13 @@ export interface GroupRedeemMemberKey {
   id: string;
   /** Undefined until the member's session is read. */
   session: SessionKey | undefined;
+  /** The member's session could not be read; the rest are planned without it. */
+  unread: boolean;
 }
 
 /**
- * What the connected account's trade wallet can redeem across the group, read once every member's session is known
- * and one has resolved, and the press that sends it one member at a time.
+ * What the connected account's trade wallet can redeem across the group, read once every member's session is read or
+ * has failed and one has resolved, and the press that sends it one member at a time.
  */
 export function useGroupRedeem(members: readonly GroupRedeemMemberKey[], anyResolved: boolean) {
   const { address, chainId } = useAccount();
@@ -44,7 +46,9 @@ export function useGroupRedeem(members: readonly GroupRedeemMemberKey[], anyReso
   const owner = chainId === DEFAULT_CHAIN_ID && REDEEM_ALLOW_LIST[DEFAULT_CHAIN_ID] ? address : undefined;
   const keyed = members.flatMap(({ id, session }) => (session ? [{ id, session }] : []));
   const request: GroupRedeemRequest | undefined =
-    owner && keyed.length === members.length ? { chainId: DEFAULT_CHAIN_ID, owner, members: keyed } : undefined;
+    owner && members.every(({ session, unread }) => session || unread)
+      ? { chainId: DEFAULT_CHAIN_ID, owner, members: keyed }
+      : undefined;
 
   const query = useQuery({
     // under the funds prefix, so every run that rereads the trade wallet's balances rereads this too

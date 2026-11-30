@@ -117,6 +117,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
               return {
                 id: member.id,
                 session: detail && sessionKey(detail.id, sessionFactoryAddress()),
+                unread: read?.failed ?? false,
                 title: detail?.name,
                 parentMarket: detail?.parentMarket,
                 options: detail?.options ?? [],

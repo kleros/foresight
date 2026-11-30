@@ -76,15 +76,16 @@ const popupMembers = (): PopupMember[] =>
       name: `Film ${key}-${outcomeIndex}`,
     })),
     resolved: live[key]!.resolution.parent.resolved,
+    unread: false,
     parentInvalid: false,
   }));
 
-function renderPopup(indexerBehind = false) {
+function renderPopup(indexerBehind = false, members = popupMembers()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return render(<GroupRedeemPopup members={popupMembers()} indexerBehind={indexerBehind} />, { wrapper });
+  return render(<GroupRedeemPopup members={members} indexerBehind={indexerBehind} />, { wrapper });
 }
 
 beforeEach(() => {
@@ -156,6 +157,24 @@ describe("the group page's Redeem", () => {
     expect(sent).toEqual([shown.members[1]!.tx]);
     expect(within(dialog).getByTestId("redeem-send-21")).toHaveTextContent("redeemed to your trade wallet");
     expect(within(dialog).getByTestId("redeem-send-20")).not.toHaveTextContent("redeemed");
+  });
+
+  it("redeems the rest where one question's session could not be read, and names it", async () => {
+    const members = popupMembers().map((each) =>
+      each.id === "21" ? { ...each, session: undefined, unread: true } : each,
+    );
+    vi.mocked(readGroupTradeWalletRedeem).mockImplementation((_client, { members: asked }) => {
+      live = live.filter((each) => asked.some(({ id }) => id === each.sessionId));
+      return Promise.resolve(readOf());
+    });
+    renderPopup(false, members);
+    await userEvent.click(await screen.findByRole("button", { name: /^Redeem \d/ }));
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getByText("Could not read Documentaries. Redeem leaves it out.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Redeem" }));
+    await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Redeemed" })).toBeInTheDocument());
+    expect(sent).toHaveLength(1);
   });
 
   it("renders nothing while every question is open", () => {

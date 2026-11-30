@@ -93,7 +93,7 @@ export function GroupRedeemPopup({
   const redeemable = plans.filter((plan) => plan.tx !== null);
   const total = sumOf(redeemable.map((plan) => plan.payout));
   const open = members.filter((member) => !member.resolved);
-  const failedReads = members.filter((member) => read?.failed.includes(member.id));
+  const failedReads = members.filter((member) => member.unread || read?.failed.includes(member.id));
   const current = entries.find(([, send]) => BUSY[send.state] !== undefined)?.[1];
   const firstFailure = entries.find(([, send]) => send.state === "failed")?.[1].failure;
   const canClose = !redeem.isRunning;
