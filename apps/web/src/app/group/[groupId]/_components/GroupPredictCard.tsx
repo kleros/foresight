@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@kleros/ui-components-library";
+import clsx from "clsx";
 import type { Address } from "viem";
 import { useAccount } from "wagmi";
 
@@ -17,6 +18,10 @@ import { optionNoun } from "@/features/sessions/utils/optionNoun";
 
 import { SectionCard } from "@/components/ui/SectionCard";
 import EnsureChain from "@/components/wallet/EnsureChain";
+
+import { INERT } from "@/utils/inert";
+
+import { usePredictDock } from "@/app/market/[parentMarket]/_components/usePredictDock";
 
 import { groupBlocker, groupPicks, type GroupBlocker } from "./groupPredict";
 import type { GroupPlaced } from "./GroupPredictRunner";
@@ -123,56 +128,88 @@ export function GroupPredictCard({
   const text = blocker ? blockerText(blocker, noun) : null;
   const isDisabled = blocker !== null || (address !== undefined && known === undefined);
 
-  const predict = (label: string) => {
-    const button = <Button className={CTA} text={label} isDisabled={isDisabled} onPress={() => setIsOpen(true)} />;
+  const label = count > 0 ? `Predict ${count} ${count === 1 ? "estimate" : "estimates"}` : "Predict estimates";
+  const summary =
+    count > 0
+      ? `${count} ${count === 1 ? "estimate" : "estimates"} across ${sessions} ${sessions === 1 ? "question" : "questions"}, paid once.`
+      : "One amount backs your estimates across every question here.";
+  // pinned to the viewport's foot while Predict is live and the card's own place, under every row, is out of view
+  const dock = usePredictDock(!isDisabled && !hasStoredRun, label);
+  const predict = () => {
+    const button = (
+      <Button
+        className={CTA}
+        text={label}
+        isDisabled={isDisabled && dock.phase !== "leaving"}
+        onPress={() => setIsOpen(true)}
+      />
+    );
     return address ? <EnsureChain className={CTA}>{button}</EnsureChain> : button;
   };
 
   return (
-    <SectionCard className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 md:px-8">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="text-fs-text-primary text-base font-semibold">Place your estimates</h3>
-        <p className="text-fs-text-secondary text-sm">
-          {count > 0
-            ? `${count} ${count === 1 ? "estimate" : "estimates"} across ${sessions} ${sessions === 1 ? "question" : "questions"}, paid once.`
-            : "One amount backs your estimates across every question here."}
-        </p>
-      </div>
-      <div className="shrink-0">
-        {hasStoredRun ? (
-          <Button
-            className={CTA}
-            text="Resume"
-            isDisabled={heldElsewhere !== false}
-            onPress={() => setIsOpen(true)}
-          />
-        ) : (
-          predict(count > 0 ? `Predict ${count} ${count === 1 ? "estimate" : "estimates"}` : "Predict estimates")
+    <div
+      ref={dock.ref}
+      data-predict-dock={dock.isDocked ? "" : undefined}
+      data-stuck={dock.isStuck ? "" : undefined}
+      data-entering={dock.phase === "entering" ? "" : undefined}
+      data-leaving={dock.phase === "leaving" ? "" : undefined}
+      {...(dock.phase === "leaving" ? INERT : {})}
+      onAnimationEnd={dock.onAnimationEnd}
+      style={dock.style}
+      className={clsx(dock.isDocked && "predict-dock group-predict-dock")}
+    >
+      <SectionCard
+        className={clsx(
+          "flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 md:px-8",
+          dock.isDocked && "predict-dock-panel",
         )}
-      </div>
-      {hasStoredRun ? (
-        <p className="text-fs-text-secondary w-full text-sm">
-          A grouped prediction did not finish.
-          {heldElsewhere ? ` ${RUNNING_ELSEWHERE}` : " Resume it, or open it to discard it."}
-        </p>
-      ) : text ? (
-        <p className="text-fs-text-secondary w-full text-sm">{text}</p>
-      ) : placed ? (
-        <p role="status" className="text-fs-text-secondary w-full text-sm">
-          {`Placed across ${placed.sessions} ${placed.sessions === 1 ? "question" : "questions"}.`}
-          {placed.idle > 0 ? ` ${placed.idle} found nothing to trade; that share stays in your trade wallet.` : ""}
-        </p>
-      ) : null}
-      {isOpen && runPicks ? (
-        <GroupPredictRunner
-          groupId={groupId}
-          picks={runPicks}
-          reads={readsById}
-          indexerBehind={indexerBehind !== false}
-          onClose={() => setIsOpen(false)}
-          onPlaced={onPlaced}
-        />
-      ) : null}
-    </SectionCard>
+      >
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {/* pinned on a phone, the heading folds away and leaves [summary | Predict] */}
+          <div className={dock.isDocked ? "predict-dock-fold" : "contents"}>
+            <div className={dock.isDocked ? "min-h-0 overflow-hidden md:contents" : "contents"}>
+              <h3 className="text-fs-text-primary text-base font-semibold">Place your estimates</h3>
+            </div>
+          </div>
+          <p className="text-fs-text-secondary text-sm">{summary}</p>
+        </div>
+        <div className="shrink-0">
+          {hasStoredRun ? (
+            <Button
+              className={CTA}
+              text="Resume"
+              isDisabled={heldElsewhere !== false}
+              onPress={() => setIsOpen(true)}
+            />
+          ) : (
+            predict()
+          )}
+        </div>
+        {hasStoredRun ? (
+          <p className="text-fs-text-secondary w-full text-sm">
+            A grouped prediction did not finish.
+            {heldElsewhere ? ` ${RUNNING_ELSEWHERE}` : " Resume it, or open it to discard it."}
+          </p>
+        ) : text ? (
+          <p className="text-fs-text-secondary w-full text-sm">{text}</p>
+        ) : placed ? (
+          <p role="status" className="text-fs-text-secondary w-full text-sm">
+            {`Placed across ${placed.sessions} ${placed.sessions === 1 ? "question" : "questions"}.`}
+            {placed.idle > 0 ? ` ${placed.idle} found nothing to trade; that share stays in your trade wallet.` : ""}
+          </p>
+        ) : null}
+        {isOpen && runPicks ? (
+          <GroupPredictRunner
+            groupId={groupId}
+            picks={runPicks}
+            reads={readsById}
+            indexerBehind={indexerBehind !== false}
+            onClose={() => setIsOpen(false)}
+            onPlaced={onPlaced}
+          />
+        ) : null}
+      </SectionCard>
+    </div>
   );
 }

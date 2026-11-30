@@ -764,6 +764,17 @@ describe("the group page's one Predict (A3)", () => {
     expect(within(card()).getByRole("button", { name: "Predict 2 estimates" })).toBeEnabled();
   });
 
+  it("rides the pinning dock while Predict is live, and stays in the page while it is greyed out", () => {
+    const { unmount } = render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    const dock = () => screen.getByText("Place your estimates").closest("[data-predict-dock]");
+    expect(dock()).toHaveClass("group-predict-dock");
+    unmount();
+
+    vi.mocked(useIndexerBehind).mockReturnValue(true);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(dock()).toBeNull();
+  });
+
   it("greys Predict out while the indexer trails the chain", () => {
     vi.mocked(useIndexerBehind).mockReturnValue(true);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
