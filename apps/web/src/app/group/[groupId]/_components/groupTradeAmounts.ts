@@ -33,3 +33,8 @@ export const tradeCollateral = (details: readonly SessionDetail[], trade: GroupT
 /** An option's name across the group's questions. */
 export const optionName = (details: readonly SessionDetail[], market: string): string | undefined =>
   detailOfMarket(details, market)?.options.find((option) => option.market.toLowerCase() === market.toLowerCase())?.name;
+
+/** The events an external trade's legs touch, each named once in leg order. */
+export const legNames = (details: readonly SessionDetail[], legs: readonly { childMarket: string }[]): string[] => [
+  ...new Set(legs.map((leg) => optionName(details, leg.childMarket) ?? leg.childMarket)),
+];

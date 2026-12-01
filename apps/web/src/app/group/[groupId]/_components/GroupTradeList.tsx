@@ -12,7 +12,7 @@ import { optionNoun, optionNounSingular } from "@/features/sessions/utils/option
 import { shortenAddress } from "@/utils/address";
 import { formatLocalInstant, timeAgo } from "@/utils/date";
 
-import { optionName, tradeCollateral } from "./groupTradeAmounts";
+import { legNames, tradeCollateral } from "./groupTradeAmounts";
 import { GroupTradeDialog } from "./GroupTradeDialog";
 
 const ROW =
@@ -56,7 +56,7 @@ export function GroupTradeList({ trades, details }: { trades: GroupTrade[]; deta
                   </span>
                 </span>
                 <span className="text-fs-text-secondary truncate max-md:col-start-2">
-                  {trade.legs.map((leg) => optionName(details, leg.childMarket) ?? leg.childMarket).join(", ")}
+                  {legNames(details, trade.legs).join(", ")}
                 </span>
                 <span className="text-right tabular-nums max-md:col-start-3 max-md:row-start-1">
                   {formatCollateral(tradeCollateral(details, trade))}
