@@ -70,7 +70,6 @@ describe("SessionChart", () => {
 
     const line = drawn.at(-1)!;
     expect(line.at(-1)).toEqual({ time: LAST_SWAP, value: estimate(0.56126) });
-    // a trade between grid times shows from the next grid time on
     const after = line.find(({ time }) => time >= 1790600000);
     expect(after).toEqual({ time: expect.any(Number), value: 94.4 });
   });

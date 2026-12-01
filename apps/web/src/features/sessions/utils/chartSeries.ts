@@ -61,7 +61,6 @@ export function buildChartSeries(data: SessionChartData, startTime: number, endT
     const normalized = points.slice(firstTradedIndex(points, option));
     const first = normalized[0];
 
-    // a trade between grid times shows from the next grid time on
     const gridPoints = timestamps.map((timestamp) => {
       if (first === undefined) return { timestamp, value: option.lowerBound };
 

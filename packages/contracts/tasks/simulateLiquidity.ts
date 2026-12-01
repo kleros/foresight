@@ -64,7 +64,6 @@ async function seedPool(hre: HardhatRuntimeEnvironment, input: SeedPoolInput): P
     ? [input.outcomeToken, input.underlyingToken]
     : [input.underlyingToken, input.outcomeToken];
 
-  // a rerun on an initialized pool is a no-op
   const price = outcomeIsToken0 ? input.price : 1 / input.price;
   await (
     await input.positionManager.getFunction("createAndInitializePoolIfNecessary")(token0, token1, sqrtPriceX96(price))
@@ -233,7 +232,6 @@ interface ParentPoolsInput {
 /** Pairs each parent outcome token with sDAI, the pools the app reads decision prices from. */
 async function seedParentPools(hre: HardhatRuntimeEnvironment, input: ParentPoolsInput) {
   const owner = await input.signer.getAddress();
-  // the adapter is not a hardhat-deploy deployment on the fork; its artifact sits beside the external ones
   const adapter = JSON.parse(
     readFileSync(join(__dirname, "../deployments/external/gnosis/SavingsXDaiAdapter.json"), "utf8"),
   ) as { address: string; abi: InterfaceAbi };
@@ -266,7 +264,6 @@ async function seedParentPools(hre: HardhatRuntimeEnvironment, input: ParentPool
       ((await new hre.ethers.Contract(outcome, ERC20_ABI, input.signer).getFunction("balanceOf")(owner)) as bigint) -
       before[index]!;
     const price = prices[index]!;
-    // prices sum below 1, so the outcome side binds and the deposit covers every pool
     const pool = await seedPool(hre, {
       positionManager: input.positionManager,
       algebraFactory: input.algebraFactory,

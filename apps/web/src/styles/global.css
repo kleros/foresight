@@ -1153,7 +1153,6 @@ button.predict-cta.predict-cta[data-busy]:has(> .button-text) > .button-text {
     scroll-padding-bottom: calc(93px + env(safe-area-inset-bottom, 0px));
   }
 }
-/* The group's Predict sits under every member's rows, so on a wide screen it pins too, as a floating card. */
 @media (min-width: 768px) and (min-height: 560px) {
   .group-predict-dock {
     position: sticky;
@@ -1170,7 +1169,6 @@ button.predict-cta.predict-cta[data-busy]:has(> .button-text) > .button-text {
     scroll-padding-bottom: 136px;
   }
 }
-/* pinned on a phone, the summary and Predict share one row */
 @media (max-width: 767px) and (orientation: portrait) {
   .group-predict-dock[data-stuck] .predict-dock-panel {
     flex-wrap: nowrap;

@@ -64,11 +64,10 @@ export async function sendGroupRedeem(args: {
 
   for (const [position, shown] of queue.entries()) {
     const id = shown.sessionId;
-    // widened: the send's callback moves it on, which narrowing from the literal cannot see
+    // TypeScript does not narrow across the callback's writes (microsoft/TypeScript#9998)
     let stage = "checking" as TradeRedeemStage;
     set(id, { state: stage });
     try {
-      // a failed read stops at "checking", which the failure copy names as a read that sent nothing
       const fresh = await args.read();
       if (fresh.failed.includes(id)) throw new Error(`Could not read member ${id}.`);
       const now = fresh.plan.members.find((member) => member.sessionId === id);

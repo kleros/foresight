@@ -52,7 +52,6 @@ async function fundsAtSend(opts: {
 
 describe("a group run's funds step", () => {
   it("A4 reports funds running while the deposit or credits transfer is in flight, and success once done", async () => {
-    // a deposit of 2 sDAI
     const deposit = await fundsAtSend({
       request: groupRequest(cash(2n * WAD), [WAD, WAD]),
       isFunding: isDeposit,
@@ -63,7 +62,6 @@ describe("a group run's funds step", () => {
     expect(deposit.seen.indexOf("running")).toBeLessThan(deposit.seen.lastIndexOf("success"));
     expect(deposit.final).toBe("success");
 
-    // 2 credits moved from the visitor to the trade wallet, with no deposit
     const credits = await fundsAtSend({
       credits: { owner: 2n * WAD, executor: 0n },
       request: groupRequest(
@@ -83,13 +81,12 @@ describe("a group run's funds step", () => {
     expect(credits.atSend).toEqual(["running"]);
     expect(credits.final).toBe("success");
 
-    // 3 credits + 5 sDAI: still running when the second funding send goes out
     const both = await fundsAtSend({
       credits: { owner: 3n * WAD, executor: 0n },
-      request: groupRequest(
-        { ...cash(5n * WAD), creditsFromEoa: 3n * WAD, creditsToSpend: 3n * WAD },
-        [4n * WAD, 4n * WAD],
-      ),
+      request: groupRequest({ ...cash(5n * WAD), creditsFromEoa: 3n * WAD, creditsToSpend: 3n * WAD }, [
+        4n * WAD,
+        4n * WAD,
+      ]),
       isFunding: (tx) => isDeposit(tx) || isCreditsTransfer(tx),
     });
     expect(both.atSend).toEqual(["running", "running"]);

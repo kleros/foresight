@@ -258,7 +258,13 @@ describe("group rows by market estimate (2026-12-01-foresight-group-rows-by-esti
     const resolved = estimated(
       member("14", 2, {
         prices: [0.8, 0.2],
-        parent: { resolved: true, invalid: false, winningOutcomes: [0], payoutNumerators: [1n, 0n, 0n], payoutDenominator: 1n },
+        parent: {
+          resolved: true,
+          invalid: false,
+          winningOutcomes: [0],
+          payoutNumerators: [1n, 0n, 0n],
+          payoutDenominator: 1n,
+        },
       }),
       [85, 15],
     );
@@ -273,7 +279,6 @@ describe("group rows by market estimate (2026-12-01-foresight-group-rows-by-esti
   });
 
   it("A2 each question's rows go highest market estimate first, unestimated options after in outcome order", () => {
-    // decision prices run against the estimates, so price order cannot pass for estimate order
     const ranked = estimated(member("13", 3, { prices: [0.6, 0.1, 0.9] }), [70, 80, 60]);
     const unestimated = member("14", 3, { prices: [0.1, 0.5, 0.9] });
     const partial = estimated(member("15", 4, { prices: [0.9, 0.1, 0.8, 0.2] }), [undefined, 30, undefined, 50]);

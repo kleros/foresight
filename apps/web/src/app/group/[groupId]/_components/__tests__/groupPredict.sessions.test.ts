@@ -131,7 +131,6 @@ describe("a grouped prediction's picks", () => {
       ["7", shares[1]],
     ]);
     expect(subs.map((sub) => sub.ctx.parentMarket)).toEqual([a.parentMarket, b.parentMarket]);
-    // the first sub-run carries the one deposit and the one credits transfer
     expect(subs.map((sub) => [sub.request.deposit, sub.request.creditsFromEoa])).toEqual([
       [WAD, 2n * WAD],
       [0n, 0n],
@@ -216,7 +215,6 @@ describe("the grouped popup's button and lines", () => {
   });
 
   it("goes on from a stored run that stopped before planning, never from the form", () => {
-    // recover() stops in replan before any sub-run is listed, as when a member changed
     const changed = progress({
       stage: "halted",
       failure: { reason: "sessions-changed", retryable: true },
@@ -226,7 +224,6 @@ describe("the grouped popup's button and lines", () => {
   });
 
   it("greys out Try again where the run says retry would do nothing", () => {
-    // a halted sub-run whose stop is not retryable and that already signed
     const stuck = progress({
       stage: "halted",
       subRuns: [sub("6", "settled"), sub("7", "halted")],

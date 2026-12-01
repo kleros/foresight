@@ -26,7 +26,6 @@ vi.mock("@/config/contracts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/contracts")>()),
   tradeExecutorFactoryAddress: () => FACTORY,
 }));
-/* Production reads Gnosis; the test runner's default is the local chain, which has no explorer. */
 vi.mock("@/config/chains", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/chains")>()),
   DEFAULT_CHAIN: (await import("viem/chains")).gnosis,
@@ -112,7 +111,6 @@ const bought = (entryId: string, tx: string, session: string, market: string, pa
 
 const ENTRIES = [entry("g-mine", 100, WALLET, [TX_1, TX_2]), entry("g-other", 90, OTHER_WALLET, [TX_3])];
 const PREDICTIONS: PredictionRow[] = [
-  // 4 underlying in a 2-outcome question and 8 in a 4-outcome one: 2 sDAI each
   bought("g-mine", TX_1, "1", GERWIG, "4", WALLET),
   bought("g-mine", TX_2, "2", VILLENEUVE, "8", WALLET),
   bought("g-other", TX_3, "1", GERWIG, "1", OTHER_WALLET),
@@ -131,10 +129,8 @@ const external = (tx: string, block: number, market: string, underlying: string)
 
 /** Two swaps straight through a pool in one transaction, and one in another. */
 const EXTERNAL_SWAPS: GroupTradeRowsQuery["externalSwaps"] = [
-  // 3 + 1 underlying in a 2-outcome question: 2 sDAI
   external(TX_EXTERNAL, 97, GERWIG, "3"),
   external(TX_EXTERNAL, 97, GERWIG, "1"),
-  // 4 underlying in a 4-outcome question: 1 sDAI
   external(TX_EXTERNAL_2, 93, VILLENEUVE, "4"),
 ];
 
@@ -206,7 +202,6 @@ describe("group trade history acceptance", () => {
     const rows = screen.getAllByRole("listitem");
     const texts = rows.map((row) => row.textContent ?? "");
 
-    // newest first: the visitor's entry (block 100), the externals (97, 93), the other wallet's entry (90)
     const mine = texts[0]!;
     expect(mine).toContain("You");
     expect(mine).toContain("2 questions · 2 directors");
@@ -235,7 +230,6 @@ describe("group trade history acceptance", () => {
     const dialog = await screen.findByRole("dialog");
     const first = within(dialog).getByRole("region", { name: "Who directs Dune 3?" });
     const second = within(dialog).getByRole("region", { name: "Who wins Best Picture?" });
-    // each question's UP moved from 0.4 to 0.5
     for (const [region, event, tx] of [
       [first, "Greta Gerwig", TX_1],
       [second, "Denis Villeneuve", TX_2],
@@ -243,7 +237,11 @@ describe("group trade history acceptance", () => {
       expect(region.textContent).toContain("~2 sDAI");
       expect(region.textContent).toContain(event);
       expect(region.textContent).toContain("200 $M → 250 $M");
-      expect(within(region).getByRole("link", { name: /view transaction/i }).getAttribute("href")).toContain(tx);
+      expect(
+        within(region)
+          .getByRole("link", { name: /view transaction/i })
+          .getAttribute("href"),
+      ).toContain(tx);
     }
   });
 
@@ -253,7 +251,6 @@ describe("group trade history acceptance", () => {
 
     const externals = texts.filter((text) => text.includes("External"));
     expect(externals).toHaveLength(2);
-    // the two swaps of one transaction read as one row
     expect(texts[1]).toContain("External");
     expect(texts[1]).toContain("~2 sDAI");
     expect(texts[2]).toContain("External");

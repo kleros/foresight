@@ -84,7 +84,6 @@ export function MemberEvents({
     detail?.setupComplete
       ? { parentMarket: detail.parentMarket, childMarkets: detail.options.map((option) => option.market) }
       : undefined,
-    // as the session page does: past the resolution date the session trades only while a pool holds liquidity
     { poll: resolutionOpened(detail?.closesAt ?? null, now) },
   );
   const prices = useParentPrices(pools.data?.session);
@@ -115,7 +114,6 @@ export function MemberEvents({
       });
   const results = detail && sessionResults(resolution.parent, resolution.children, detail.options);
   const settlementPnl = settlement.data?.pnl;
-  // the pool's number is an unbounded float; held on each option's grid, as the session page holds it
   const estimates: Record<string, number | undefined> =
     detail && chart.data
       ? Object.fromEntries(
@@ -129,7 +127,6 @@ export function MemberEvents({
           }),
         )
       : {};
-  // the page keeps the last read it was given, and ignores an unchanged one
   useEffect(() =>
     onRead(member.id, {
       detail,

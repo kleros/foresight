@@ -89,7 +89,6 @@ export function GroupPredictRunner({
   const router = gnosisRouterAddress(DEFAULT_CHAIN_ID);
   const factory = tradeExecutorFactoryAddress(DEFAULT_CHAIN_ID);
   const members = () => {
-    // the group driver stops on a throw here before anything more is signed
     if (!owner || !tradeWallet || !factory || !router) throw new Error("No wallet is connected on Gnosis.");
     return toGroupMembers(picks, {
       chainId: DEFAULT_CHAIN_ID,
@@ -102,7 +101,6 @@ export function GroupPredictRunner({
       credits: creditsRoute(collateralToken, DEFAULT_CHAIN_ID),
     });
   };
-  // read when Predict is pressed and before each sub-run, not when the run is built
   const live = useRef({ members, funding, shares, slippage, reads });
   live.current = { members, funding, shares, slippage, reads };
 
@@ -138,7 +136,6 @@ export function GroupPredictRunner({
 
   useEffect(() => {
     if (stage === "halted" || stage === "complete") {
-      // a stopped run may have created the wallet or added funds, which the balances must show
       void queryClient.invalidateQueries({ queryKey: fundsKeyPrefix });
       void queryClient.invalidateQueries({ queryKey: executorKey(owner) });
     }
@@ -155,7 +152,6 @@ export function GroupPredictRunner({
     picks.find((pick) => pick.detail.id === sessionId)?.detail.question ?? "A question";
   const syncing = indexerBehind;
   const over = funding !== null && amount !== undefined && amount > funding.available;
-  // read each render: the driver writes the record before any sub-run signs and clears it once nothing is left
   const stored = owner !== undefined && readJournal(predictRunStore(), predictGroupFlowId(groupId, owner)) !== null;
   const action = mainAction({
     progress,

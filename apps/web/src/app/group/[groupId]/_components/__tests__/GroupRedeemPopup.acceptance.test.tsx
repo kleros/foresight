@@ -21,7 +21,6 @@ import { sendRedeemBatch } from "@/app/market/[parentMarket]/_components/useTrad
 
 import { GroupRedeemPopup, type GroupRedeemMember as PopupMember } from "../GroupRedeemPopup";
 
-
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/config/chains", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/chains")>()),
@@ -107,7 +106,6 @@ describe("group redeem copy acceptance", () => {
     await userEvent.click(await screen.findByRole("button", { name: /^Redeem \d/ }));
     const dialog = screen.getByRole("dialog");
 
-    // the questions get redeemed elsewhere while the popup is open, and the read refreshes
     live = [
       member({ ...twoWinners(0), parentBalances: [], childBalances: {} }),
       member({ ...twoWinners(1), parentBalances: [], childBalances: {} }),

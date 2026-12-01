@@ -71,7 +71,6 @@ describe("the group predict popup (acceptance)", () => {
     const onClose = vi.fn();
     dialog({ onClose });
 
-    // Done ends adjusting
     await userEvent.click(screen.getByRole("button", { name: "Adjust" }));
     expect(screen.queryByRole("button", { name: "Adjust" })).toBeNull();
     expect(screen.getByLabelText(new RegExp(`${Q1.replace("?", "\\?")} share`))).toBeInTheDocument();
@@ -80,7 +79,6 @@ describe("the group predict popup (acceptance)", () => {
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
 
-    // Escape while adjusting ends adjusting, popup stays
     await userEvent.click(screen.getByRole("button", { name: "Adjust" }));
     await userEvent.keyboard("{Escape}");
     expect(onClose).not.toHaveBeenCalled();
@@ -88,7 +86,6 @@ describe("the group predict popup (acceptance)", () => {
     expect(screen.getByRole("button", { name: "Adjust" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
 
-    // Escape when not adjusting closes
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
   });

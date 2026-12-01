@@ -41,7 +41,6 @@ export function useGroupPredictRun(input: GroupPredictRunInput | null): {
   driver: GroupPredictDriver | null;
   progress: GroupPredictProgress | null;
 } {
-  // a wallet leaving the chain mid-run nulls the input; the driver, and the record of what is on chain, stays
   const latest = useRef(input);
   if (input) latest.current = input;
 
@@ -52,7 +51,6 @@ export function useGroupPredictRun(input: GroupPredictRunInput | null): {
 
   const [driver, setDriver] = useState<GroupPredictDriver | null>(null);
 
-  // built in an effect, since disposing a group driver is final and a remount disposes the previous one
   useEffect(() => {
     const held = latest.current;
     if (!identity || !held) {

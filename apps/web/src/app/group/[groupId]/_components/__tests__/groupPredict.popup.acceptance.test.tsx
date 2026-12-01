@@ -130,7 +130,6 @@ describe("the group predict popup's rows and labels (acceptance)", () => {
     const rows = shareRows(picks);
     expect(rows.map((row) => row.title)).toEqual([a.question, b.question]);
 
-    // the popup shows those labels where the caller passes them: estimates, shares and steps
     const estimate = (market: `0x${string}`, name: string) => ({
       scale: { market, name, color: "#009aff", unit: "%", lowerBound: 0, upperBound: 100 },
       value: 60,
@@ -154,7 +153,6 @@ describe("the group predict popup's rows and labels (acceptance)", () => {
     const panel = within(document.querySelector<HTMLElement>('[data-panel="estimates"]')!);
     for (const question of [a.question, b.question]) {
       expect(panel.getByText(question)).toBeInTheDocument();
-      // estimates label, share row and step row
       expect(screen.getAllByText(question).length).toBeGreaterThanOrEqual(3);
     }
     expect(screen.queryByText("Day 1")).toBeNull();

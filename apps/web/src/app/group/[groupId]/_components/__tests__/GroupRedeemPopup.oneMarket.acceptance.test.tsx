@@ -113,7 +113,6 @@ beforeEach(() => {
 
 describe("the group page's Redeem (acceptance)", () => {
   it("A4 redeems each resolved member as its own batch, with the amounts planGroupTradeWalletRedeem plans, through the redeem guard", async () => {
-    // members 0 and 2 resolved, 1 open; member 3 resolved but its batch departs from its own session's markets
     chain.live = [member(twoWinners(0)), member(openSession(1)), member(twoWinners(2)), member(twoWinners(3))];
     const bent = chain.live[3]!.sessionId;
     chain.scopeFor = (each) => (each.sessionId === bent ? chain.live[0]! : each);
@@ -129,11 +128,9 @@ describe("the group page's Redeem (acceptance)", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Redeem" }));
     await waitFor(() => expect(within(dialog).getByTestId(`redeem-send-${bent}`)).toHaveTextContent(NOT_SENT_COPY));
 
-    // one batch per resolved member, each the batch the group plan built for it, in group order
     const byId = Object.fromEntries(planned.map((each) => [each.sessionId, each]));
     expect(chain.sent).toEqual([byId[chain.live[0]!.sessionId]!.tx, byId[chain.live[2]!.sessionId]!.tx]);
     expect(sendRedeemBatch).toHaveBeenCalledTimes(2);
-    // the open member and the one the guard refused send nothing
     expect(chain.sent.some((tx) => tx.data === byId[bent]!.tx!.data)).toBe(false);
     expect(byId[chain.live[1]!.sessionId]?.tx ?? null).toBeNull();
     for (const id of [chain.live[0]!.sessionId, chain.live[2]!.sessionId]) {

@@ -56,7 +56,6 @@ describe("the group page's estimate CSV", () => {
     useEstimateStore.setState({ estimates: { "0xp1": { "0xa1": 65 } } });
     const { unmount } = render(<GroupEstimateCsv questions={questions} noun="events" />);
 
-    // export: one row per event of every question, each naming its question
     await userEvent.click(screen.getByRole("button", { name: "Upload estimates (CSV)" }));
     await userEvent.click(screen.getByRole("button", { name: "Download CSV template" }));
     expect(downloadTextFile).toHaveBeenCalledTimes(1);
@@ -75,14 +74,12 @@ describe("the group page's estimate CSV", () => {
     expect(at(rows[0]!, "estimate")).toBe("65");
     unmount();
 
-    // import: (Q1, Event A, 60) and (Q2, Event B, 30) set both questions' estimates
     useEstimateStore.setState({ estimates: {} });
     const second = render(<GroupEstimateCsv questions={questions} noun="events" />);
     await upload("question,name,estimate\nQ1,Event A,60\nQ2,Event B,30");
     expect(useEstimateStore.getState().estimates).toEqual({ "0xp1": { "0xa1": 60 }, "0xp2": { "0xb1": 30 } });
     second.unmount();
 
-    // an unknown question is reported, not applied
     useEstimateStore.setState({ estimates: {} });
     const third = render(<GroupEstimateCsv questions={questions} noun="events" />);
     await upload("question,name,estimate\nQ1,Event A,60\nQ9,Event B,30");
@@ -92,7 +89,6 @@ describe("the group page's estimate CSV", () => {
     expect(Object.values(afterQuestion).flatMap((each) => Object.values(each))).not.toContain(30);
     third.unmount();
 
-    // an unknown event is reported, not applied
     useEstimateStore.setState({ estimates: {} });
     const fourth = render(<GroupEstimateCsv questions={questions} noun="events" />);
     await upload("question,name,estimate\nQ2,Event B,30\nQ1,Event Z,45");
@@ -102,7 +98,6 @@ describe("the group page's estimate CSV", () => {
     );
     fourth.unmount();
 
-    // reset clears every question's estimates
     useEstimateStore.setState({ estimates: { "0xp1": { "0xa1": 60 }, "0xp2": { "0xb1": 30 } } });
     render(<GroupEstimateCsv questions={questions} noun="events" />);
     await userEvent.click(screen.getByRole("button", { name: "Reset estimates" }));

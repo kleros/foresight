@@ -26,7 +26,6 @@ import { usePredictDock } from "@/app/market/[parentMarket]/_components/usePredi
 import { groupBlocker, groupPicks, type GroupBlocker, type GroupPlaced } from "./groupPredict";
 import type { MemberRead } from "./MemberEvents";
 
-// the run pulls in the orchestrator, the quoter and a chain client, which the page needs only once Predict is pressed
 const PredictSuccessDialog = dynamic(
   () =>
     import("@/app/market/[parentMarket]/_components/PredictSuccessDialog").then(
@@ -74,7 +73,6 @@ export function GroupPredictCard({
   const [isOpen, setIsOpen] = useState(false);
   const [placed, setPlaced] = useState<GroupPlaced>();
   const [isSuccessOpen, setIsSuccessOpen] = useState(false);
-  // whether this wallet has a stored grouped run, and whether another tab drives it; unread until the effect runs
   const [stored, setStored] = useState<{ owner: Address; run: boolean; heldElsewhere: boolean | undefined }>();
   const [refresh, setReads] = useState(0);
   const asked = useRef(0);
@@ -94,7 +92,7 @@ export function GroupPredictCard({
       });
   }, [address, groupId, isOpen, refresh]);
 
-  // another tab's run lives in the same storage; a null key is a clear of all of it
+  // a storage event's key is null when another tab clears localStorage
   useEffect(() => {
     if (!address) return;
     const flowId = predictGroupFlowId(groupId, address);
@@ -119,7 +117,6 @@ export function GroupPredictCard({
   }, []);
 
   const picks = groupPicks(reads, estimates);
-  // an open run keeps the members it was opened with through a read that briefly loses one
   const lastPicks = useRef(picks);
   if (picks) lastPicks.current = picks;
   const runPicks = picks ?? lastPicks.current;
@@ -137,7 +134,6 @@ export function GroupPredictCard({
   const isDisabled = blocker !== null || (address !== undefined && known === undefined);
 
   const label = count > 0 ? `Predict ${count} ${count === 1 ? "estimate" : "estimates"}` : "Predict estimates";
-  // pinned to the viewport's foot while Predict is live and the card's own place, under every row, is out of view
   const dock = usePredictDock(!isDisabled && !hasStoredRun, label);
   const predict = () => {
     const button = (

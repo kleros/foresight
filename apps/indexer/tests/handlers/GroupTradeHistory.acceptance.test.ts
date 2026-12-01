@@ -2,7 +2,17 @@ import { createTestIndexer } from "envio";
 import { getAddress } from "viem";
 import { describe, it } from "vitest";
 
-import { BLOCK, EXECUTOR, executorDeployed, indexEvents, OTHER_EXECUTOR, OTHER_OWNER, OWNER, POOL, transfer } from "../support/harness";
+import {
+  BLOCK,
+  EXECUTOR,
+  executorDeployed,
+  indexEvents,
+  OTHER_EXECUTOR,
+  OTHER_OWNER,
+  OWNER,
+  POOL,
+  transfer,
+} from "../support/harness";
 
 type TestIndexer = ReturnType<typeof createTestIndexer>;
 
@@ -157,9 +167,7 @@ const run = async (events: ReturnType<typeof bought>[]) => {
 };
 
 describe("group trade history acceptance", () => {
-  // the harness sets each block's timestamp to its number, so block offsets are seconds
   it("A1 joins a wallet's group transactions within 900 s of the entry's first, on questions it does not hold yet", async (t) => {
-    // W trades question 1 at t and question 2 at t+120: one entry with both; question 1 again at t+121: a new entry
     const example = await run([
       bought("q1", "0x01", BLOCK + 100),
       bought("q2", "0x02", BLOCK + 220),
@@ -170,7 +178,6 @@ describe("group trade history acceptance", () => {
       { group: GROUP, executor: EXECUTOR, sessions: ["1"], txs: ["0x03"], first: BigInt(BLOCK + 221) },
     ]);
 
-    // 900 s after the entry's first joins; 901 s after starts a new entry
     const edge = await run([
       bought("q1", "0x11", BLOCK + 10),
       bought("q2", "0x12", BLOCK + 910),
@@ -179,7 +186,6 @@ describe("group trade history acceptance", () => {
     ]);
     t.expect(edge.map((entry) => entry.txs)).toEqual([["0x11", "0x12"], ["0x13"], ["0x14"]]);
 
-    // the window runs from the entry's first transaction, not its latest
     const fromFirst = await run([
       bought("q1", "0x21", BLOCK + 10),
       bought("q2", "0x22", BLOCK + 600),
@@ -187,11 +193,7 @@ describe("group trade history acceptance", () => {
     ]);
     t.expect(fromFirst.map((entry) => entry.txs)).toEqual([["0x21", "0x22"], ["0x23"]]);
 
-    // another trade wallet's transaction in the window does not join W's entry
-    const twoWallets = await run([
-      bought("q1", "0x31", BLOCK + 10),
-      bought("q2", "0x32", BLOCK + 20, SECOND_EXECUTOR),
-    ]);
+    const twoWallets = await run([bought("q1", "0x31", BLOCK + 10), bought("q2", "0x32", BLOCK + 20, SECOND_EXECUTOR)]);
     t.expect(twoWallets.map((entry) => [entry.executor, entry.txs])).toEqual([
       [EXECUTOR, ["0x31"]],
       [OTHER_EXECUTOR, ["0x32"]],

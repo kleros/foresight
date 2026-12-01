@@ -207,7 +207,13 @@ const block = (id: string) => screen.getByRole("region", { name: questionOf(id) 
 const events = (id: string) => [...block(id).querySelectorAll<HTMLElement>(":scope > ol > li")];
 /** The row's always-visible title row, which on the session page's option card carries the P&L. */
 const titleOf = (row: HTMLElement) => row.querySelector<HTMLElement>("button[aria-expanded]")!;
-const outcomeOf = (row: HTMLElement) => Number(within(row).getByText(/^Event /).textContent!.split(".").pop());
+const outcomeOf = (row: HTMLElement) =>
+  Number(
+    within(row)
+      .getByText(/^Event /)
+      .textContent!.split(".")
+      .pop(),
+  );
 
 describe("the group page matches the session page", () => {
   it("A1 shows the visitor's P&L for each event in the row itself, as the session page's option card does", () => {
@@ -239,12 +245,10 @@ describe("the group page matches the session page", () => {
       if (figures?.status !== "settled") continue;
       expect(within(titleOf(row)).getByText(pnlSentence(figures))).toBeTruthy();
     }
-    // the split's cost lands on both events; the winner got 7 back, the loser nothing
     const winner = rows.find((row) => outcomeOf(row) === 0)!;
     const loser = rows.find((row) => outcomeOf(row) === 1)!;
     expect(titleOf(winner)).toHaveTextContent("1.50 sDAI→7.00 sDAI+5.50 sDAI");
     expect(titleOf(loser)).toHaveTextContent("1.50 sDAI→0.00 sDAI-1.50 sDAI");
-    // a member not settled, or not traded, shows no P&L
     for (const row of events("13")) {
       expect(row.textContent).not.toMatch(/Put in |→/);
     }

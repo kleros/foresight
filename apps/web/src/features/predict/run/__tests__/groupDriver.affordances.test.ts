@@ -66,7 +66,6 @@ describe("a group run's retry and discard affordances", () => {
   });
 
   it("offers no retry for a stop retry() ignores: the wallet short of the group's draw", async () => {
-    // the request counts on 2.5 sDAI already in the trade wallet, which holds 1
     const h = harness({
       moved: [1, 1, 1],
       funding: { ...cash(3n * WAD), deposit: WAD / 2n, collateralBefore: (5n * WAD) / 2n },

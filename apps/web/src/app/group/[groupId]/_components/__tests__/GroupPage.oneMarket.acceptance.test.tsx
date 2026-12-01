@@ -354,7 +354,6 @@ describe("the group page as one market (acceptance)", () => {
   });
 
   it("A2 reads each event's decision price against its own session, and ranks nothing across sessions by it", () => {
-    // index 0 is priced 0.11 in one session and 0.77 in the other; rows follow each session's own estimates
     group([drama([0.11, 0.52, 0.37], [20, 90, 60]), docs([0.77, 0.08, 0.15], [10, 30, 80])]);
     render(<GroupPage groupId={GROUP_ID} />);
 
@@ -368,11 +367,13 @@ describe("the group page as one market (acceptance)", () => {
     expect(decisionPrice(DOCS, "Ferry Lines")).toBe("0.1500 sDAI");
 
     const names = (question: string) =>
-      rows(question).map((row) => ["Northern Tide", "Glass Orchard", "Paper Moons", "Salt Roads", "Quiet Engines", "Ferry Lines"].find((name) => row.textContent!.includes(name)));
-    // by each session's own market estimate, not by decision price (which would put Salt Roads, then Glass Orchard, first)
+      rows(question).map((row) =>
+        ["Northern Tide", "Glass Orchard", "Paper Moons", "Salt Roads", "Quiet Engines", "Ferry Lines"].find((name) =>
+          row.textContent!.includes(name),
+        ),
+      );
     expect(names(DRAMA)).toEqual(["Glass Orchard", "Paper Moons", "Northern Tide"]);
     expect(names(DOCS)).toEqual(["Ferry Lines", "Quiet Engines", "Salt Roads"]);
-    // the highest decision price in the group (0.77) is not lifted out of its own session
     expect(region(DRAMA).textContent).not.toContain("Salt Roads");
     expect(region(DOCS).textContent).not.toContain("Glass Orchard");
   });
@@ -392,12 +393,10 @@ describe("the group page as one market (acceptance)", () => {
     );
     const { unmount } = render(<GroupPage groupId={GROUP_ID} />, { wrapper });
 
-    // one Predict for the whole group, across both sessions' estimates
     expect(screen.getAllByRole("button", { name: /^Predict\b/ })).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Predict 2 estimates" }));
     const dialog = await screen.findByRole("dialog");
 
-    // one amount for the group, and a share per session before anything is signed
     expect(within(dialog).getAllByRole("spinbutton")).toHaveLength(1);
     await userEvent.click(within(dialog).getByRole("spinbutton"));
     await userEvent.paste("10");
@@ -417,10 +416,13 @@ describe("the group page as one market (acceptance)", () => {
     expect(request.shares).toHaveLength(2);
     expect(request.shares.every((share) => share > 0n)).toBe(true);
     expect(request.shares.reduce((sum, share) => sum + share, 0n)).toBe(10n * WAD);
-    expect(live()[0]!.args.members().map((each) => each.sessionId)).toEqual([a.detail.id, b.detail.id]);
+    expect(
+      live()[0]!
+        .args.members()
+        .map((each) => each.sessionId),
+    ).toEqual([a.detail.id, b.detail.id]);
     unmount();
 
-    // a run stored for this wallet: recovered on load, Resume in place of Predict, and Discard resets it
     runs.built.length = 0;
     const flowId = predictGroupFlowId(GROUP_ID, VISITOR);
     writeJournal(predictRunStore(), flowId, {

@@ -426,7 +426,6 @@ describe("the group page lists each member's events within that member, by marke
     group("Devcon 8 events", [unknown, unread]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    // the group trades while any member does, and the member that differs says so under its question
     expect(within(block("17")).getByText("Status unknown")).toBeTruthy();
     expect(within(block("18")).queryByText("Trading")).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).closest("header")!.textContent).toContain("Trading");

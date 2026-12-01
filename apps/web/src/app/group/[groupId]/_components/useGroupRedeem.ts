@@ -42,7 +42,6 @@ export interface GroupRedeemMemberKey {
 export function useGroupRedeem(members: readonly GroupRedeemMemberKey[], anyResolved: boolean) {
   const { address, chainId } = useAccount();
   const queryClient = useQueryClient();
-  // read on and sent to DEFAULT_CHAIN_ID, as the session page's trade wallet redeem is
   const owner = chainId === DEFAULT_CHAIN_ID && REDEEM_ALLOW_LIST[DEFAULT_CHAIN_ID] ? address : undefined;
   const keyed = members.flatMap(({ id, session }) => (session ? [{ id, session }] : []));
   const request: GroupRedeemRequest | undefined =
@@ -51,7 +50,6 @@ export function useGroupRedeem(members: readonly GroupRedeemMemberKey[], anyReso
       : undefined;
 
   const query = useQuery({
-    // under the funds prefix, so every run that rereads the trade wallet's balances rereads this too
     queryKey: [
       ...fundsKeyPrefix,
       DEFAULT_CHAIN_ID,
@@ -88,7 +86,6 @@ export function useGroupRedeem(members: readonly GroupRedeemMemberKey[], anyReso
     }
   };
 
-  // an account on another chain still gets the Redeem control, as a prompt to switch
   const isWrongChain =
     address !== undefined && chainId !== DEFAULT_CHAIN_ID && Boolean(REDEEM_ALLOW_LIST[DEFAULT_CHAIN_ID]);
 

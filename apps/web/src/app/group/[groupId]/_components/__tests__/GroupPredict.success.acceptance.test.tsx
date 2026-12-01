@@ -57,7 +57,6 @@ vi.mock("@/features/resolution/api/useSessionResolution", async (importOriginal)
   useSessionResolution: vi.fn(),
 }));
 vi.mock("../useSettlement", () => ({ useSettlement: vi.fn() }));
-// a visitor not yet subscribed, so the popup offers the sign-in
 vi.mock("@kleros/kleros-app", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@kleros/kleros-app")>()),
   useAtlasProvider: () => ({ userExists: false, isVerified: false, isSigningIn: false, authoriseUser: vi.fn() }),
@@ -65,7 +64,6 @@ vi.mock("@kleros/kleros-app", async (importOriginal) => ({
 const landed = vi.hoisted(() => ({
   placed: undefined as unknown,
 }));
-// the run lands at once: it reports what it placed, then its popup is closed
 vi.mock("../GroupPredictRunner", () => ({
   GroupPredictRunner: ({ onPlaced, onClose }: { onPlaced: (placed: unknown) => void; onClose: () => void }) => (
     <button

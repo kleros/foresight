@@ -86,13 +86,15 @@ describe("a member session and its group (acceptance)", () => {
       </QueryClientProvider>,
     );
 
-    // the member session page names and links its group
     const link = await screen.findByRole("link", { name: GROUP_TITLE });
     expect(link).toHaveAttribute("href", paths.group.getHref(GROUP_ID));
-    expect(vi.mocked(useGroupOf).mock.calls.some(([market]) => market?.toLowerCase() === addresses.parentMarket.toLowerCase())).toBe(true);
+    expect(
+      vi
+        .mocked(useGroupOf)
+        .mock.calls.some(([market]) => market?.toLowerCase() === addresses.parentMarket.toLowerCase()),
+    ).toBe(true);
     page.unmount();
 
-    // a split deploy that completes offers the group page as where to go next
     const world = freshWorld({ plan: () => "ok" });
     const group = groupTab({ ...world, ctx: () => CTX, parts: () => groupParts("key-a") });
     group.start();

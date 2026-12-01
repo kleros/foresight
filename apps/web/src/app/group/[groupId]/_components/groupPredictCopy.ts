@@ -131,7 +131,6 @@ export function groupStatusLine(args: {
   const { progress, titleOf, notice } = args;
   if (progress?.failure) {
     const text = groupFailureText(progress.failure.reason);
-    // the first sub-run to place anything carried the deposit and the credits, so the rest of them is in the trade wallet
     const funded = progress.subRuns.some((sub) => sub.state === "settled" || sub.state === "partial");
     return { text: funded ? `${text} ${NOT_PLACED}` : text, tone: "error" };
   }

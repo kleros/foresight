@@ -193,7 +193,6 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
     });
 
     applySeriesHighlight(hoveredKeyRef.current);
-    // fitted once the series hold their points, so a short history spans the width
     chart.timeScale().fitContent();
 
     window.addEventListener("resize", handleResize);

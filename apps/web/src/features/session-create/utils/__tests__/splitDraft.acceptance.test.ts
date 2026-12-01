@@ -37,13 +37,10 @@ describe("Splitting a draft by outcome count and estimated parent gas", () => {
     expect(MAX_SESSION_OUTCOMES).toBe(30);
     expect(PARENT_GAS_BUDGET).toBe(13_000_000);
 
-    // 30 outcomes with short labels fits.
     expect(splitVerdict(wideDraft(30, { multi: true }))).toEqual({ kind: "fits" });
 
-    // 31 splits, into two.
     expect(splitVerdict(wideDraft(31, { multi: true }))).toEqual({ kind: "split", parts: 2 });
 
-    // 25 outcomes with 120-character labels is under the cap but over the gas budget, and splits.
     const longLabels = draftOf(25, 120, true);
     expect(parentGasEstimate(longLabels.outcomes)).toBeGreaterThan(PARENT_GAS_BUDGET);
     const verdict = splitVerdict(longLabels);
@@ -51,7 +48,6 @@ describe("Splitting a draft by outcome count and estimated parent gas", () => {
     if (verdict.kind !== "split") return;
     expect(verdict.parts).toBe(2);
 
-    // Fewest parts: n even parts fit, n - 1 do not.
     const largestPart = (parts: number) => longLabels.outcomes.slice(0, Math.ceil(25 / parts));
     expect(parentGasEstimate(largestPart(verdict.parts))).toBeLessThanOrEqual(PARENT_GAS_BUDGET);
     expect(parentGasEstimate(largestPart(verdict.parts - 1))).toBeGreaterThan(PARENT_GAS_BUDGET);
@@ -80,7 +76,6 @@ describe("Splitting a draft by outcome count and estimated parent gas", () => {
       expect(texts).toContainEqual(expect.stringContaining("fewer with long names"));
     }
 
-    // Within both limits, nothing is blocked and no such issue is raised.
     const fits = wideDraft(30, { multi: false });
     expect(splitVerdict(fits)).toEqual({ kind: "fits" });
     expect(assessDraft(fits, NOW).issues.map((i) => i.text)).not.toContainEqual(
