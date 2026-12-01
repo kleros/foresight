@@ -60,7 +60,7 @@ export function GroupTradeDialog({
             const txUrl = explorerTxUrl(question.trade.transactionHash, DEFAULT_CHAIN);
             return (
               <section
-                key={question.trade.id}
+                key={`${question.session}-${question.trade.id}`}
                 aria-label={detail?.question ?? detail?.name ?? question.session}
                 className="flex flex-col gap-2"
               >
