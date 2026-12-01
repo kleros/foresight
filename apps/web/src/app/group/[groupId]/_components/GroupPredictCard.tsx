@@ -1,9 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { Button } from "@kleros/ui-components-library";
+import { QueryClientContext } from "@tanstack/react-query";
 import clsx from "clsx";
 import type { Address } from "viem";
 import { useAccount } from "wagmi";
@@ -14,6 +15,7 @@ import { tabOwnership } from "@/features/predict/run/ownership";
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
 import { RUNNING_ELSEWHERE } from "@/features/predict/utils/predictSteps";
 import { useIndexerBehind } from "@/features/sessions/api/getIndexerLag";
+import { useIndexerLagUnread } from "@/features/sessions/api/indexerLagQuery";
 import { optionNoun, optionNounSingular } from "@/features/sessions/utils/optionNoun";
 
 import { SectionCard } from "@/components/ui/SectionCard";
@@ -24,6 +26,7 @@ import { INERT } from "@/utils/inert";
 import { usePredictDock } from "@/app/market/[parentMarket]/_components/usePredictDock";
 
 import { groupBlocker, groupPicks, type GroupBlocker, type GroupPlaced } from "./groupPredict";
+import { LAG_UNREAD, placedNote, SYNCING } from "./groupPredictCopy";
 import type { MemberRead } from "./MemberEvents";
 
 const PredictSuccessDialog = dynamic(
@@ -43,7 +46,7 @@ const CTA = "predict-cta predict-card-cta";
 /** How often a stored run held by another tab is asked about again, since letting go of it writes nothing. */
 const HELD_ELSEWHERE_POLL_MS = 2_000;
 
-const blockerText = (blocker: GroupBlocker, noun: string): string | null =>
+const blockerText = (blocker: GroupBlocker, noun: string, lagUnread: boolean): string | null =>
   ({
     loading: null,
     failed: "Could not load every question of this group. Try again in a moment.",
@@ -53,8 +56,15 @@ const blockerText = (blocker: GroupBlocker, noun: string): string | null =>
     "no-liquidity": `None of the ${noun} can be traded yet.`,
     "no-move": "Set an estimate above or below the market to predict.",
     disconnected: "Connect a wallet to predict.",
-    syncing: "Waiting for the market data to catch up with the chain.",
+    syncing: lagUnread ? LAG_UNREAD : SYNCING,
   })[blocker];
+
+/** Reports whether the last indexer-lag read failed; mounted only under a query client. */
+function LagUnreadWatch({ onUnread }: { onUnread: (unread: boolean) => void }) {
+  const unread = useIndexerLagUnread();
+  useEffect(() => onUnread(unread), [unread, onUnread]);
+  return null;
+}
 
 /** The group's one Predict: every member's estimates, one amount, one run across the members. */
 export function GroupPredictCard({
@@ -70,6 +80,8 @@ export function GroupPredictCard({
   const { address } = useAccount();
   const estimates = useEstimateStore((state) => state.estimates);
   const indexerBehind = useIndexerBehind();
+  const hasQueryClient = useContext(QueryClientContext) !== undefined;
+  const [lagUnread, setLagUnread] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [placed, setPlaced] = useState<GroupPlaced>();
   const [isSuccessOpen, setIsSuccessOpen] = useState(false);
@@ -113,7 +125,8 @@ export function GroupPredictCard({
   const onPlaced = useCallback((result: GroupPlaced) => {
     setPlaced(result);
     setIsOpen(false);
-    setIsSuccessOpen(result.sessions > 0);
+    // a session placed only in part has no count of the estimates it traded
+    setIsSuccessOpen(result.estimates > 0);
   }, []);
 
   const picks = groupPicks(reads, estimates);
@@ -130,7 +143,7 @@ export function GroupPredictCard({
   });
   const noun = optionNoun(picks?.[0]?.detail.itemNamePlural ?? null);
   const count = picks?.reduce((sum, pick) => sum + pick.selected.length, 0) ?? 0;
-  const text = blocker ? blockerText(blocker, noun) : null;
+  const text = blocker ? blockerText(blocker, noun, lagUnread) : null;
   const isDisabled = blocker !== null || (address !== undefined && known === undefined);
 
   const label = count > 0 ? `Predict ${count} ${count === 1 ? "estimate" : "estimates"}` : "Predict estimates";
@@ -190,14 +203,17 @@ export function GroupPredictCard({
             A grouped prediction did not finish.
             {heldElsewhere ? ` ${RUNNING_ELSEWHERE}` : null}
           </p>
-        ) : text ? (
-          <p className="text-fs-text-secondary w-full text-sm">{text}</p>
-        ) : placed ? (
-          <p role="status" className="text-fs-text-secondary w-full text-sm">
-            {`Placed in ${placed.sessions} ${placed.sessions === 1 ? "question" : "questions"}.`}
-            {placed.idle > 0 ? ` Nothing to trade in ${placed.idle}; its share is in your trade wallet.` : ""}
-          </p>
-        ) : null}
+        ) : (
+          <>
+            {text ? <p className="text-fs-text-secondary w-full text-sm">{text}</p> : null}
+            {placed ? (
+              <p role="status" className="text-fs-text-secondary w-full text-sm">
+                {placedNote(placed)}
+              </p>
+            ) : null}
+          </>
+        )}
+        {hasQueryClient ? <LagUnreadWatch onUnread={setLagUnread} /> : null}
         {isOpen && runPicks ? (
           <GroupPredictRunner
             groupId={groupId}
@@ -217,7 +233,7 @@ export function GroupPredictCard({
               symbol: placed.collateral.symbol,
               decimals: placed.collateral.decimals,
             }}
-            leftOut={[]}
+            leftOut={placed.leftOut ?? []}
             optionNoun={optionNounSingular(reads.find((read) => read?.detail)?.detail?.itemName ?? null)}
             onClose={() => setIsSuccessOpen(false)}
           />

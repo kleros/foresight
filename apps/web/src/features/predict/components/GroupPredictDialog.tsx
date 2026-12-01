@@ -10,7 +10,7 @@ import { StatusCallout } from "@/components/ui/StatusCallout";
 import type { PopupStatusLine } from "@/components/ui/StatusGlyph";
 import { StepsTimeline, type TimelineStep } from "@/components/ui/StepsTimeline";
 
-import { GroupShareReview, type GroupShareRow } from "./GroupShareReview";
+import { GroupShareReview, type GroupShareRow, type ShareSplit } from "./GroupShareReview";
 import { PredictAmountSection, type PayTokenChoice } from "./PredictAmountSection";
 import type { CreditsChoice } from "./PredictCreditsLine";
 import { PredictList, type ListedEstimate } from "./PredictList";
@@ -44,7 +44,13 @@ export interface GroupPredictDialogProps {
   /** Said in place of the funding summary while locked. */
   lockedNote?: string;
   /** Each session's share of the amount; absent until there is an amount to share. */
-  review?: { rows: GroupShareRow[]; total: bigint; shares: readonly bigint[]; onSharesChange: (s: bigint[]) => void };
+  review?: {
+    rows: GroupShareRow[];
+    total: bigint;
+    shares: readonly bigint[];
+    onSharesChange: (s: bigint[]) => void;
+    splits?: readonly (ShareSplit | undefined)[];
+  };
   /** Each question's trades as its share would place them, under the shares. */
   details?: ReactNode;
   /** One row per session with a share, in the order its sub-run runs. */
@@ -143,6 +149,7 @@ export function GroupPredictDialog({
                   shares={review.shares}
                   collateral={collateral}
                   onSharesChange={review.onSharesChange}
+                  splits={review.splits}
                   isReadOnly={isLocked}
                 />
               </div>

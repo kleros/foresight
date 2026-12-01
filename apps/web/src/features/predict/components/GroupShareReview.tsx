@@ -20,6 +20,12 @@ export interface GroupShareRow {
   atRiskPerEvent?: bigint;
 }
 
+/** What a share splits: itself, or an estimate where credits fund part of it; amount undefined while unquoted. */
+export interface ShareSplit {
+  amount: bigint | undefined;
+  isEstimated: boolean;
+}
+
 export interface GroupShareReviewProps {
   /** In run order; the last one's share is derived while adjusting. */
   sessions: readonly GroupShareRow[];
@@ -31,6 +37,8 @@ export interface GroupShareReviewProps {
   onSharesChange: (shares: bigint[]) => void;
   /** The shares a run froze: no Adjust. */
   isReadOnly?: boolean;
+  /** One per session, what its share splits; without it, each share splits as itself. */
+  splits?: readonly (ShareSplit | undefined)[];
 }
 
 /** Null unless `raw` is a decimal of at most `decimals` places. */
@@ -51,6 +59,7 @@ export function GroupShareReview({
   collateral,
   onSharesChange,
   isReadOnly = false,
+  splits,
 }: GroupShareReviewProps): ReactElement {
   const [isAdjusting, setIsAdjusting] = useState(false);
   /** What the visitor typed, by session index, until an edit is accepted. */
@@ -115,6 +124,7 @@ export function GroupShareReview({
         {sessions.map((session, index) => {
           const share = shares[index] ?? 0n;
           const isDerived = index === sessions.length - 1;
+          const split = splits?.[index] ?? { amount: share, isEstimated: false };
           return (
             <li key={session.sessionId} className="flex items-center justify-between gap-3 text-[13px] leading-5">
               <span className="flex min-w-0 flex-col">
@@ -125,7 +135,11 @@ export function GroupShareReview({
                 <span className="text-fs-popup-text-3 text-xs leading-4 tabular-nums">
                   {session.moved === 0
                     ? "No estimates"
-                    : `${session.moved} ${session.moved === 1 ? "estimate" : "estimates"}, ${amount(share / BigInt(session.moved))} at risk per event`}
+                    : `${session.moved} ${session.moved === 1 ? "estimate" : "estimates"}${
+                        split.amount === undefined
+                          ? ""
+                          : `, ${split.isEstimated ? "≈ " : ""}${amount(split.amount / BigInt(session.moved))} at risk per event`
+                      }`}
                 </span>
               </span>
               {isAdjusting && !isReadOnly && !isDerived ? (

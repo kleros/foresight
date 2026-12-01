@@ -147,10 +147,35 @@ export function adjustShares(total: bigint, moved: readonly number[], edits: rea
   return shares;
 }
 
+/** One share's funding: the credits it spends and the cash it splits. */
+export interface ShareSlice {
+  share: bigint;
+  cash: bigint;
+  credits: bigint;
+}
+
+/** Each share's slice, in order: credits fill the shares in order, each up to its share, and the rest is cash. */
+export function shareSlices(shares: readonly bigint[], creditsToSpend: bigint): ShareSlice[] {
+  let credits = creditsToSpend;
+  return shares.map((share) => {
+    const spend = credits < share ? credits : share;
+    credits -= spend;
+    return { share, cash: share - spend, credits: spend };
+  });
+}
+
+/** A grouped run's wallet is gone, so its members cannot be read under any account. */
+export class GroupWalletError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GroupWalletError";
+  }
+}
+
 /**
- * One sub-run per member with a share, in member order, each with its own context, tokens and funding slice. Credits
- * fill the shares in order, each up to its share, and the rest of a share is cash. The first sub-run not in `skipped`,
- * those that ended before signing anything, carries the deposit and the one credits transfer.
+ * One sub-run per member with a share, in member order, each with its own context, tokens and funding slice, as
+ * `shareSlices` cuts it. The first sub-run not in `skipped`, those that ended before signing anything, carries the
+ * deposit and the one credits transfer.
  */
 export function planGroup(
   members: readonly GroupMember[],
@@ -174,17 +199,14 @@ export function planGroup(
   }
   assertMembers(members);
 
+  const slices = shareSlices(request.shares, request.creditsToSpend);
   const funded = members.flatMap((member, index) => {
-    const share = request.shares[index]!;
-    return share > 0n ? [{ member, share }] : [];
+    const slice = slices[index]!;
+    return slice.share > 0n ? [{ member, ...slice }] : [];
   });
-  let credits = request.creditsToSpend;
   const payer = funded.find(({ member }) => !skipped.includes(member.sessionId))?.member;
 
-  return funded.map(({ member, share }) => {
-    const spend = credits < share ? credits : share;
-    credits -= spend;
-    const cash = share - spend;
+  return funded.map(({ member, share, cash, credits: spend }) => {
     const pays = member === payer;
     return {
       sessionId: member.sessionId,

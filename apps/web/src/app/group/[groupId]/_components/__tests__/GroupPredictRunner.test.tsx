@@ -1,0 +1,372 @@
+import type { ReactNode } from "react";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { getAddress, type Address } from "viem";
+import { gnosis } from "viem/chains";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { useAccount } from "wagmi";
+
+import type { GroupPredictDialogProps } from "@/features/predict/components/GroupPredictDialog";
+import { GroupWalletError } from "@/features/predict/flow/group";
+import type { CreditsSwapPreview } from "@/features/predict/flow/types";
+import type { GroupPredictRunInput } from "@/features/predict/hooks/useGroupPredictRun";
+import type { GroupHeldTo, GroupPredictDriver, GroupPredictProgress } from "@/features/predict/run/groupDriver";
+import type { Funding } from "@/features/predict/utils/funding";
+import type { PreviewTrades } from "@/features/predict/utils/plan";
+import { groupTradesKeyPrefix } from "@/features/sessions/api/getGroupTrades";
+import { indexerBehindKey } from "@/features/sessions/api/indexerLagQuery";
+import type { SessionDetail } from "@/features/sessions/types";
+import { groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
+
+import { usePricePreview } from "@/app/market/[parentMarket]/_components/usePricePreview";
+
+import type { GroupPick } from "../groupPredict";
+import { GroupPredictRunner } from "../GroupPredictRunner";
+import type { MemberRead } from "../MemberEvents";
+
+vi.mock("@/config/chains", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/config/chains")>()),
+  DEFAULT_CHAIN: gnosis,
+  DEFAULT_CHAIN_ID: 100,
+}));
+vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
+vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
+vi.mock("@/lib/swap/lens", () => ({ createLensQuoter: () => ({}), createLensExactInputQuoter: () => ({}) }));
+vi.mock("@/features/predict/run/reader", () => ({ createPredictReader: () => ({}) }));
+vi.mock("wagmi", () => ({ useAccount: vi.fn() }));
+vi.mock("@/config/contracts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/config/contracts")>()),
+  gnosisRouterAddress: () => "0x0000000000000000000000000000000000000a11",
+  tradeExecutorFactoryAddress: () => "0xfac7000000000000000000000000000000000002",
+  creditsRoute: () => ({
+    token: "0x0000000000000000000000000000000000000c01",
+    manager: "0x0000000000000000000000000000000000000c02",
+    wxdai: "0x0000000000000000000000000000000000000c03",
+    swaprRouter: "0x0000000000000000000000000000000000000c04",
+  }),
+}));
+vi.mock("@/features/trade-executor/api/getExecutor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/trade-executor/api/getExecutor")>()),
+  useExecutor: () => ({ data: { predicted: "0x00000000000000000000000000000000000e0ec0", deployed: true } }),
+}));
+interface World {
+  funding: Funding | null;
+  input: GroupPredictRunInput | null;
+  driver: FakeDriver | null;
+  progress: GroupPredictProgress | null;
+}
+const world = vi.hoisted<World>(() => ({ funding: null, input: null, driver: null, progress: null }));
+vi.mock("@/app/market/[parentMarket]/_components/usePredictFunding", () => ({
+  usePredictFunding: () => ({ funding: world.funding, credits: { state: "none" } }),
+}));
+vi.mock("@/features/predict/hooks/useGroupPredictRun", () => ({
+  useGroupPredictRun: (input: GroupPredictRunInput | null) => {
+    if (input) world.input = input;
+    return { driver: world.driver, progress: world.progress };
+  },
+}));
+vi.mock("@/features/predict/flow/plan", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/predict/flow/plan")>()),
+  previewCreditsSwap: vi.fn(),
+}));
+vi.mock("@/app/market/[parentMarket]/_components/usePricePreview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/market/[parentMarket]/_components/usePricePreview")>()),
+  usePricePreview: vi.fn(),
+}));
+vi.mock("@/features/sessions/api/getSessionStats", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/sessions/api/getSessionStats")>()),
+  refreshSessionAfterTrade: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("@/features/predict/components/GroupPredictDialog", () => ({
+  GroupPredictDialog: (props: GroupPredictDialogProps) => {
+    return (
+      <div>
+        {props.details}
+        <p data-testid="status">{props.status?.text}</p>
+        <button type="button" disabled={props.action.isDisabled} onClick={props.action.onPress}>
+          {props.action.text}
+        </button>
+      </div>
+    );
+  },
+}));
+
+const { previewCreditsSwap } = await import("@/features/predict/flow/plan");
+
+const WAD = 10n ** 18n;
+const OWNER = "0x5e7b645d5bf86750cb1913122ba8a8545e2a9fd1" as Address;
+const SDAI = getAddress("0xaf204776c7245bf4147c2612bf6e5972ee483701");
+
+function detail(id: string): SessionDetail {
+  const base = groupSession(id, 3);
+  return {
+    ...base,
+    options: base.options.map((option) => ({ ...option, market: getAddress(option.market) })),
+    parentMarket: getAddress(`0x${id.padStart(40, "a")}`),
+    deployer: OWNER,
+    description: null,
+    iconUri: null,
+    heroUri: null,
+    question: `Which events of ${id} rate highest?`,
+    itemName: "event",
+    itemNamePlural: "events",
+    metadataResolved: true,
+    deployedChildCount: 3,
+    setupComplete: true,
+    collateralToken: SDAI,
+    collateralSymbol: "sDAI",
+    collateralDecimals: 18,
+    invalidToken: null,
+    blocks: [],
+  };
+}
+
+const pick = (session: SessionDetail): GroupPick => ({
+  detail: session,
+  status: "trading",
+  selected: [{ scale: session.options[0]!, value: 70, marketEstimate: 50, direction: "higher" }],
+});
+
+const read = (session: SessionDetail, status: MemberRead["status"]): MemberRead => ({
+  detail: session,
+  failed: false,
+  status,
+  chart: [],
+  chartFailed: false,
+  figures: undefined,
+  marketEstimates: {},
+  marketUnknown: false,
+  hasLiquidity: true,
+  parentInvalid: false,
+});
+
+/** A plan that names the split it was priced at, so a test can tell which split priced it. */
+const planAt = (split: bigint): PreviewTrades => ({ split, sells: [], merge: 0n, buys: [], from: 0n, to: 0n, feeValue: 0n });
+
+const quoteOf = (amount: bigint): CreditsSwapPreview => ({
+  amount,
+  creditsBps: 50,
+  quoted: amount,
+  vaultValue: amount,
+  floor: amount,
+  loss: 0n,
+  minted: (amount * 4n) / 5n,
+});
+
+function funding(collateralIn: bigint, creditsIn: bigint): Funding {
+  return {
+    available: 100n * WAD,
+    creditsAvailable: creditsIn,
+    collateralIn,
+    credits: creditsIn > 0n ? [{ kind: "foresight", fromTradeWallet: creditsIn, fromWallet: 0n }] : [],
+    creditsIn,
+    tradeWallet: collateralIn,
+    fromTradeWallet: collateralIn - creditsIn,
+    toAdd: 0n,
+    deposit: 0n,
+  };
+}
+
+type FakeDriver = GroupPredictDriver & { start: Mock<(held?: GroupHeldTo) => void> };
+
+function fakeDriver(): FakeDriver {
+  return {
+    start: vi.fn<(held?: GroupHeldTo) => void>(),
+    confirm: vi.fn(),
+    recover: vi.fn(),
+    resume: vi.fn(),
+    retry: vi.fn(),
+    reset: vi.fn(),
+    dispose: vi.fn(),
+    getProgress: () => world.progress ?? { stage: "idle", subRuns: [] },
+    subscribe: () => () => {},
+  } satisfies GroupPredictDriver;
+}
+
+const [a, b] = [detail("6"), detail("7")];
+const picks = [pick(a), pick(b)];
+const marketOf = (session: SessionDetail) => session.options[0]!.market.toLowerCase();
+
+let client: QueryClient;
+function mount(
+  reads: Record<string, MemberRead | undefined> = { "6": read(a, "trading"), "7": read(b, "trading") },
+  indexerBehind = false,
+) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const onPlaced = vi.fn();
+  const view = render(
+    <GroupPredictRunner
+      groupId="g"
+      picks={picks}
+      reads={reads}
+      indexerBehind={indexerBehind}
+      onClose={() => {}}
+      onPlaced={onPlaced}
+    />,
+    { wrapper },
+  );
+  return { ...view, onPlaced };
+}
+
+beforeEach(() => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  world.driver = fakeDriver();
+  world.progress = { stage: "idle", subRuns: [] } satisfies GroupPredictProgress;
+  world.input = null;
+  vi.mocked(useAccount).mockImplementation(() => ({ address: OWNER, chainId: 100 }) as never);
+  vi.mocked(previewCreditsSwap).mockImplementation((_ctx, amount) => Promise.resolve(quoteOf(amount)));
+  vi.mocked(usePricePreview).mockImplementation(({ session, collateralIn }) => ({
+    moves: {},
+    plans: collateralIn === undefined ? {} : { [marketOf(session)]: planAt(collateralIn) },
+    held: {},
+    ready: collateralIn !== undefined,
+    failed: false,
+    failedAgain: false,
+    retrying: false,
+    retry: () => {},
+  }));
+});
+afterEach(() => {
+  window.localStorage.clear();
+});
+
+const driver = () => world.driver!;
+const pricedAt = (sessionId: string) =>
+  vi
+    .mocked(usePricePreview)
+    .mock.calls.filter(([args]) => args.session.id === sessionId)
+    .map(([args]) => args.collateralIn)
+    .at(-1);
+
+describe("GroupPredictRunner's Predict", () => {
+  it("holds each session's sub-run to the plans its Details showed (F16, F33)", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    mount();
+
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+
+    expect(driver().start).toHaveBeenCalledTimes(1);
+    expect(driver().start.mock.calls[0]![0]).toEqual({
+      "6": { plans: { [marketOf(a)]: planAt(5n * WAD) } },
+      "7": { plans: { [marketOf(b)]: planAt(5n * WAD) } },
+    });
+  });
+
+  it("prices and holds each session at its own credits swap's mint, not at its share (F16, F17)", async () => {
+    // 10 split 5 + 5; 6 credits fill session 6's share, then 1 of session 7's
+    world.funding = funding(10n * WAD, 6n * WAD);
+    mount();
+
+    await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD + (4n * WAD) / 5n));
+    expect(pricedAt("6")).toBe(4n * WAD);
+    expect(previewCreditsSwap).toHaveBeenCalledWith(expect.anything(), 5n * WAD, expect.any(Number), expect.anything());
+    expect(previewCreditsSwap).toHaveBeenCalledWith(expect.anything(), WAD, expect.any(Number), expect.anything());
+    const mints = screen.getAllByTestId("trade-mint").map((row) => row.textContent);
+    expect(mints[0]).toMatch(/≈\s4\ssDAI/);
+    expect(mints[1]).toMatch(/≈\s4\.8\ssDAI/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+
+    expect(driver().start.mock.calls[0]![0]).toEqual({
+      "6": { plans: { [marketOf(a)]: planAt(4n * WAD) }, credits: quoteOf(5n * WAD) },
+      "7": { plans: { [marketOf(b)]: planAt(4n * WAD + (4n * WAD) / 5n) }, credits: quoteOf(WAD) },
+    });
+  });
+
+  it("quotes one swap for two sessions spending the same credits, and holds each to it", async () => {
+    world.funding = funding(10n * WAD, 10n * WAD);
+    mount();
+
+    await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD));
+    expect(pricedAt("6")).toBe(4n * WAD);
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+
+    expect(driver().start.mock.calls[0]![0]).toEqual({
+      "6": { plans: { [marketOf(a)]: planAt(4n * WAD) }, credits: quoteOf(5n * WAD) },
+      "7": { plans: { [marketOf(b)]: planAt(4n * WAD) }, credits: quoteOf(5n * WAD) },
+    });
+  });
+
+  it("says a credits swap with no quote stops Predict from spending credits", async () => {
+    world.funding = funding(10n * WAD, 6n * WAD);
+    vi.mocked(previewCreditsSwap).mockRejectedValue(new Error("no route"));
+    mount();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("Credits can't be spent now. Untick them"),
+    );
+  });
+
+  it("says the indexer lag could not be read, rather than that it trails, while it keeps Predict off (F14)", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    await client.prefetchQuery({ queryKey: indexerBehindKey, queryFn: () => Promise.reject(new Error("503")) });
+    mount(undefined, true);
+
+    expect(screen.getByTestId("status")).toHaveTextContent("Could not check that the market data is current. Trying again…");
+    expect(screen.getByRole("button", { name: "Predict" })).toBeDisabled();
+  });
+
+  it("refuses a send once its own session stops trading, by session id (F7)", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    mount({ "6": read(a, "trading"), "7": read(b, "closed") });
+    const input = world.input!;
+
+    await expect(input.maySend!("6")).resolves.toBe(true);
+    await expect(input.maySend!("7")).resolves.toBe(false);
+    await expect(input.maySend!("8")).resolves.toBe(false);
+  });
+
+  it("reads members as a wallet stop once the wallet disconnects (F13)", () => {
+    world.funding = funding(10n * WAD, 0n);
+    const view = mount();
+    const input = world.input!;
+    expect(input.members().map((member) => member.sessionId)).toEqual(["6", "7"]);
+
+    vi.mocked(useAccount).mockImplementation(() => ({ address: undefined, chainId: undefined }) as never);
+    view.rerender(
+      <GroupPredictRunner groupId="g" picks={picks} reads={{}} indexerBehind={false} onClose={() => {}} onPlaced={() => {}} />,
+    );
+
+    expect(() => input.members()).toThrow(GroupWalletError);
+  });
+});
+
+describe("GroupPredictRunner once a group run completes", () => {
+  it("marks the group's trade history stale, again once each session's refresh window ends (F10)", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+    const view = mount();
+    const windows: (() => void)[] = [];
+    const { refreshSessionAfterTrade } = await import("@/features/sessions/api/getSessionStats");
+    vi.mocked(refreshSessionAfterTrade).mockImplementation(() => new Promise<void>((resolve) => windows.push(resolve)));
+    const groupHistory = () =>
+      invalidate.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === groupTradesKeyPrefix[0]).length;
+
+    world.progress = {
+      stage: "complete",
+      subRuns: [{ sessionId: "6", share: 5n * WAD, state: "settled", batches: 1, batchesDone: 1 }],
+    } satisfies GroupPredictProgress;
+    view.rerender(
+      <GroupPredictRunner
+        groupId="g"
+        picks={picks}
+        reads={{}}
+        indexerBehind={false}
+        onClose={() => {}}
+        onPlaced={view.onPlaced}
+      />,
+    );
+
+    await waitFor(() => expect(groupHistory()).toBe(1));
+    expect(windows).toHaveLength(2);
+    await act(async () => windows[0]!());
+    expect(groupHistory()).toBe(1);
+    await act(async () => windows[1]!());
+    await waitFor(() => expect(groupHistory()).toBe(2));
+    invalidate.mockRestore();
+  });
+});

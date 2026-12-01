@@ -1,22 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 
 import { GroupPredictDialog, type GroupEstimateSection } from "@/features/predict/components/GroupPredictDialog";
 import type { PayTokenChoice } from "@/features/predict/components/PredictAmountSection";
-import { GroupSharesError, splitShares, type GroupRequest } from "@/features/predict/flow/group";
+import {
+  GroupSharesError,
+  GroupWalletError,
+  shareSlices,
+  splitShares,
+  type GroupRequest,
+} from "@/features/predict/flow/group";
 import { useGroupPredictRun, type GroupPredictRunInput } from "@/features/predict/hooks/useGroupPredictRun";
+import { groupHeldTo, sliceSplit, type ShownPricing } from "@/features/predict/run/groupHeld";
 import { readJournal } from "@/features/predict/run/groupJournal";
 import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
 import { useSlippageStore } from "@/features/predict/stores/slippageStore";
 import { fundingRequest, shownAmount } from "@/features/predict/utils/funding";
-import { fundsToAdd } from "@/features/predict/utils/predictSteps";
+import { CREDITS_UNAVAILABLE, fundsToAdd } from "@/features/predict/utils/predictSteps";
 import { resolveSlippage } from "@/features/predict/utils/slippage";
+import { groupTradesKeyPrefix } from "@/features/sessions/api/getGroupTrades";
 import { sessionChartKey } from "@/features/sessions/api/getSessionChart";
 import { refreshSessionAfterTrade } from "@/features/sessions/api/getSessionStats";
+import { useIndexerLagUnread } from "@/features/sessions/api/indexerLagQuery";
 import { executorKey, useExecutor } from "@/features/trade-executor/api/getExecutor";
 import { fundsKeyPrefix } from "@/features/trade-executor/api/getFunds";
 
@@ -27,8 +36,16 @@ import { toSavedEstimates } from "@/app/market/[parentMarket]/_components/toPred
 import { usePredictFunding } from "@/app/market/[parentMarket]/_components/usePredictFunding";
 
 import { placedOf, shareRows, toGroupMembers, type GroupPick, type GroupPlaced } from "./groupPredict";
-import { closeDiscards, groupSetupSteps, groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
-import { GroupTradeDetails } from "./GroupTradeDetails";
+import {
+  closeDiscards,
+  groupSetupSteps,
+  groupStatusLine,
+  groupSteps,
+  LAG_UNREAD,
+  mainAction,
+  SYNCING,
+} from "./groupPredictCopy";
+import { GroupTradeDetails, useCreditsQuotes } from "./GroupTradeDetails";
 import type { MemberRead } from "./MemberEvents";
 
 /**
@@ -85,11 +102,29 @@ export function GroupPredictRunner({
       : total > 0n && moved.some((count) => count > 0)
         ? splitShares(total, moved)
         : undefined;
+  const slices = shares && shareSlices(shares, funding?.creditsIn ?? 0n);
+  const creditsQuotes = useCreditsQuotes({
+    slices,
+    sessionId: first.id,
+    collateral: collateralToken,
+    tradeWallet,
+    creditsBps: slippage.creditsBps,
+  });
+  const creditsFailed = creditsQuotes.some((each) => each.failed);
+  /** What each question's Details showed, by session id; read when Predict is pressed. */
+  const shown = useRef<Record<string, ShownPricing | undefined>>({});
+  const onShown = useCallback((sessionId: string, pricing: ShownPricing | undefined) => {
+    shown.current[sessionId] = pricing;
+  }, []);
+  /** Each session's split as shown when Predict was pressed, for what the success popup says was placed. */
+  const pressedSplits = useRef<Record<string, bigint | undefined>>(undefined);
+  const lagUnread = useIndexerLagUnread();
 
   const router = gnosisRouterAddress(DEFAULT_CHAIN_ID);
   const factory = tradeExecutorFactoryAddress(DEFAULT_CHAIN_ID);
   const members = () => {
-    if (!owner || !tradeWallet || !factory || !router) throw new Error("No wallet is connected on Gnosis.");
+    if (!owner) throw new GroupWalletError("No wallet is connected.");
+    if (!tradeWallet || !factory || !router) throw new Error("No trade wallet is known on Gnosis.");
     return toGroupMembers(picks, {
       chainId: DEFAULT_CHAIN_ID,
       owner,
@@ -140,13 +175,24 @@ export function GroupPredictRunner({
       void queryClient.invalidateQueries({ queryKey: executorKey(owner) });
     }
     if (stage !== "complete" || !progress) return;
-    for (const pick of picks) {
-      void queryClient.invalidateQueries({ queryKey: sessionChartKey(pick.detail.id) });
-      void refreshSessionAfterTrade(queryClient, pick.detail.id);
-    }
+    const history = { queryKey: [...groupTradesKeyPrefix, groupId] };
+    void queryClient.invalidateQueries(history);
+    // the indexer trails the receipt; each session's refresh resolves once its poll window ends
+    void Promise.allSettled(
+      picks.map((pick) => {
+        void queryClient.invalidateQueries({ queryKey: sessionChartKey(pick.detail.id) });
+        return refreshSessionAfterTrade(queryClient, pick.detail.id);
+      }),
+    ).then(() => queryClient.invalidateQueries(history));
+    // a recovered run's credits split is not known here, so its amount is left unsaid
+    const splits = progress.recovered
+      ? progress.recovered.creditsToSpend > 0n
+        ? {}
+        : undefined
+      : pressedSplits.current;
     driver?.reset();
-    onPlaced(placedOf(progress, picks, { symbol: collateral.symbol, decimals: collateral.decimals }));
-  }, [stage, progress, picks, driver, owner, queryClient, onPlaced, collateral.symbol, collateral.decimals]);
+    onPlaced(placedOf(progress, picks, { symbol: collateral.symbol, decimals: collateral.decimals }, splits));
+  }, [stage, progress, picks, driver, owner, groupId, queryClient, onPlaced, collateral.symbol, collateral.decimals]);
 
   const titleOf = (sessionId: string) =>
     picks.find((pick) => pick.detail.id === sessionId)?.detail.question ?? "A question";
@@ -164,7 +210,17 @@ export function GroupPredictRunner({
 
   const press = () => {
     if (!driver) return;
-    if (action.kind === "start") driver.start();
+    if (action.kind === "start") {
+      const sessions = rows.map((row, index) => ({
+        sessionId: row.sessionId,
+        slice: slices?.[index] ?? { share: 0n, cash: 0n, credits: 0n },
+      }));
+      const held = groupHeldTo(sessions, shown.current, slippage);
+      pressedSplits.current = Object.fromEntries(
+        sessions.map(({ sessionId, slice }) => [sessionId, sliceSplit(slice, held[sessionId]?.credits)]),
+      );
+      driver.start(held);
+    }
     else if (action.kind === "confirm") driver.confirm();
     else if (action.kind === "resume") driver.resume();
     else if (action.kind === "retry") driver.retry();
@@ -207,6 +263,11 @@ export function GroupPredictRunner({
               rows,
               total,
               shares,
+              splits: slices?.map((slice, index) =>
+                slice.credits > 0n
+                  ? { amount: sliceSplit(slice, creditsQuotes[index]?.quote), isEstimated: true }
+                  : { amount: slice.share, isEstimated: false },
+              ),
               onSharesChange: (next) => setEdited({ key: shareKey, shares: next }),
             }
           : undefined
@@ -215,15 +276,17 @@ export function GroupPredictRunner({
         shares && !recovered && !isRunning
           ? picks.map((pick) => {
               const index = rows.findIndex((row) => row.sessionId === pick.detail.id);
-              const share = index >= 0 ? (shares[index] ?? 0n) : 0n;
-              return share > 0n && pick.selected.length > 0 ? (
+              const slice = slices?.[index];
+              return slice && slice.share > 0n && pick.selected.length > 0 ? (
                 <GroupTradeDetails
                   key={pick.detail.id}
                   pick={pick}
-                  share={share}
+                  slice={slice}
+                  credits={creditsQuotes[index] ?? { failed: false }}
                   tradeWallet={tradeWallet}
-                  slippageBps={slippage.tradeBps}
+                  slippage={slippage}
                   collateral={collateral}
+                  onShown={onShown}
                 />
               ) : null;
             })
@@ -251,8 +314,12 @@ export function GroupPredictRunner({
           : chainId !== DEFAULT_CHAIN_ID
             ? "Switch to Gnosis to predict."
             : syncing && action.kind === "start"
-              ? "Waiting for the market data to catch up with the chain."
-              : undefined,
+              ? lagUnread
+                ? LAG_UNREAD
+                : SYNCING
+              : creditsFailed && action.kind === "start"
+                ? CREDITS_UNAVAILABLE
+                : undefined,
       })}
       action={{ ...action, onPress: press }}
       secondary={

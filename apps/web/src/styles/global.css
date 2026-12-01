@@ -1168,6 +1168,15 @@ button.predict-cta.predict-cta[data-busy]:has(> .button-text) > .button-text {
   html:has(.group-predict-dock[data-stuck]) {
     scroll-padding-bottom: 136px;
   }
+  /* usePredictDock ends its leaving phase, and the card's inert, only on this animation's end */
+  .group-predict-dock[data-leaving] {
+    animation: fsLiftOut var(--fs-dur-enter) var(--fs-ease-exit) both;
+  }
+}
+@media (min-width: 768px) and (min-height: 560px) and (prefers-reduced-motion: reduce) {
+  .group-predict-dock[data-leaving] {
+    animation: fsFadeOut var(--fs-dur-reduced-fade) linear both;
+  }
 }
 @media (max-width: 767px) and (orientation: portrait) {
   .group-predict-dock[data-stuck] .predict-dock-panel {

@@ -12,6 +12,8 @@ import type { TimelineStep } from "@/components/ui/StepsTimeline";
 import { shortenAddress } from "@/utils/address";
 import { ownedAmount } from "@/utils/amount";
 
+import type { GroupPlaced } from "./groupPredict";
+
 export type GroupActionKind = "start" | "confirm" | "resume" | "retry" | "none";
 
 export interface GroupAction {
@@ -59,6 +61,11 @@ export function mainAction({
 export const closeDiscards = (stage: GroupPredictProgress["stage"], stored: boolean): boolean =>
   stage === "halted" && !stored;
 
+export const SYNCING = "Waiting for the market data to catch up with the chain.";
+
+/** The indexer-lag read failed, so Predict waits as it does on a lagging indexer. */
+export const LAG_UNREAD = "Could not check that the market data is current. Trying again…";
+
 const SESSIONS_CHANGED = "A question in this group changed since this prediction started. Discard it to start again.";
 
 /** The group popup has no Settings, so a revert names the button it does have. */
@@ -67,8 +74,30 @@ const REVERTED = "The trade failed at these prices. Try again.";
 /** Said after a stop once a sub-run has placed part of the group. */
 export const NOT_PLACED = "The rest is in your trade wallet.";
 
+const DISCONNECTED = "Your wallet disconnected. Connect it and try again.";
+
 export const groupFailureText = (reason: GroupFailureReason): string =>
-  reason === "sessions-changed" ? SESSIONS_CHANGED : reason === "reverted" ? REVERTED : failureText(reason);
+  reason === "sessions-changed"
+    ? SESSIONS_CHANGED
+    : reason === "disconnected"
+      ? DISCONNECTED
+      : reason === "reverted"
+        ? REVERTED
+        : failureText(reason);
+
+/** The card's note after a run: where it placed, or that it placed nothing and why. */
+export function placedNote(placed: GroupPlaced): string {
+  if (placed.sessions === 0) {
+    return [
+      "Nothing was placed.",
+      ...(placed.idleReason ? [failureText(placed.idleReason)] : []),
+      ...(placed.fundsLanded ? ["The amount is in your trade wallet."] : []),
+    ].join(" ");
+  }
+  const partial = placed.partial ? `, ${placed.partial} of them in part` : "";
+  const idle = placed.idle > 0 ? ` Nothing to trade in ${placed.idle}; its share is in your trade wallet.` : "";
+  return `Placed in ${placed.sessions} ${placed.sessions === 1 ? "question" : "questions"}${partial}.${idle}`;
+}
 
 const STATE_TEXT: Record<SubRunProgress["state"], string> = {
   pending: "To do",

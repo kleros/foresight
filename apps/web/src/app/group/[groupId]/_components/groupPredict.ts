@@ -2,6 +2,7 @@ import type { GroupShareRow } from "@/features/predict/components/GroupShareRevi
 import type { GroupMember } from "@/features/predict/flow/group";
 import type { PredictCtx } from "@/features/predict/flow/types";
 import type { GroupPredictProgress } from "@/features/predict/run/groupDriver";
+import type { SubRunStopReason } from "@/features/predict/run/groupJournal";
 import type { SelectedEstimate } from "@/features/predict/types";
 import { selectedEstimates } from "@/features/predict/utils/estimates";
 import type { SessionDetail, SessionStatus } from "@/features/sessions/types";
@@ -100,29 +101,48 @@ export const shareRows = (picks: readonly GroupPick[]): GroupShareRow[] =>
 export interface GroupPlaced {
   /** Sessions whose share was placed, in whole or in part. */
   sessions: number;
+  /** Of `sessions`, those placed in part: a later batch stopped after its share was split. */
+  partial?: number;
   /** Sessions whose share stayed in the trade wallet. */
   idle: number;
-  /** Estimates in the placed sessions, and the collateral their shares put in. */
+  /** Why the first idle session traded nothing. */
+  idleReason?: SubRunStopReason;
+  /** A deposit or credits transfer reached the trade wallet. */
+  fundsLanded?: boolean;
+  /** The estimates of the sessions placed in whole. */
   estimates: number;
-  amount: bigint;
+  /** The names of the idle sessions' estimates. */
+  leftOut?: string[];
+  /** The collateral the placed sessions split; absent where a credits split is not known. */
+  amount?: bigint;
   collateral: { symbol: string; decimals: number };
 }
 
-/** What a finished group run placed, for the card's note and the success popup. */
+/**
+ * What a finished group run placed, for the card's note and the success popup. `splits`: the collateral each session
+ * split as shown, by session id; without them each share counts as its own split.
+ */
 export function placedOf(
   progress: GroupPredictProgress,
   picks: readonly GroupPick[],
   collateral: GroupPlaced["collateral"],
+  splits?: Readonly<Record<string, bigint | undefined>>,
 ): GroupPlaced {
+  const selectedOf = (sessionId: string) => picks.find((pick) => pick.detail.id === sessionId)?.selected ?? [];
+  const settled = progress.subRuns.filter((sub) => sub.state === "settled");
   const placed = progress.subRuns.filter((sub) => sub.state === "settled" || sub.state === "partial");
+  const idle = progress.subRuns.filter((sub) => sub.state === "idle");
+  const split = placed.map((sub) => (splits ? splits[sub.sessionId] : sub.share));
+  const idleReason = idle.find((sub) => sub.idle)?.idle;
   return {
     sessions: placed.length,
-    idle: progress.subRuns.filter((sub) => sub.state === "idle").length,
-    estimates: placed.reduce(
-      (sum, sub) => sum + (picks.find((pick) => pick.detail.id === sub.sessionId)?.selected.length ?? 0),
-      0,
-    ),
-    amount: placed.reduce((sum, sub) => sum + sub.share, 0n),
+    partial: placed.length - settled.length,
+    idle: idle.length,
+    ...(idleReason ? { idleReason } : {}),
+    fundsLanded: progress.setup?.funds === "success",
+    estimates: settled.reduce((sum, sub) => sum + selectedOf(sub.sessionId).length, 0),
+    leftOut: idle.flatMap((sub) => selectedOf(sub.sessionId).map((estimate) => estimate.scale.name)),
+    ...(split.every((each) => each !== undefined) ? { amount: split.reduce((sum, each) => sum + each, 0n) } : {}),
     collateral,
   };
 }

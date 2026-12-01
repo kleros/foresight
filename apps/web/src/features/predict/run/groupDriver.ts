@@ -26,6 +26,7 @@ import type { RunOwnership } from "./ownership";
 import type { PredictDriver, PredictFailureReason, PredictProgress, PredictStage, StepState } from "./types";
 import {
   assertSubRunListed,
+  GroupWalletError,
   planGroup,
   sameMember,
   subRunStepIds,
@@ -53,8 +54,11 @@ export interface SubRunProgress {
   batchesDone: number;
 }
 
-/** `sessions-changed`: a session still to run reads, now, with other contracts or options than the run froze. */
-export type GroupFailureReason = PredictFailureReason | "sessions-changed";
+/**
+ * `sessions-changed`: a session still to run reads, now, with other contracts or options than the run froze.
+ * `disconnected`: no wallet is connected, so no session can be read.
+ */
+export type GroupFailureReason = PredictFailureReason | "sessions-changed" | "disconnected";
 
 export interface GroupPredictProgress {
   stage: PredictStage;
@@ -328,8 +332,8 @@ export function createGroupPredictRun(args: {
     let live: readonly GroupMember[];
     try {
       live = args.members();
-    } catch {
-      return "sessions-changed";
+    } catch (error) {
+      return error instanceof GroupWalletError ? "disconnected" : "sessions-changed";
     }
     for (const [index, member] of frozen.members.entries()) {
       if ((frozen.request.shares[index] ?? 0n) === 0n || isClosed(stored.entries[member.sessionId])) continue;
@@ -362,7 +366,8 @@ export function createGroupPredictRun(args: {
     try {
       subs = planGroup(frozen!.members, frozen!.request, skippedOf(stored));
       return stored;
-    } catch {
+    } catch (error) {
+      console.error("Group prediction could not be planned:", error);
       phase = "stopped";
       fail("unknown");
       return undefined;
@@ -554,7 +559,8 @@ export function createGroupPredictRun(args: {
         members: args.members().map(freeze),
       };
       subs = planGroup(next.members, next.request);
-    } catch {
+    } catch (error) {
+      console.error("Group prediction could not be planned:", error);
       subs = [];
       fail("unknown");
       return;
