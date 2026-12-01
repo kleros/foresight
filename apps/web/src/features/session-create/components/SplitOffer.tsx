@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, TextField } from "@kleros/ui-components-library";
 
 import { Modal } from "@/components/ui/Modal";
+import { StatusChip } from "@/components/ui/StatusChip";
 
 import type { SessionDraft } from "../types/draft";
 import {
@@ -22,6 +23,8 @@ export type SplitOfferProps = {
   onCancel?: () => void;
   /** Questions confirmed earlier, to edit rather than retype. */
   initial?: string[];
+  /** The questions confirmed for this draft as it stands; matching fields show as confirmed. */
+  confirmed?: readonly string[] | null;
 };
 
 /** Reality.eth substitutes the question into JSON unescaped, and brackets are reserved for the unit. */
@@ -54,12 +57,14 @@ function SplitQuestions({
   draft,
   parts,
   initial,
+  confirmed,
   onConfirm,
   onCancel,
 }: {
   draft: SessionDraft;
   parts: number;
   initial?: string[];
+  confirmed?: readonly string[] | null;
   onConfirm: (questions: string[]) => void;
   onCancel?: () => void;
 }) {
@@ -75,6 +80,7 @@ function SplitQuestions({
     ),
   );
   const ready = questions.every((q, i) => q.trim() && !problems[i]);
+  const isConfirmed = !!confirmed && questions.every((q, i) => q === confirmed[i]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -108,14 +114,23 @@ function SplitQuestions({
         );
       })}
       <div className="flex flex-wrap items-center gap-4">
-        <Button text={`Split into ${parts} sessions`} isDisabled={!ready} onPress={() => onConfirm(questions)} />
+        {isConfirmed ? (
+          <StatusChip tone="done" label="Split confirmed" />
+        ) : (
+          <Button
+            small
+            text={`Split into ${parts} sessions`}
+            isDisabled={!ready}
+            onPress={() => onConfirm(questions)}
+          />
+        )}
         {onCancel ? <Button text="Cancel" variant="secondary" onPress={onCancel} /> : null}
       </div>
     </div>
   );
 }
 
-export function SplitOffer({ draft, variant, onConfirm, onCancel, initial }: SplitOfferProps) {
+export function SplitOffer({ draft, variant, onConfirm, onCancel, initial, confirmed }: SplitOfferProps) {
   const verdict = splitVerdict(draft);
   if (verdict.kind === "fits") return null;
   if (verdict.kind === "blocked") return <BlockedNotice count={draft.outcomes.length} />;
@@ -127,6 +142,7 @@ export function SplitOffer({ draft, variant, onConfirm, onCancel, initial }: Spl
       draft={draft}
       parts={verdict.parts}
       initial={initial}
+      confirmed={confirmed}
       onConfirm={onConfirm}
       onCancel={shown === "dialog" ? (onCancel ?? (() => {})) : onCancel}
     />

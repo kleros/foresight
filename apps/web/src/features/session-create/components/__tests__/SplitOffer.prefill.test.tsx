@@ -35,4 +35,17 @@ describe("The split offer's questions", () => {
     for (const field of screen.getAllByRole("textbox", { name: /part \d+/i })) expect(field).toHaveValue("");
     expect(screen.getByRole("button", { name: /split/i })).toBeDisabled();
   });
+
+  it("show a confirmed split with no button to press, until a question is edited", async () => {
+    const confirmed = ["Which director wins? (1 of 2)", "Which director wins? (2 of 2)"];
+    render(<SplitOffer variant="inline" draft={draft} confirmed={confirmed} onConfirm={vi.fn()} />);
+
+    expect(screen.getByText("Split confirmed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /split/i })).toBeNull();
+
+    await userEvent.type(screen.getAllByRole("textbox", { name: /part \d+/i })[0]!, " Again");
+
+    expect(screen.queryByText("Split confirmed")).toBeNull();
+    expect(screen.getByRole("button", { name: "Split into 2 sessions" })).toBeEnabled();
+  });
 });

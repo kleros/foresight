@@ -306,6 +306,15 @@ export function DeployStep({
             </div>
           </div>
 
+          {progress.stage === "idle" && awaitingSplit ? (
+            <SplitOffer
+              variant="inline"
+              draft={draft}
+              initial={splitQuestions ?? undefined}
+              onConfirm={(questions) => confirmSplit(questions, draft)}
+            />
+          ) : null}
+
           {progress.stage === "idle" ? (
             <div className="flex flex-wrap items-center gap-4">
               <Button text="Deploy" isDisabled={hasMissing || !!blocker || awaitingSplit} onPress={deploy} />
@@ -313,11 +322,9 @@ export function DeployStep({
                 <span className="type-label text-fs-tone-warning">
                   {assessment.issues.length} unresolved above. The rail marks which.
                 </span>
-              ) : verdict.kind === "split" ? (
+              ) : verdict.kind === "split" && !awaitingSplit ? (
                 <span className="type-label text-fs-text-secondary">
-                  {awaitingSplit
-                    ? `Split the draft into ${verdict.parts} sessions in step 1 first.`
-                    : `Deploys ${verdict.parts} sessions as one group, each asking its own question.`}
+                  Deploys {verdict.parts} sessions as one group, each asking its own question.
                 </span>
               ) : null}
             </div>

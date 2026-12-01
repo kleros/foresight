@@ -9,22 +9,27 @@ import { splitVerdict } from "../utils/splitDraft";
  */
 type SplitState = {
   questions: string[] | null;
-  confirmedDraft: SessionDraft | null;
+  confirmedShape: string | null;
   confirm: (questions: string[], draft: SessionDraft) => void;
   clear: () => void;
 };
 
+/** What the confirmed questions were asked of: the decision and which outcome sits in which part. */
+const splitShape = (draft: SessionDraft): string =>
+  JSON.stringify([draft.name.trim(), draft.multi, draft.outcomes.map((o) => [o.id, o.label.trim()])]);
+
 export function confirmedSplitQuestions(state: SplitState, draft: SessionDraft): string[] | null {
   const verdict = splitVerdict(draft);
-  // Draft edits replace the object, even when the number of split parts stays the same.
-  return state.confirmedDraft === draft && verdict.kind === "split" && state.questions?.length === verdict.parts
+  return state.confirmedShape === splitShape(draft) &&
+    verdict.kind === "split" &&
+    state.questions?.length === verdict.parts
     ? state.questions
     : null;
 }
 
 export const useSplitStore = create<SplitState>((set) => ({
   questions: null,
-  confirmedDraft: null,
-  confirm: (questions, draft) => set({ questions: [...questions], confirmedDraft: draft }),
-  clear: () => set({ questions: null, confirmedDraft: null }),
+  confirmedShape: null,
+  confirm: (questions, draft) => set({ questions: [...questions], confirmedShape: splitShape(draft) }),
+  clear: () => set({ questions: null, confirmedShape: null }),
 }));

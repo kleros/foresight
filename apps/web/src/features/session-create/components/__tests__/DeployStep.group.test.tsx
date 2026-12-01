@@ -123,22 +123,24 @@ describe("Deploying a multi-select draft over the cap, with the inline notice", 
     const count = MAX_SESSION_OUTCOMES * 2 - 1;
     useDraftStore.setState({ draft: wideDraft(count, { multi: true }) });
     const { driver, onDeployGroup } = renderStep();
-    render(<ParentMarketStep assessment={draftAssessment()} active now={new Date()} zone="UTC" />);
+    const draftStep = within(
+      render(<ParentMarketStep assessment={draftAssessment()} active now={new Date()} zone="UTC" />).container,
+    );
     const questions = partQuestions(2);
-    for (const [i, field] of screen.getAllByRole("textbox", { name: /part \d+/i }).entries()) {
+    for (const [i, field] of draftStep.getAllByRole("textbox", { name: /part \d+/i }).entries()) {
       fireEvent.change(field, { target: { value: questions[i] } });
     }
-    await userEvent.click(screen.getByRole("button", { name: "Split into 2 sessions" }));
+    await userEvent.click(draftStep.getByRole("button", { name: "Split into 2 sessions" }));
     expect(screen.getByText(/Split confirmed/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deploy" })).toBeEnabled();
     expect(
-      screen.getByText(`Part 1: ${MAX_SESSION_OUTCOMES} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 1}`),
+      draftStep.getByText(`Part 1: ${MAX_SESSION_OUTCOMES} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 1}`),
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getAllByRole("button", { name: "Remove outcome" })[count - 9]!);
 
     expect(
-      screen.getByText(
+      draftStep.getByText(
         `Part 1: ${MAX_SESSION_OUTCOMES - 1} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 2}`,
       ),
     ).toBeInTheDocument();
@@ -149,10 +151,36 @@ describe("Deploying a multi-select draft over the cap, with the inline notice", 
     expect(onDeployGroup).not.toHaveBeenCalled();
     expect(driver.start).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Split into 2 sessions" }));
+    await userEvent.click(draftStep.getByRole("button", { name: "Split into 2 sessions" }));
     expect(screen.getByText(/Split confirmed/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
     expect(onDeployGroup).toHaveBeenCalledWith(questions);
+  });
+
+  it.each([
+    { edit: "changing the title", change: () => useDraftStore.getState().setDraftField("title", "Another title") },
+    {
+      edit: "changing the template",
+      change: () => useDraftStore.getState().setDraftField("template", "How far will {outcome} go?"),
+    },
+    { edit: "recolouring an outcome", change: () => useDraftStore.getState().patchOutcome("o0", { color: "#123456" }) },
+  ])("keeps the confirmation after $edit, which moves no outcome between parts", async ({ change }) => {
+    useSplitStore.getState().confirm(partQuestions(parts()), useDraftStore.getState().draft);
+    renderStep();
+
+    act(change);
+
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeEnabled();
+  });
+
+  it("offers the split in the deploy step itself, and deploys once it is confirmed there", async () => {
+    const { onDeployGroup } = renderStep();
+    expect(screen.getByRole("button", { name: "Deploy" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: `Split into ${parts()} sessions` }));
+    await userEvent.click(screen.getByRole("button", { name: "Deploy" }));
+
+    expect(onDeployGroup).toHaveBeenCalledTimes(1);
   });
 
   it.each([
