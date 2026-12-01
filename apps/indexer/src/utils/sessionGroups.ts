@@ -3,6 +3,7 @@ import type { EvmOnEventContext, Session, SessionGroup } from "envio";
 
 import { ipfsPath, keywordOf } from ".";
 import { CURATED_GROUPS } from "./curatedGroups";
+import { backfillGroupPredictions } from "./groupPrediction";
 import { fetchSessionMetadata } from "./ipfs/fetchSessionMetadata";
 
 type Seat = Pick<Session, "chainId" | "factory" | "collateralToken">;
@@ -29,7 +30,8 @@ export const groupClaimOf = (
 };
 
 /**
- * Links `session` to its group, creating the group from it when it is the first member.
+ * Links `session` to its group, creating the group from it when it is the first member, and joins the
+ * session's earlier trades into the group's predictions.
  * @returns the session with its group fields set, for the caller to write.
  */
 export async function joinGroup(
@@ -66,6 +68,7 @@ export async function joinGroup(
         collateralToken: session.collateralToken!,
       };
   context.SessionGroup.set(next);
+  await backfillGroupPredictions(context, session.id, id);
 
   return { ...session, group_id: id, groupIndex: ref.index, groupStatus: rivals.length > 0 ? "conflicting" : "member" };
 }

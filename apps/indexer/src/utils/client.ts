@@ -19,8 +19,11 @@ export const rpcUrls = (chainId: number): string[] => {
   }
 };
 
-/** Calls to a hardhat fork queue behind the transaction it mines; a session deploy there outlasts viem's 10 s default. */
-const RPC_TIMEOUT_MS = 60_000;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/** Calls to a local hardhat node queue behind the transaction it mines, outlasting viem's 10 s default; elsewhere it stands. */
+export const rpcTimeout = (url: string): number | undefined =>
+  LOCAL_HOSTS.has(new URL(url).hostname) ? 60_000 : undefined;
 
 const clients = new Map<string, PublicClient>();
 
@@ -31,7 +34,7 @@ export const getClient = (chainId: number): PublicClient => {
   let client = clients.get(key);
   if (!client) {
     client = createPublicClient({
-      transport: fallback(urls.map((url) => http(url, { batch: true, timeout: RPC_TIMEOUT_MS }))),
+      transport: fallback(urls.map((url) => http(url, { batch: true, timeout: rpcTimeout(url) }))),
     });
     clients.set(key, client);
   }

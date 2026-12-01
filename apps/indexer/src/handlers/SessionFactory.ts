@@ -33,13 +33,18 @@ indexer.onEvent({ contract: "SessionFactory", event: "ParentMarketDeployed" }, a
   await retryPendingMetadata(context, block);
 
   const [market, metadata, openingTime, collateral] = await Promise.all([
-    context.effect(fetchParentMarket, { chainId: event.chainId, address: event.params.parentMarket, outcomeCount }),
+    context.effect(fetchParentMarket, {
+      chainId: event.chainId,
+      address: event.params.parentMarket,
+      outcomeCount,
+      deployed: true,
+    }),
     context.effect(fetchSessionMetadata, {
       path: ipfsPath(event.params.metadataUri),
       session: event.params.sessionId.toString(),
       attempt: 0,
     }),
-    context.effect(fetchOpeningTime, { chainId: event.chainId, address: event.params.parentMarket }),
+    context.effect(fetchOpeningTime, { chainId: event.chainId, address: event.params.parentMarket, deployed: true }),
     context.effect(fetchCollateral, { chainId: event.chainId, factory: event.srcAddress }),
   ]);
 
@@ -134,7 +139,7 @@ indexer.onEvent({ contract: "SessionFactory", event: "ChildMarketDeployed" }, as
       session: sessionId,
       attempt: session.metadataAttempts,
     }),
-    context.effect(fetchChildMarket, { chainId: event.chainId, address: event.params.childMarket }),
+    context.effect(fetchChildMarket, { chainId: event.chainId, address: event.params.childMarket, deployed: true }),
   ]);
 
   const display = metadata?.children.find((child) => child.outcomeIndex === outcomeIndex) ?? null;

@@ -167,15 +167,20 @@ const run = async (events: ReturnType<typeof bought>[]) => {
 };
 
 describe("group trade history acceptance", () => {
-  it("A1 joins a wallet's group transactions within 900 s of the entry's first, on questions it does not hold yet", async (t) => {
+  it("A1 joins a wallet's group transactions within 900 s of the entry's first, whatever questions they trade", async (t) => {
     const example = await run([
       bought("q1", "0x01", BLOCK + 100),
-      bought("q2", "0x02", BLOCK + 220),
-      bought("q1", "0x03", BLOCK + 221),
+      bought("q1", "0x02", BLOCK + 160),
+      bought("q2", "0x03", BLOCK + 220),
     ]);
     t.expect(example).toEqual([
-      { group: GROUP, executor: EXECUTOR, sessions: ["1", "2"], txs: ["0x01", "0x02"], first: BigInt(BLOCK + 100) },
-      { group: GROUP, executor: EXECUTOR, sessions: ["1"], txs: ["0x03"], first: BigInt(BLOCK + 221) },
+      {
+        group: GROUP,
+        executor: EXECUTOR,
+        sessions: ["1", "2"],
+        txs: ["0x01", "0x02", "0x03"],
+        first: BigInt(BLOCK + 100),
+      },
     ]);
 
     const edge = await run([

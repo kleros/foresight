@@ -8,7 +8,7 @@ import { getSeerMarketContract } from "./contracts";
 export const fetchChildMarket = createEffect(
   {
     name: "fetchChildMarket",
-    input: { chainId: S.number, address: S.string },
+    input: { chainId: S.number, address: S.string, deployed: S.boolean },
     output: S.schema({
       marketName: S.string,
       lowerBound: S.bigint,
@@ -47,7 +47,7 @@ export const fetchChildMarket = createEffect(
         underlying: underlying[0].toLowerCase(),
       };
     } catch (error) {
-      if (!isContractRefusal(error)) throw error;
+      if (!isContractRefusal(error, { deployed: input.deployed })) throw error;
       context.log.error(`Child market read refused for ${input.address}: ${String(error)}`);
 
       return {

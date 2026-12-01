@@ -7,7 +7,7 @@ import { getRealityContract, getRealityProxyContract, getSeerMarketContract } fr
 export const fetchOpeningTime = createEffect(
   {
     name: "fetchOpeningTime",
-    input: { chainId: S.number, address: S.string },
+    input: { chainId: S.number, address: S.string, deployed: S.boolean },
     output: S.union([S.number, null]),
     cache: true,
     rateLimit: false,
@@ -43,7 +43,7 @@ export const fetchOpeningTime = createEffect(
 
       return Number(openingTime);
     } catch (error) {
-      if (!isContractRefusal(error)) throw error;
+      if (!isContractRefusal(error, { deployed: input.deployed })) throw error;
       context.log.error(`Opening time refused for ${input.address}: ${String(error)}`);
 
       return null;

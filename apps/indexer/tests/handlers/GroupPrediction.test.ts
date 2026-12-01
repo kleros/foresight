@@ -1,6 +1,10 @@
 import { createTestIndexer } from "envio";
+import { createServer, type Server } from "node:http";
+import { type AddressInfo } from "node:net";
 import { getAddress } from "viem";
-import { describe, it } from "vitest";
+import { afterAll, beforeAll, describe, it } from "vitest";
+
+import { EXAMPLE_METADATA } from "@foresight/session-metadata";
 
 import { joins } from "../../src/utils/groupPrediction";
 import {
@@ -179,7 +183,7 @@ const run = async (events: ReturnType<typeof bought>[]) => {
 };
 
 describe("group predictions", () => {
-  it("joins the issue's example into three entries", async (t) => {
+  it("joins a question traded again within the window into the same entry", async (t) => {
     const { entries } = await run([
       bought("q1", "0xa1", BLOCK + 100),
       bought("q2", "0xa2", BLOCK + 220),
@@ -188,10 +192,24 @@ describe("group predictions", () => {
     ]);
 
     t.expect(entries).toEqual([
-      { group: GROUP, executor: EXECUTOR, sessions: ["1", "2"], txs: ["0xa1", "0xa2"], blocks: [1100n, 1220n] },
-      { group: GROUP, executor: EXECUTOR, sessions: ["1"], txs: ["0xa3"], blocks: [1221n, 1221n] },
+      { group: GROUP, executor: EXECUTOR, sessions: ["1", "2"], txs: ["0xa1", "0xa2", "0xa3"], blocks: [1100n, 1221n] },
       { group: GROUP, executor: EXECUTOR, sessions: ["2"], txs: ["0xa4"], blocks: [2300n, 2300n] },
     ]);
+  });
+
+  it("keeps a question sent in two batches in one entry with the questions after it", async (t) => {
+    const { entries, rowEntry } = await run([
+      bought("q1", "0x91", BLOCK + 10),
+      bought("q1b", "0x92", BLOCK + 20),
+      bought("q1", "0x92", BLOCK + 20),
+      bought("q2", "0x93", BLOCK + 30),
+    ]);
+
+    t.expect(entries).toEqual([
+      { group: GROUP, executor: EXECUTOR, sessions: ["1", "2"], txs: ["0x91", "0x92", "0x93"], blocks: [1010n, 1030n] },
+    ]);
+    t.expect(rowEntry("0x92", "q1")).toEqual(["0x91", "0x92", "0x93"]);
+    t.expect(rowEntry("0x93", "q2")).toEqual(["0x91", "0x92", "0x93"]);
   });
 
   it("joins a transaction 900 seconds after the entry's first and not one 901 after", async (t) => {
@@ -244,14 +262,122 @@ describe("group predictions", () => {
   });
 });
 
+describe("a session that joins its group after its trades", () => {
+  let server: Server;
+
+  beforeAll(async () => {
+    server = createServer((request, response) => {
+      if (request.method === "GET") {
+        const document = request.url?.endsWith("/late")
+          ? { ...EXAMPLE_METADATA, group: { key: "oscars", title: GROUP, index: 2, count: 3 } }
+          : EXAMPLE_METADATA;
+        response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(document));
+        return;
+      }
+      let body = "";
+      request.on("data", (chunk) => (body += chunk));
+      request.on("end", () => {
+        const payload = JSON.parse(body) as { id: number; method: string } | { id: number; method: string }[];
+        const answer = ({ id, method }: { id: number; method: string }) =>
+          method === "eth_call"
+            ? { jsonrpc: "2.0", id, error: { code: 3, message: "execution reverted", data: "0x" } }
+            : { jsonrpc: "2.0", id, result: "0x7a69" };
+        response
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify(Array.isArray(payload) ? payload.map(answer) : answer(payload)));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    process.env.ENVIO_LOCALHOST_RPC_URL = `http://127.0.0.1:${port}`;
+    process.env.ENVIO_IPFS_GATEWAY = `http://127.0.0.1:${port}/ipfs`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  /** Another session's deploy at `block`, which runs the due metadata retries first. */
+  const deployed = (block: number) => ({
+    contract: "SessionFactory" as const,
+    event: "ParentMarketDeployed" as const,
+    block: { number: block, timestamp: block },
+    params: {
+      sessionId: 9n,
+      deployer: getAddress("0x0000000000000000000000000000000000000d00"),
+      parentMarket: getAddress("0x000000000000000000000000000000000000b009"),
+      outcomeCount: 2n,
+      metadataUri: "ipfs://plain",
+    },
+  });
+
+  const beforeJoin = [
+    executorDeployed(OWNER, EXECUTOR),
+    bought("q1", "0xa1", BLOCK + 10),
+    bought("q2", "0xa1", BLOCK + 10),
+    bought("q2", "0xa2", BLOCK + 20),
+    bought("q2", "0xb1", BLOCK + 1500),
+    bought("q1", "0xc1", BLOCK + 1600),
+  ];
+  const fromJoin = [deployed(BLOCK + 2000), bought("q2", "0xd1", BLOCK + 2100)];
+
+  /** Session 2 pending until its metadata retry at the deploy at BLOCK + 2000, with `batches` processed in turn. */
+  const joinLate = async (batches: ((typeof beforeJoin)[number] | (typeof fromJoin)[number])[][]) => {
+    const indexer = createTestIndexer();
+    await seed(indexer);
+    const pending = await indexer.Session.getOrThrow("2");
+    await indexer.Session.set({
+      ...pending,
+      metadataUri: "ipfs://late",
+      metadataResolved: false,
+      metadataRetryAt: BigInt(BLOCK + 1900),
+      group_id: undefined,
+      groupIndex: undefined,
+      groupStatus: "pending",
+    });
+    for (const simulate of batches) await indexer.process({ chains: { 31337: { simulate } } });
+
+    const entries = (await indexer.GroupPrediction.getAll()).sort((a, b) => Number(a.timestamp - b.timestamp));
+    return {
+      group: (await indexer.Session.getOrThrow("2")).group_id,
+      entries: entries.map((entry) => [entry.sessions, entry.transactionHashes, entry.lastBlock]),
+      unjoined: (await indexer.Prediction.getAll()).filter((row) => row.groupPrediction_id === undefined),
+    };
+  };
+
+  const joinedLate = [
+    [["1", "2"], ["0xa1", "0xa2"], BigInt(BLOCK + 20)],
+    [["2"], ["0xb1"], BigInt(BLOCK + 1500)],
+    [["1", "2"], ["0xc1", "0xd1"], BigInt(BLOCK + 2100)],
+  ];
+
+  it("joins its earlier rows into the wallet's entries by the same rule, oldest first", async (t) => {
+    const beforeOnly = await joinLate([beforeJoin]);
+    t.expect(beforeOnly.entries.map(([, txs]) => txs)).toEqual([["0xa1"], ["0xc1"]]);
+
+    const { group, entries, unjoined } = await joinLate([beforeJoin, fromJoin]);
+    t.expect(group).toBe(GROUP);
+    t.expect(entries).toEqual(joinedLate);
+    t.expect(unjoined).toEqual([]);
+  });
+
+  it("joins them alike when the trades and the join come in one batch", async (t) => {
+    const { group, entries, unjoined } = await joinLate([[...beforeJoin, ...fromJoin]]);
+    t.expect(group).toBe(GROUP);
+    t.expect(entries).toEqual(joinedLate);
+    t.expect(unjoined).toEqual([]);
+  });
+});
+
 describe("joins", () => {
   const entry = { timestamp: 100n, sessions: ["1"], transactionHashes: ["0x1"] };
   const tx = (hash: string, timestamp: bigint, session: string) => ({ hash, blockNumber: 0n, timestamp, session });
 
-  it("starts a new entry for a question the entry holds, unless the transaction is one it holds", (t) => {
-    t.expect(joins(entry, tx("0x2", 101n, "1"))).toBe(false);
+  it("joins any transaction within 900 seconds of the entry's first, on a held question or not", (t) => {
+    t.expect(joins(entry, tx("0x2", 101n, "1"))).toBe(true);
     t.expect(joins(entry, tx("0x1", 100n, "1"))).toBe(true);
     t.expect(joins(entry, tx("0x2", 1000n, "2"))).toBe(true);
+    t.expect(joins(entry, tx("0x2", 1001n, "1"))).toBe(false);
     t.expect(joins(entry, tx("0x2", 1001n, "2"))).toBe(false);
     t.expect(joins(undefined, tx("0x2", 100n, "2"))).toBe(false);
   });

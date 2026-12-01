@@ -1,4 +1,12 @@
-import { createPublicClient, custom, HttpRequestError, RpcRequestError, type Address } from "viem";
+import {
+  createPublicClient,
+  custom,
+  encodeErrorResult,
+  HttpRequestError,
+  parseAbi,
+  RpcRequestError,
+  type Address,
+} from "viem";
 import { describe, expect, it } from "vitest";
 
 import { abi as erc20Abi } from "../../abis/Erc20";
@@ -33,6 +41,35 @@ describe("isContractRefusal", () => {
 
   it("recognizes an address with no code behind the call", async () => {
     expect(isContractRefusal(await thrownBy(async () => "0x"))).toBe(true);
+  });
+
+  it("does not mistake a node's internal error for a refusal", async () => {
+    const internal = await thrownBy(async () => {
+      throw new RpcRequestError({
+        body: {},
+        url: "http://rpc.test",
+        error: { code: -32603, message: "Internal error: upstream request timed out" },
+      });
+    });
+
+    expect(isContractRefusal(internal)).toBe(false);
+  });
+
+  it("recognizes a revert a node reports as an internal error with its revert data", async () => {
+    const data = encodeErrorResult({ abi: parseAbi(["error Error(string)"]), errorName: "Error", args: ["no"] });
+    const reverted = await thrownBy(async () => {
+      throw new RpcRequestError({
+        body: {},
+        url: "http://rpc.test",
+        error: { code: -32603, message: "Error: VM Exception while processing transaction", data },
+      });
+    });
+
+    expect(isContractRefusal(reverted)).toBe(true);
+  });
+
+  it("treats no code behind a contract the indexer saw deployed as a lagging node, not a refusal", async () => {
+    expect(isContractRefusal(await thrownBy(async () => "0x"), { deployed: true })).toBe(false);
   });
 
   it("does not mistake a dropped connection for a refusal", async () => {

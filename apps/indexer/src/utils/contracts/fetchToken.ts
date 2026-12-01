@@ -26,7 +26,7 @@ export const fetchToken = createEffect(
 
     for (const settled of [decimals, symbol]) {
       if (settled.status === "rejected") {
-        // Only the contract's own refusal may be cached as null; a transport blip throws and retries.
+        // a transport failure throws, so the cache never keeps it; envio stops the indexer on the throw
         if (!isContractRefusal(settled.reason)) throw settled.reason;
         context.log.error(`Token read refused for ${input.address}: ${String(settled.reason)}`);
       }

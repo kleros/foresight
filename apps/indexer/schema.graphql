@@ -240,13 +240,13 @@ type Prediction {
   "the forecast the executed prices imply, not the target the user stated; on lowerBound/upperBound's scale"
   impliedPrediction: BigInt
 
-  "set where the market's session is in a group when the row is created"
+  "set where the market's session is in a group, when the row is created or when the session joins the group"
   groupPrediction: GroupPrediction @index
 }
 
 """
-One trade wallet's prediction transactions across one group's sessions, joined while each comes within 5 blocks of
-the previous one and trades a session the entry does not hold yet (src/utils/groupPrediction.ts).
+One trade wallet's prediction transactions across one group's sessions: a transaction joins the wallet's current entry
+when it comes within 900 s of the entry's first transaction, whatever session it trades (src/utils/groupPrediction.ts).
 """
 type GroupPrediction {
   "group-executor-first transactionHash"
