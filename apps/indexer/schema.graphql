@@ -239,6 +239,38 @@ type Prediction {
 
   "the forecast the executed prices imply, not the target the user stated; on lowerBound/upperBound's scale"
   impliedPrediction: BigInt
+
+  "set where the market's session is in a group when the row is created"
+  groupPrediction: GroupPrediction @index
+}
+
+"""
+One trade wallet's prediction transactions across one group's sessions, joined while each comes within 5 blocks of
+the previous one and trades a session the entry does not hold yet (src/utils/groupPrediction.ts).
+"""
+type GroupPrediction {
+  "group-executor-first transactionHash"
+  id: ID!
+  group: SessionGroup! @index
+  executor: Executor! @index
+
+  "the first and the last joined transaction's block"
+  blockNumber: BigInt! @index
+  lastBlock: BigInt!
+  timestamp: BigInt!
+
+  "the sessions held and the transactions joined, in the order they came"
+  sessions: [String!]!
+  transactionHashes: [String!]!
+
+  predictions: [Prediction!]! @derivedFrom(field: "groupPrediction")
+}
+
+"The entry a trade wallet's next prediction transaction in a group may join."
+type GroupPredictionCursor {
+  "group-executor"
+  id: ID!
+  current: GroupPrediction!
 }
 
 "An Algebra pool trading one side of a child market."
