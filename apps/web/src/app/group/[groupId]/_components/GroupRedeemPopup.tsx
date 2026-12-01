@@ -31,7 +31,6 @@ export interface GroupRedeemMember extends GroupRedeemMemberKey {
   title: string | undefined;
   parentMarket: Address | undefined;
   options: readonly RedeemOption[];
-  resolved: boolean;
   parentInvalid: boolean;
 }
 
@@ -48,6 +47,8 @@ const BUSY: Partial<Record<MemberSend["state"], string>> = {
   signing: "Confirm in your wallet",
   confirming: "Confirming…",
 };
+
+const READ_FAILED_COPY = "Could not read what your trade wallet can redeem.";
 
 const sumOf = (values: bigint[]) => values.reduce((total, each) => total + each, 0n);
 
@@ -106,7 +107,9 @@ export function GroupRedeemPopup({
           tone: firstFailure.tone,
         }
       : indexerBehind && !redeem.isRunning && redeemable.length > 0
-        ? { text: "Waiting for the market data to catch up with the chain.", tone: "neutral", waiting: true }
+        ? redeem.indexerUnread
+          ? { text: "Could not check that the market data is current. Trying again…", tone: "error" }
+          : { text: "Waiting for the market data to catch up with the chain.", tone: "neutral", waiting: true }
         : null;
 
   const start = () => void redeem.redeem(redeemable);
@@ -130,9 +133,13 @@ export function GroupRedeemPopup({
 
   return (
     <>
-      {redeem.isError ? (
+      {redeem.isError || (read?.failed.length ?? 0) > 0 ? (
         <div className="flex w-full flex-wrap items-center gap-3">
-          <p className="type-label text-fs-text-secondary">Could not read what your trade wallet can redeem.</p>
+          <p className="type-label text-fs-text-secondary">
+            {redeem.isError || plans.length === 0
+              ? READ_FAILED_COPY
+              : "Could not read what your trade wallet can redeem in some questions."}
+          </p>
           <Button small variant="secondary" text="Read again" onPress={() => void redeem.refetch()} />
         </div>
       ) : null}

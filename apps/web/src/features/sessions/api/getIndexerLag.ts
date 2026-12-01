@@ -4,6 +4,8 @@ import { fetchGraphql } from "@/lib/graphql/batcher";
 import { graphql } from "@/lib/graphql/generated";
 import { publicClient } from "@/lib/web3/public-client";
 
+import { indexerBehindKey } from "./indexerLagQuery";
+
 const INDEXER_HEIGHT = graphql(`
   query IndexerHeight {
     chain_metadata {
@@ -30,10 +32,10 @@ export async function fetchIndexerBehind(): Promise<boolean> {
   return top - chain.latest_processed_block > INDEXER_LAG_BLOCKS;
 }
 
-/** Whether the indexer trails the chain; undefined until read, true where it could not be read. */
+/** Whether the indexer trails the chain; undefined until read, true where it could not be read (`useIndexerLagUnread`). */
 export function useIndexerBehind(): boolean | undefined {
   const query = useQuery({
-    queryKey: ["indexer-behind"],
+    queryKey: indexerBehindKey,
     queryFn: fetchIndexerBehind,
     refetchInterval: POLL_MS,
     staleTime: 0,

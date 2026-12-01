@@ -153,27 +153,35 @@ export async function fetchGroupTrades(
   executor: Address | undefined,
   cursor: TradesCursor = FIRST_PAGE,
 ): Promise<{ trades: GroupTrade[]; next: TradesCursor | null }> {
-  const keys = await fetchGraphql(GROUP_TRADE_KEYS, {
-    entries: {
-      group_id: { _eq: groupId },
-      ...(executor ? { executor_id: { _eq: executor.toLowerCase() } } : {}),
+  const keys = await fetchGraphql(
+    GROUP_TRADE_KEYS,
+    {
+      entries: {
+        group_id: { _eq: groupId },
+        ...(executor ? { executor_id: { _eq: executor.toLowerCase() } } : {}),
+      },
+      sessions,
+      entryOffset: cursor.predictions,
+      externalOffset: cursor.externals,
+      limit: KEYS_READ,
+      externalLimit: executor ? 0 : KEYS_READ,
     },
-    sessions,
-    entryOffset: cursor.predictions,
-    externalOffset: cursor.externals,
-    limit: KEYS_READ,
-    externalLimit: executor ? 0 : KEYS_READ,
-  });
+    { alone: true },
+  );
   const { page, next } = pageGroupKeys(keys, cursor);
   if (page.length === 0) return { trades: [], next };
   const entries = page.flatMap((key) => (key.kind === "group" ? [key.entry] : []));
-  const rows = await fetchGraphql(GROUP_TRADE_ROWS, {
-    entries: entries.map((entry) => entry.id),
-    sessions,
-    predictionTxs: [...new Set(entries.flatMap((entry) => entry.transactionHashes))],
-    externalTxs: page.flatMap((key) => (key.kind === "external" ? [key.transactionHash] : [])),
-    routers: routerCounterparties(),
-  });
+  const rows = await fetchGraphql(
+    GROUP_TRADE_ROWS,
+    {
+      entries: entries.map((entry) => entry.id),
+      sessions,
+      predictionTxs: [...new Set(entries.flatMap((entry) => entry.transactionHashes))],
+      externalTxs: page.flatMap((key) => (key.kind === "external" ? [key.transactionHash] : [])),
+      routers: routerCounterparties(),
+    },
+    { alone: true },
+  );
   return { trades: toGroupTrades(page, rows), next };
 }
 
