@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { Modal } from "@/components/ui/Modal";
 import { POPUP_FRAME, PopupCloseButton } from "@/components/ui/Popup";
 import { PopupButton } from "@/components/ui/PopupButton";
@@ -43,6 +45,8 @@ export interface GroupPredictDialogProps {
   lockedNote?: string;
   /** Each session's share of the amount; absent until there is an amount to share. */
   review?: { rows: GroupShareRow[]; total: bigint; shares: readonly bigint[]; onSharesChange: (s: bigint[]) => void };
+  /** Each question's trades as its share would place them, under the shares. */
+  details?: ReactNode;
   /** One row per session with a share, in the order its sub-run runs. */
   steps: TimelineStep[];
   stopped: boolean;
@@ -71,6 +75,7 @@ export function GroupPredictDialog({
   isLocked,
   lockedNote,
   review,
+  details,
   steps,
   stopped,
   status,
@@ -142,6 +147,7 @@ export function GroupPredictDialog({
                 />
               </div>
             ) : null}
+            {details}
             {steps.length > 0 ? <StepsTimeline rows={steps} stopped={stopped} className="predict-steps" /> : null}
           </div>
         </ScrollFade>

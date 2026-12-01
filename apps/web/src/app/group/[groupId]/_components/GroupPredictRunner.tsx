@@ -29,6 +29,7 @@ import { usePredictFunding } from "@/app/market/[parentMarket]/_components/usePr
 
 import { shareRows, toGroupMembers, type GroupPick } from "./groupPredict";
 import { closeDiscards, groupSetupSteps, groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
+import { GroupTradeDetails } from "./GroupTradeDetails";
 import type { MemberRead } from "./MemberEvents";
 
 export interface GroupPlaced {
@@ -220,6 +221,24 @@ export function GroupPredictRunner({
               shares,
               onSharesChange: (next) => setEdited({ key: shareKey, shares: next }),
             }
+          : undefined
+      }
+      details={
+        shares && !recovered && !isRunning
+          ? picks.map((pick) => {
+              const index = rows.findIndex((row) => row.sessionId === pick.detail.id);
+              const share = index >= 0 ? (shares[index] ?? 0n) : 0n;
+              return share > 0n && pick.selected.length > 0 ? (
+                <GroupTradeDetails
+                  key={pick.detail.id}
+                  pick={pick}
+                  share={share}
+                  tradeWallet={tradeWallet}
+                  slippageBps={slippage.tradeBps}
+                  collateral={collateral}
+                />
+              ) : null;
+            })
           : undefined
       }
       steps={[
