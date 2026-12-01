@@ -1,9 +1,15 @@
-import type { GroupFailureReason, GroupPredictProgress, SubRunProgress } from "@/features/predict/run/groupDriver";
+import type {
+  GroupFailureReason,
+  GroupPredictProgress,
+  GroupSetup,
+  SubRunProgress,
+} from "@/features/predict/run/groupDriver";
 import { CONFIRM_MOVED, failureText } from "@/features/predict/utils/predictSteps";
 
 import type { PopupStatusLine } from "@/components/ui/StatusGlyph";
 import type { TimelineStep } from "@/components/ui/StepsTimeline";
 
+import { shortenAddress } from "@/utils/address";
 import { ownedAmount } from "@/utils/amount";
 
 export type GroupActionKind = "start" | "confirm" | "resume" | "retry" | "none";
@@ -89,9 +95,21 @@ export function groupSteps(args: {
   progress: GroupPredictProgress | null;
   titleOf: (sessionId: string) => string;
   collateral: { symbol: string; decimals: number };
+  /** Each session's share before a run exists, so the rows say what a press would do. */
+  planned?: readonly { sessionId: string; share: bigint }[];
 }): TimelineStep[] {
-  const { progress, titleOf, collateral } = args;
-  return (progress?.subRuns ?? []).map((sub) => {
+  const { progress, titleOf, collateral, planned = [] } = args;
+  if (!progress?.subRuns.length) {
+    return planned
+      .filter((plan) => plan.share > 0n)
+      .map((plan) => ({
+        key: plan.sessionId,
+        title: titleOf(plan.sessionId),
+        subtitle: `${ownedAmount(plan.share, collateral.decimals)} ${collateral.symbol}`,
+        view: "idle" as const,
+      }));
+  }
+  return progress.subRuns.map((sub) => {
     const running = sub.state === "running" && progress ? BUSY[progress.stage] : undefined;
     const batches = sub.batches > 1 && sub.state !== "pending" ? ` · ${sub.batchesDone} of ${sub.batches}` : "";
     return {
@@ -123,4 +141,40 @@ export function groupStatusLine(args: {
     return { text: "A grouped prediction did not finish.", tone: "warning" };
   }
   return notice ? { text: notice, tone: "neutral" } : null;
+}
+
+const SETUP_VIEW: Record<NonNullable<GroupSetup["wallet"]>, TimelineStep["view"]> = {
+  pending: "idle",
+  running: "running",
+  success: "done",
+  error: "failed",
+};
+
+/** The trade wallet and funds rows above the sessions', as the single-session popup shows them. */
+export function groupSetupSteps(args: {
+  progress: GroupPredictProgress | null;
+  wallet: { address: string; deployed: boolean } | null;
+  /** What the funds step moves into the trade wallet, in words; empty when nothing moves. */
+  adding: string;
+}): TimelineStep[] {
+  const { progress, wallet, adding } = args;
+  const setup = progress?.setup ?? {};
+  const wait = progress ? (BUSY[progress.stage] ?? "") : "";
+  const halted = progress?.stage === "halted";
+  const walletRow: TimelineStep =
+    wallet?.deployed || setup.wallet === "success"
+      ? { key: "wallet", title: "Trade wallet", subtitle: wallet ? shortenAddress(wallet.address) : "", view: "done" }
+      : {
+          key: "wallet",
+          title: "Create a trade wallet",
+          subtitle: setup.wallet === "running" ? wait : "",
+          view: setup.wallet ? SETUP_VIEW[setup.wallet] : "idle",
+        };
+  const fundsRow: TimelineStep = {
+    key: "funds",
+    title: "Add funds",
+    subtitle: setup.funds === "running" ? wait : adding,
+    view: setup.funds ? SETUP_VIEW[setup.funds] : halted || adding === "" ? "inactive" : "idle",
+  };
+  return [walletRow, fundsRow];
 }

@@ -7,6 +7,7 @@ import type { ExactInputQuoter, SwapQuoter } from "@/lib/swap/types";
 import { createPredictRun } from "./driver";
 import {
   closeEntry,
+  done,
   endOf,
   funded,
   readJournal,
@@ -22,7 +23,7 @@ import {
 } from "./groupJournal";
 import { unsettledRun } from "./interrupted";
 import type { RunOwnership } from "./ownership";
-import type { PredictDriver, PredictFailureReason, PredictProgress, PredictStage } from "./types";
+import type { PredictDriver, PredictFailureReason, PredictProgress, PredictStage, StepState } from "./types";
 import {
   assertSubRunListed,
   planGroup,
@@ -66,6 +67,13 @@ export interface GroupPredictProgress {
   mayRetry?: true;
   /** `reset()` would throw the run away: nothing is in flight and no stored send awaits its outcome. */
   mayDiscard?: true;
+  /** The trade wallet and funds steps, which the first sub-run to send carries for the whole group; absent before. */
+  setup?: GroupSetup;
+}
+
+export interface GroupSetup {
+  wallet?: StepState;
+  funds?: StepState;
 }
 
 /** What each session's sub-run is held to, by session id. */
@@ -215,6 +223,29 @@ export function createGroupPredictRun(args: {
     return { ...base, state: progress.failure ? "halted" : "running", ...counts };
   }
 
+  /** A step a live sub-run is on reads as it stands; one a closed entry stored reads as done once confirmed. */
+  function setupOf(entries: GroupJournal["entries"]): GroupSetup {
+    const live = current ? { steps: current.driver.getProgress().steps, ids: subRunStepIds(current.sub) } : undefined;
+    const stateOf = (pick: (ids: ReturnType<typeof subRunStepIds>) => string[]): StepState | undefined => {
+      const rows = live ? live.steps.filter((step) => pick(live.ids).includes(step.id)) : [];
+      if (rows.length > 0) {
+        const states = rows.map((row) => row.state);
+        if (states.includes("error")) return "error";
+        if (states.includes("running")) return "running";
+        return states.every((state) => state === "success") ? "success" : "pending";
+      }
+      const stored = subs.some((sub) => {
+        const entry = entries[sub.sessionId];
+        const ids = pick(subRunStepIds(sub));
+        return entry?.state === "closed" && entry.steps.some((step) => ids.includes(step.stepId) && done(step.outcome));
+      });
+      return stored ? "success" : undefined;
+    };
+    const wallet = stateOf((ids) => [ids.createExecutor]);
+    const funds = stateOf((ids) => [ids.addCredits, ids.deposit]);
+    return { ...(wallet ? { wallet } : {}), ...(funds ? { funds } : {}) };
+  }
+
   function notify() {
     const shown = failure ?? (phase === "running" ? current?.driver.getProgress().failure : undefined);
     const entries = (subs.length > 0 ? journal()?.entries : undefined) ?? shownEntries;
@@ -226,6 +257,8 @@ export function createGroupPredictRun(args: {
       ...(!disposed && mayRetry() ? { mayRetry: true as const } : {}),
       ...(!disposed && mayReset() ? { mayDiscard: true as const } : {}),
     };
+    const setup = setupOf(entries);
+    if (setup.wallet || setup.funds) cached = { ...cached, setup };
     for (const listener of listeners) listener();
   }
 

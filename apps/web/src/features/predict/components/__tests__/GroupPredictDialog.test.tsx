@@ -86,7 +86,7 @@ describe("the grouped predict popup", () => {
     expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
   });
 
-  it("lists each question's estimates under its own title, opened on a press", async () => {
+  it("lists every estimate, each question's under a label with its title", () => {
     const estimate = (market: `0x${string}`, name: string) => ({
       scale: { market, name, color: "#009aff", unit: "%", lowerBound: 0, upperBound: 100 },
       value: 60,
@@ -101,16 +101,15 @@ describe("the grouped predict popup", () => {
         },
       ],
     });
+
     expect(screen.getByText("3 estimates")).toBeInTheDocument();
-    const documentaries = screen.getByRole("button", { name: /Documentaries.*2 estimates/ });
-    expect(documentaries).toHaveAttribute("aria-expanded", "false");
-
-    await userEvent.click(documentaries);
-
-    expect(documentaries).toHaveAttribute("aria-expanded", "true");
-    const body = document.getElementById(documentaries.getAttribute("aria-controls")!)!;
-    expect(within(body).getByText("Doc B")).toBeInTheDocument();
-    expect(within(body).getByText("Doc C")).toBeInTheDocument();
+    const panel = within(document.querySelector<HTMLElement>('[data-panel="estimates"]')!);
+    const order = ["Main competition", "Film A", "Documentaries", "Doc B", "Doc C"].map((text) =>
+      panel.getByText(text),
+    );
+    for (const [i, node] of order.slice(1).entries()) {
+      expect(order[i]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it("leaves Adjust on Escape without closing the popup, and on Done", async () => {

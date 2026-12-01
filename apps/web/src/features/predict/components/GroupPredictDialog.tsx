@@ -1,6 +1,5 @@
 "use client";
 
-import { Disclosure } from "@/components/ui/Disclosure";
 import { Modal } from "@/components/ui/Modal";
 import { POPUP_FRAME, PopupCloseButton } from "@/components/ui/Popup";
 import { PopupButton } from "@/components/ui/PopupButton";
@@ -99,24 +98,18 @@ export function GroupPredictDialog({
           </h3>
           <ScrollFade fadeFrom="from-fs-popup-panel" fadeSize={32} className="mt-1 w-full max-h-56 max-sm:max-h-40">
             {sections.map((section) => (
-              <Disclosure
-                key={section.sessionId}
-                glyph="chevron"
-                title={
-                  <span className="flex min-w-0 flex-col text-left">
-                    <span className="text-fs-popup-text line-clamp-2 text-[13px] leading-5 font-medium">
-                      {section.title}
-                    </span>
-                    <span className="text-fs-popup-text-3 text-xs leading-4 tabular-nums">
-                      {`${section.estimates.length} ${section.estimates.length === 1 ? "estimate" : "estimates"}`}
-                    </span>
+              <div key={section.sessionId}>
+                <div className="flex items-center gap-2 pt-2 pb-1">
+                  <span
+                    className="text-fs-popup-text-3 max-w-[70%] truncate text-xs leading-4 font-medium"
+                    title={section.title}
+                  >
+                    {section.title}
                   </span>
-                }
-                buttonClassName="rounded-none border-0 bg-transparent px-0 py-2 hover:bg-transparent md:px-0"
-                bodyClassName="p-0 pb-2 md:p-0 md:pb-2"
-              >
+                  <span aria-hidden className="h-px flex-1 bg-(--fs-popup-line)" />
+                </div>
                 <PredictList selected={section.estimates} onRemove={() => {}} isReadOnly isFixed />
-              </Disclosure>
+              </div>
             ))}
           </ScrollFade>
         </section>

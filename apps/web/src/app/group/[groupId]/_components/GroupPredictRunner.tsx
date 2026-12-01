@@ -13,7 +13,8 @@ import type { GroupPredictProgress } from "@/features/predict/run/groupDriver";
 import { readJournal } from "@/features/predict/run/groupJournal";
 import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
 import { useSlippageStore } from "@/features/predict/stores/slippageStore";
-import { fundingRequest } from "@/features/predict/utils/funding";
+import { fundingRequest, shownAmount } from "@/features/predict/utils/funding";
+import { fundsToAdd } from "@/features/predict/utils/predictSteps";
 import { resolveSlippage } from "@/features/predict/utils/slippage";
 import { sessionChartKey } from "@/features/sessions/api/getSessionChart";
 import { refreshSessionAfterTrade } from "@/features/sessions/api/getSessionStats";
@@ -27,7 +28,7 @@ import { toSavedEstimates } from "@/app/market/[parentMarket]/_components/toPred
 import { usePredictFunding } from "@/app/market/[parentMarket]/_components/usePredictFunding";
 
 import { shareRows, toGroupMembers, type GroupPick } from "./groupPredict";
-import { closeDiscards, groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
+import { closeDiscards, groupSetupSteps, groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
 import type { MemberRead } from "./MemberEvents";
 
 export interface GroupPlaced {
@@ -221,7 +222,19 @@ export function GroupPredictRunner({
             }
           : undefined
       }
-      steps={groupSteps({ progress, titleOf, collateral })}
+      steps={[
+        ...groupSetupSteps({
+          progress,
+          wallet: tradeWallet ? { address: tradeWallet, deployed: Boolean(executor.data?.deployed) } : null,
+          adding: addingText(fundsToAdd(over ? null : funding, token, collateral)),
+        }),
+        ...groupSteps({
+          progress,
+          titleOf,
+          collateral,
+          planned: rows.map((row, index) => ({ sessionId: row.sessionId, share: shares?.[index] ?? 0n })),
+        }),
+      ]}
       stopped={stage === "halted"}
       status={groupStatusLine({
         progress,
@@ -266,3 +279,10 @@ const placedOf = (progress: GroupPredictProgress): GroupPlaced => ({
   sessions: progress.subRuns.filter((sub) => sub.state === "settled" || sub.state === "partial").length,
   idle: progress.subRuns.filter((sub) => sub.state === "idle").length,
 });
+
+/** The funds row's words: the credits and the collateral the trade wallet takes in. */
+const addingText = (add: ReturnType<typeof fundsToAdd>): string =>
+  [
+    ...(add.credits ? [`${shownAmount(add.credits, 18)} credits`] : []),
+    ...(add.toAdd > 0n ? [`${shownAmount(add.toAdd, add.decimals)} ${add.symbol}`] : []),
+  ].join(" + ");

@@ -28,9 +28,7 @@ export type OpenRun = PersistedFlowRunInput<PredictSnapshot, PredictCtx> & { per
  * `closed`: ended, with the steps it last stored; never reopened.
  */
 export type JournalEntry =
-  | { state: "pending" }
-  | { state: "open"; run: OpenRun }
-  | { state: "closed"; steps: StepSummary[]; end?: SubRunEnd };
+  { state: "pending" } | { state: "open"; run: OpenRun } | { state: "closed"; steps: StepSummary[]; end?: SubRunEnd };
 
 /** One grouped run: what it froze, and one entry per session with a share. */
 export interface GroupJournal {
@@ -138,7 +136,7 @@ export const closeEntry = (journal: GroupJournal, sessionId: string, end: SubRun
   return withEntry(journal, sessionId, { state: "closed", steps, end });
 };
 
-const done = (outcome: StepOutcome) => outcome.status === "confirmed" || outcome.status === "skipped";
+export const done = (outcome: StepOutcome) => outcome.status === "confirmed" || outcome.status === "skipped";
 
 /** True when `steps` hold a settled deposit or credits transfer: the group's funding landed in this sub-run. */
 export const funded = (steps: readonly StepSummary[], ids: StepIds): boolean =>
