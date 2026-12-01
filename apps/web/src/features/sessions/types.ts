@@ -180,6 +180,28 @@ export interface ExternalTrade {
 
 export type SessionTrade = PredictionTrade | ExternalTrade;
 
+/** One question of a group prediction: its session and the one transaction that traded it. */
+export interface GroupQuestionTrade {
+  session: string;
+  trade: PredictionTrade;
+}
+
+/** One trade wallet's run of transactions across a group's questions, as the indexer's `GroupPrediction` joins them. */
+export interface GroupPredictionTrade {
+  kind: "group";
+  /** The indexer's `GroupPrediction` id. */
+  id: string;
+  blockNumber: bigint;
+  /** Unix seconds, of the first transaction. */
+  timestamp: number;
+  executor: Address;
+  owner: Address;
+  /** In the order the transactions came. */
+  questions: GroupQuestionTrade[];
+}
+
+export type GroupTrade = GroupPredictionTrade | ExternalTrade;
+
 /** A pool's own holdings, keyed by lowercase pool address. */
 export type PoolBalances = Record<string, { outcome: bigint; underlying: bigint }>;
 
