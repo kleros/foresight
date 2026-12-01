@@ -1,7 +1,7 @@
 import type { EvmOnEventContext, GroupPrediction } from "envio";
 
-/** Blocks a transaction may follow the entry's last one by and still join it. */
-export const JOIN_BLOCKS = 5n;
+/** Seconds after the entry's first transaction a later one may come and still join: each batch is signed on its own. */
+export const JOIN_SECONDS = 900n;
 
 export interface PredictionTx {
   hash: string;
@@ -10,13 +10,13 @@ export interface PredictionTx {
   session: string;
 }
 
-type Held = Pick<GroupPrediction, "lastBlock" | "sessions" | "transactionHashes">;
+type Held = Pick<GroupPrediction, "timestamp" | "sessions" | "transactionHashes">;
 
 /** A transaction already joined holds every session it trades, so its other rows join too. */
 export const joins = (entry: Held | undefined, tx: PredictionTx): boolean =>
   entry !== undefined &&
   (entry.transactionHashes.includes(tx.hash) ||
-    (tx.blockNumber - entry.lastBlock <= JOIN_BLOCKS && !entry.sessions.includes(tx.session)));
+    (tx.timestamp - entry.timestamp <= JOIN_SECONDS && !entry.sessions.includes(tx.session)));
 
 const cursorId = (group: string, executor: string) => `${group}-${executor}`;
 

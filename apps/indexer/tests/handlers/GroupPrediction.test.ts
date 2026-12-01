@@ -180,48 +180,41 @@ const run = async (events: ReturnType<typeof bought>[]) => {
 };
 
 describe("group predictions", () => {
+  // the harness sets each block's timestamp to its number, so these offsets are seconds
   it("joins the issue's example into three entries", async (t) => {
     const { entries } = await run([
       bought("q1", "0xa1", BLOCK + 100),
-      bought("q2", "0xa2", BLOCK + 103),
-      bought("q1", "0xa3", BLOCK + 104),
-      bought("q2", "0xa4", BLOCK + 120),
+      bought("q2", "0xa2", BLOCK + 220),
+      bought("q1", "0xa3", BLOCK + 221),
+      bought("q2", "0xa4", BLOCK + 1300),
     ]);
 
     t.expect(entries).toEqual([
-      { group: GROUP, executor: EXECUTOR, sessions: ["1", "2"], txs: ["0xa1", "0xa2"], blocks: [1100n, 1103n] },
-      { group: GROUP, executor: EXECUTOR, sessions: ["1"], txs: ["0xa3"], blocks: [1104n, 1104n] },
-      { group: GROUP, executor: EXECUTOR, sessions: ["2"], txs: ["0xa4"], blocks: [1120n, 1120n] },
+      { group: GROUP, executor: EXECUTOR, sessions: ["1", "2"], txs: ["0xa1", "0xa2"], blocks: [1100n, 1220n] },
+      { group: GROUP, executor: EXECUTOR, sessions: ["1"], txs: ["0xa3"], blocks: [1221n, 1221n] },
+      { group: GROUP, executor: EXECUTOR, sessions: ["2"], txs: ["0xa4"], blocks: [2300n, 2300n] },
     ]);
   });
 
-  it("joins a transaction 5 blocks after the last one and not one 6 after", async (t) => {
+  it("joins a transaction 900 seconds after the entry's first and not one 901 after", async (t) => {
     const { entries } = await run([
       bought("q1", "0xb1", BLOCK + 10),
-      bought("q2", "0xb2", BLOCK + 15),
-      bought("q1", "0xc1", BLOCK + 30),
-      bought("q2", "0xc2", BLOCK + 36),
+      bought("q2", "0xb2", BLOCK + 910),
+      bought("q1", "0xc1", BLOCK + 2000),
+      bought("q2", "0xc2", BLOCK + 2901),
     ]);
 
     t.expect(entries.map((entry) => entry.txs)).toEqual([["0xb1", "0xb2"], ["0xc1"], ["0xc2"]]);
   });
 
-  it("measures the gap from the last joined transaction, not the first", async (t) => {
+  it("measures the window from the entry's first transaction, not its last", async (t) => {
     const { entries } = await run([
       bought("q1", "0xd1", BLOCK + 10),
-      bought("q2", "0xd2", BLOCK + 14),
-      bought("q4", "0xd3", BLOCK + 19),
+      bought("q2", "0xd2", BLOCK + 500),
+      bought("q4", "0xd3", BLOCK + 911),
     ]);
 
-    t.expect(entries).toEqual([
-      {
-        group: GROUP,
-        executor: EXECUTOR,
-        sessions: ["1", "2", "5"],
-        txs: ["0xd1", "0xd2", "0xd3"],
-        blocks: [1010n, 1019n],
-      },
-    ]);
+    t.expect(entries.map((entry) => entry.txs)).toEqual([["0xd1", "0xd2"], ["0xd3"]]);
   });
 
   it("keeps a batch over two of a question's child markets in one entry", async (t) => {
@@ -254,14 +247,14 @@ describe("group predictions", () => {
 });
 
 describe("joins", () => {
-  const entry = { lastBlock: 100n, sessions: ["1"], transactionHashes: ["0x1"] };
-  const tx = (hash: string, blockNumber: bigint, session: string) => ({ hash, blockNumber, timestamp: 0n, session });
+  const entry = { timestamp: 100n, sessions: ["1"], transactionHashes: ["0x1"] };
+  const tx = (hash: string, timestamp: bigint, session: string) => ({ hash, blockNumber: 0n, timestamp, session });
 
   it("starts a new entry for a question the entry holds, unless the transaction is one it holds", (t) => {
     t.expect(joins(entry, tx("0x2", 101n, "1"))).toBe(false);
     t.expect(joins(entry, tx("0x1", 100n, "1"))).toBe(true);
-    t.expect(joins(entry, tx("0x2", 105n, "2"))).toBe(true);
-    t.expect(joins(entry, tx("0x2", 106n, "2"))).toBe(false);
+    t.expect(joins(entry, tx("0x2", 1000n, "2"))).toBe(true);
+    t.expect(joins(entry, tx("0x2", 1001n, "2"))).toBe(false);
     t.expect(joins(undefined, tx("0x2", 100n, "2"))).toBe(false);
   });
 });
