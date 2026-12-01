@@ -60,7 +60,7 @@ export type ReportRead = (memberId: string, read: MemberRead) => void;
 
 /**
  * One member's events inside the group's one list, read as its own session page reads them, under its question as a
- * heading. Its decision prices are ranked and led within the member alone (D36).
+ * heading, ordered by market estimate. Each option's decision price shows in its open panel.
  */
 export function MemberEvents({
   member,
@@ -170,12 +170,14 @@ export function MemberEvents({
       );
   const decisions = priced ? decisionRows([{ session: detail, status, prices: priced }]) : [];
   const decisionOf = (outcomeIndex: number) => decisions.find((decision) => decision.outcomeIndex === outcomeIndex);
-  const ranked = [
-    ...decisions.flatMap((decision) =>
-      detail.options.filter((option) => option.outcomeIndex === decision.outcomeIndex),
-    ),
-    ...detail.options.filter((option) => !decisionOf(option.outcomeIndex)),
-  ];
+  // highest market estimate first; an option with none keeps its outcome order after the rest
+  const estimateOf = (option: (typeof detail.options)[number]) => estimates[option.market.toLowerCase()];
+  const ranked = [...detail.options].sort((a, b) => {
+    const ea = estimateOf(a);
+    const eb = estimateOf(b);
+    if (ea === undefined || eb === undefined) return ea === eb ? 0 : ea === undefined ? 1 : -1;
+    return eb - ea;
+  });
   const closed = status === "closed" || status === "resolved";
 
   return (
@@ -192,7 +194,7 @@ export function MemberEvents({
       {pricesFailed ? (
         <p className="text-fs-text-secondary text-sm">Could not read the decision prices for this question.</p>
       ) : null}
-      <ol aria-label={`${detail.question}: ${noun} by decision price`} className="flex flex-col gap-3">
+      <ol aria-label={`${detail.question}: ${noun} by market estimate`} className="flex flex-col gap-3">
         {ranked.map((option) => (
           <li key={option.market}>
             <OptionCard
@@ -207,7 +209,6 @@ export function MemberEvents({
               result={results?.options[option.market.toLowerCase()]}
               aside={
                 <Flags
-                  leading={decisionOf(option.outcomeIndex)?.leading === true && status !== "resolved"}
                   illiquid={
                     !pricesFailed &&
                     prices.data?.find((price) => price.outcomeIndex === option.outcomeIndex)?.liquidity === 0n
@@ -230,10 +231,9 @@ export function MemberEvents({
   );
 }
 
-function Flags({ leading, illiquid, closed }: { leading: boolean; illiquid: boolean; closed: boolean }) {
+function Flags({ illiquid, closed }: { illiquid: boolean; closed: boolean }) {
   return (
     <>
-      {leading ? <StatusChip tone="done" label="Leads this question" /> : null}
       {illiquid ? <Flag>No liquidity</Flag> : null}
       {closed ? <Flag>Not trading</Flag> : null}
     </>

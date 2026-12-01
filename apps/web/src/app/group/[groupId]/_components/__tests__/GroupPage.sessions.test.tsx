@@ -22,7 +22,6 @@ import { useSessionStats } from "@/features/sessions/api/getSessionStats";
 import type { SessionChartData, SessionDetail, SessionPool, SessionStats } from "@/features/sessions/types";
 import { groupOption, groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
 
-
 import { executorAddress } from "@/lib/trade-executor/executor";
 
 import type { ParentResolution, SessionResolution } from "@/types/sessionResolution";
@@ -195,6 +194,15 @@ function member(
   };
 }
 
+/** Gives each option of `each` a market estimate, by outcome index; undefined leaves that option unpriced. */
+function estimated(each: Member, values: readonly (number | undefined)[]): Member {
+  each.chart = each.detail!.options.map((option, index) => ({
+    option,
+    points: values[index] === undefined ? [] : [{ timestamp: Math.floor(NOW / 1000), value: values[index] }],
+  }));
+  return each;
+}
+
 function group(title: string, members: Member[]) {
   world.group = {
     id: "0xdeployer-devcon-8",
@@ -244,7 +252,7 @@ beforeEach(() => {
 const block = (id: string) => screen.getByRole("region", { name: questionOf(id) });
 const events = (id: string) => [...block(id).querySelectorAll<HTMLElement>(":scope > ol > li")];
 
-describe("the group page leads and ranks each member's decision prices within that member (D36)", () => {
+describe("the group page lists each member's events within that member, by market estimate", () => {
   const first = () =>
     member("13", 27, {
       prices: Array.from({ length: 27 }, (_, index) => (index === 5 ? 0.09 : 0.03 + index / 10_000)),
@@ -262,17 +270,26 @@ describe("the group page leads and ranks each member's decision prices within th
     expect(within(block("14")).getByText("24 events")).toBeTruthy();
   });
 
-  it("ranks each block by its own prices, and leads each with its own top event", () => {
-    group("Devcon 8 events", [first(), second()]);
+  it("orders each block by its own market estimates, highest first, and marks no leader", () => {
+    const thirteen = first();
+    const fourteen = second();
+    estimated(
+      thirteen,
+      thirteen.detail!.options.map((_, index) => (index === 5 ? 90 : index === 2 ? 40 : undefined)),
+    );
+    estimated(
+      fourteen,
+      fourteen.detail!.options.map((_, index) => (index === 20 ? 80 : undefined)),
+    );
+    group("Devcon 8 events", [thirteen, fourteen]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const [top13] = events("13");
+    const [top13, next13] = events("13");
     const [top14] = events("14");
     expect(top13!.textContent).toContain("Event 13.5");
-    expect(top13!.textContent).toContain("Leads this question");
+    expect(next13!.textContent).toContain("Event 13.2");
     expect(top14!.textContent).toContain("Event 14.20");
-    expect(top14!.textContent).toContain("Leads this question");
-    expect(screen.getAllByText("Leads this question")).toHaveLength(2);
+    expect(screen.queryByText("Leads this question")).toBeNull();
     for (const price of screen.getAllByTestId("decision-price")) expect(price.textContent).not.toMatch(/%/);
   });
 
@@ -302,20 +319,19 @@ describe("the group page leads and ranks each member's decision prices within th
     group("Devcon 8 events", [sparse]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
+    // no market estimates, so the rows keep their outcome order
     const rows = events("39");
     expect(rows.map((row) => within(row).getByText(/^Event /).textContent)).toEqual([
-      "Event 39.2",
-      "Event 39.1",
       "Event 39.0",
+      "Event 39.1",
+      "Event 39.2",
       "Event 39.3",
     ]);
-    expect(within(rows[0]!).getByTestId("decision-price").textContent).toBe("0.7000 sDAI");
-    expect(within(rows[0]!).getByText("Leads this question")).toBeTruthy();
+    expect(within(rows[0]!).getByText("No price")).toBeTruthy();
+    expect(within(rows[0]!).getByText("No liquidity")).toBeTruthy();
+    expect(within(rows[0]!).queryByText("Not trading")).toBeNull();
     expect(within(rows[1]!).getByTestId("decision-price").textContent).toBe("0.2000 sDAI");
-    expect(within(rows[1]!).queryByText("Leads this question")).toBeNull();
-    expect(within(rows[2]!).getByText("No price")).toBeTruthy();
-    expect(within(rows[2]!).getByText("No liquidity")).toBeTruthy();
-    expect(within(rows[2]!).queryByText("Not trading")).toBeNull();
+    expect(within(rows[2]!).getByTestId("decision-price").textContent).toBe("0.7000 sDAI");
     expect(within(rows[3]!).getByText("No price")).toBeTruthy();
     expect(within(rows[3]!).queryByText("No liquidity")).toBeNull();
   });
@@ -358,7 +374,7 @@ describe("the group page leads and ranks each member's decision prices within th
     for (const row of rows) expect(within(row).getByText("Not trading")).toBeTruthy();
   });
 
-  it("marks no leader in a resolved member, whose result decides the question", () => {
+  it("marks no leader in a resolved member or an open one", () => {
     const resolved = member("51", 2, {
       parent: {
         resolved: true,
@@ -380,8 +396,9 @@ describe("the group page leads and ranks each member's decision prices within th
     group("Devcon 8 events", [resolved, open]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    for (const row of events("51")) expect(within(row).queryByText("Leads this question")).toBeNull();
-    expect(within(events("52")[0]!).getByText("Leads this question")).toBeTruthy();
+    expect(events("51")).toHaveLength(2);
+    expect(events("52")).toHaveLength(2);
+    expect(screen.queryByText("Leads this question")).toBeNull();
   });
 
   it("does not flag a pool with 1 wei of liquidity as having none", () => {
@@ -708,22 +725,18 @@ describe("the group page reads as one market (A1)", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("15 events");
   });
 
-  it("marks one leader in each member, and none across the group", () => {
-    // the second member's top price is below the first member's lowest, and still leads its own question
+  it("orders each member by its own estimates, not across the group, whatever the decision prices", () => {
+    // the second member's estimates are all below the first's, and still order its own question
     group("Devcon 8 events", [
-      member("13", 3, { prices: [0.5, 0.6, 0.7] }),
-      member("14", 3, { prices: [0.1, 0.3, 0.2] }),
+      estimated(member("13", 3, { prices: [0.5, 0.6, 0.7] }), [70, 80, 60]),
+      estimated(member("14", 3, { prices: [0.1, 0.3, 0.2] }), [5, 20, 10]),
     ]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const leaders = (id: string) => events(id).filter((row) => within(row).queryByText("Leads this question"));
-    expect(leaders("13").map((row) => within(row).getByTestId("decision-price").textContent)).toEqual(["0.7000 sDAI"]);
-    expect(leaders("14").map((row) => within(row).getByTestId("decision-price").textContent)).toEqual(["0.3000 sDAI"]);
-    expect(events("14").map((row) => within(row).getByTestId("decision-price").textContent)).toEqual([
-      "0.3000 sDAI",
-      "0.2000 sDAI",
-      "0.1000 sDAI",
-    ]);
+    const names = (id: string) => events(id).map((row) => within(row).getByText(/^Event /).textContent);
+    expect(names("13")).toEqual(["Event 13.1", "Event 13.0", "Event 13.2"]);
+    expect(names("14")).toEqual(["Event 14.1", "Event 14.2", "Event 14.0"]);
+    expect(screen.queryByText("Leads this question")).toBeNull();
   });
 });
 
@@ -772,7 +785,8 @@ describe("the group page's one Predict (A3)", () => {
       chart: detail.options.map((option) => ({ option, points: [{ timestamp: Math.floor(NOW / 1000), value: 50 }] })),
     };
   };
-  const card = () => screen.getByText("Place your estimates").closest("section, div[class*='flex-wrap']") as HTMLElement;
+  const card = () =>
+    screen.getByText("Place your estimates").closest("section, div[class*='flex-wrap']") as HTMLElement;
 
   beforeEach(() => {
     const [a, b] = [priced("13", 3), priced("14", 2)];
@@ -902,12 +916,12 @@ describe("the group page's header card", () => {
 
 describe("the group page's rows", () => {
   it("shows the decision price in the open panel under a label, not in the collapsed row", () => {
-    group("Devcon 8 events", [member("13", 2, { prices: [0.25, 0.75] })]);
+    group("Devcon 8 events", [estimated(member("13", 2, { prices: [0.25, 0.75] }), [10, 90])]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
     const [top] = events("13");
     const toggle = top!.querySelector("button[aria-expanded]")!;
-    expect(toggle.textContent).toContain("Leads this question");
+    expect(toggle.textContent).not.toContain("Leads this question");
     expect(toggle.textContent).not.toMatch(/0\.7500|sDAI|Decision price/);
     const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     expect(within(panel).getByText("Decision price")).toBeTruthy();
