@@ -90,11 +90,11 @@ describe("a grouped prediction's picks", () => {
     expect(picks.every((pick) => pick.selected.length === 0)).toBe(true);
   });
 
-  it("gives the share review one row per member, named by its title, counting what it moves", () => {
+  it("gives the share review one row per member, named by its question, counting what it moves", () => {
     expect(shareRows(groupPicks(reads, estimates)!)).toEqual([
-      { sessionId: "6", title: "Session 6", moved: 1 },
-      { sessionId: "7", title: "Session 7", moved: 2 },
-      { sessionId: "8", title: "Session 8", moved: 0 },
+      { sessionId: "6", title: "Which events of 6 rate highest?", moved: 1 },
+      { sessionId: "7", title: "Which events of 7 rate highest?", moved: 2 },
+      { sessionId: "8", title: "Which events of 8 rate highest?", moved: 0 },
     ]);
   });
 

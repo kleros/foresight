@@ -84,6 +84,6 @@ export function toGroupMembers(
 export const shareRows = (picks: readonly GroupPick[]): GroupShareRow[] =>
   picks.map(({ detail, selected }) => ({
     sessionId: detail.id,
-    title: detail.name,
+    title: detail.question,
     moved: toPredictOptions(detail, selected).length,
   }));

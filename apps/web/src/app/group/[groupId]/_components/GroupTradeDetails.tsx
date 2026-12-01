@@ -42,9 +42,9 @@ export function GroupTradeDetails({
       <div className="flex items-center gap-2 pt-1">
         <span
           className="text-fs-popup-text-3 max-w-[70%] truncate text-xs leading-4 font-medium"
-          title={pick.detail.name}
+          title={pick.detail.question}
         >
-          {pick.detail.name}
+          {pick.detail.question}
         </span>
         <span aria-hidden className="h-px flex-1 bg-(--fs-popup-line)" />
       </div>

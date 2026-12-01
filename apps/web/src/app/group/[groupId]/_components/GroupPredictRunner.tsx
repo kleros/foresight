@@ -160,7 +160,7 @@ export function GroupPredictRunner({
   }, [stage, progress, picks, driver, owner, queryClient, onPlaced]);
 
   const titleOf = (sessionId: string) =>
-    picks.find((pick) => pick.detail.id === sessionId)?.detail.name ?? "A question";
+    picks.find((pick) => pick.detail.id === sessionId)?.detail.question ?? "A question";
   const syncing = indexerBehind;
   const over = funding !== null && amount !== undefined && amount > funding.available;
   // read each render: the driver writes the record before any sub-run signs and clears it once nothing is left
@@ -190,7 +190,7 @@ export function GroupPredictRunner({
   const sections: GroupEstimateSection[] = picks
     .map((pick) => ({
       sessionId: pick.detail.id,
-      title: pick.detail.name,
+      title: pick.detail.question,
       estimates: pick.selected.map(({ scale, value }) => ({ scale, value })),
     }))
     .filter((section) => section.estimates.length > 0);
@@ -286,7 +286,7 @@ function recoveredSections(picks: readonly GroupPick[], groupFlowId: string): Gr
       ? [
           {
             sessionId: pick.detail.id,
-            title: pick.detail.name,
+            title: pick.detail.question,
             estimates: toSavedEstimates(pick.detail, [...member.options]),
           },
         ]
