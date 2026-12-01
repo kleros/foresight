@@ -125,7 +125,6 @@ export function GroupPredictCard({
   const onPlaced = useCallback((result: GroupPlaced) => {
     setPlaced(result);
     setIsOpen(false);
-    // a session placed only in part has no count of the estimates it traded
     setIsSuccessOpen(result.estimates > 0);
   }, []);
 

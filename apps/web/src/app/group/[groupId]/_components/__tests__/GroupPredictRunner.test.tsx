@@ -143,7 +143,15 @@ const read = (session: SessionDetail, status: MemberRead["status"]): MemberRead 
 });
 
 /** A plan that names the split it was priced at, so a test can tell which split priced it. */
-const planAt = (split: bigint): PreviewTrades => ({ split, sells: [], merge: 0n, buys: [], from: 0n, to: 0n, feeValue: 0n });
+const planAt = (split: bigint): PreviewTrades => ({
+  split,
+  sells: [],
+  merge: 0n,
+  buys: [],
+  from: 0n,
+  to: 0n,
+  feeValue: 0n,
+});
 
 const quoteOf = (amount: bigint): CreditsSwapPreview => ({
   amount,
@@ -257,7 +265,6 @@ describe("GroupPredictRunner's Predict", () => {
   });
 
   it("prices and holds each session at its own credits swap's mint, not at its share (F16, F17)", async () => {
-    // 10 split 5 + 5; 6 credits fill session 6's share, then 1 of session 7's
     world.funding = funding(10n * WAD, 6n * WAD);
     mount();
 
@@ -306,7 +313,9 @@ describe("GroupPredictRunner's Predict", () => {
     await client.prefetchQuery({ queryKey: indexerBehindKey, queryFn: () => Promise.reject(new Error("503")) });
     mount(undefined, true);
 
-    expect(screen.getByTestId("status")).toHaveTextContent("Could not check that the market data is current. Trying again…");
+    expect(screen.getByTestId("status")).toHaveTextContent(
+      "Could not check that the market data is current. Trying again…",
+    );
     expect(screen.getByRole("button", { name: "Predict" })).toBeDisabled();
   });
 
@@ -328,7 +337,14 @@ describe("GroupPredictRunner's Predict", () => {
 
     vi.mocked(useAccount).mockImplementation(() => ({ address: undefined, chainId: undefined }) as never);
     view.rerender(
-      <GroupPredictRunner groupId="g" picks={picks} reads={{}} indexerBehind={false} onClose={() => {}} onPlaced={() => {}} />,
+      <GroupPredictRunner
+        groupId="g"
+        picks={picks}
+        reads={{}}
+        indexerBehind={false}
+        onClose={() => {}}
+        onPlaced={() => {}}
+      />,
     );
 
     expect(() => input.members()).toThrow(GroupWalletError);

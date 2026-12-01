@@ -66,7 +66,6 @@ export function useGroupRedeem(members: readonly GroupRedeemMemberKey[], anyReso
       ),
     ],
     queryFn: request && anyResolved ? () => readGroupTradeWalletRedeem(publicClient, request) : skipToken,
-    // the last plan stays on screen while a member's resolution change is read, never across accounts or groups
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[fundsKeyPrefix.length + 1] === ownerKey &&
       previous?.plan.members.every(({ sessionId }) => keyed.some(({ id }) => id === sessionId))

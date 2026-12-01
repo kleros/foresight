@@ -72,7 +72,6 @@ export const fetchGraphql = async <TResult, TVariables extends Record<string, un
   (options?.alone
     ? send(document, variables ?? {})
     : batcher.fetch({
-        // the id is how a batched result finds its way back to this caller
         id: crypto.randomUUID(),
         document: document as BatchedQuery["document"],
         variables: variables ?? {},

@@ -59,7 +59,6 @@ describe("createGroupPredictRun's stop causes", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const group = members([1, 1]);
     const chain = groupChain(group);
-    // a deposit in xDAI is refused by planGroup
     const driver = run(
       chain,
       () => group,

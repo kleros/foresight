@@ -24,7 +24,6 @@ function rulesByMedia(): Map<string, Map<string, string[]>> {
 }
 
 describe("the group Predict dock's CSS (F4)", () => {
-  // usePredictDock leaves its leaving phase, and the card its inert, only on an animationend or animationcancel
   it("gives the dock a leaving animation wherever it is sticky, with and without reduced motion", () => {
     const media = rulesByMedia();
     const sticky = [...media].filter(([, rules]) =>
@@ -40,8 +39,12 @@ describe("the group Predict dock's CSS (F4)", () => {
       expect(leaving, `${selector} in @media ${query}`).toHaveLength(1);
 
       const reduced = media.get(`${query} and (prefers-reduced-motion: reduce)`);
-      const own = reduced?.get(selector) ?? media.get("(max-width: 767px) and (prefers-reduced-motion: reduce)")?.get(selector);
-      expect(own?.some((decl) => decl.startsWith("animation:")), `${selector} reduced in @media ${query}`).toBe(true);
+      const own =
+        reduced?.get(selector) ?? media.get("(max-width: 767px) and (prefers-reduced-motion: reduce)")?.get(selector);
+      expect(
+        own?.some((decl) => decl.startsWith("animation:")),
+        `${selector} reduced in @media ${query}`,
+      ).toBe(true);
     }
   });
 });

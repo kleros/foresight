@@ -90,7 +90,6 @@ describe("a group run held to what each question's Details showed (F16, F33)", (
   it("completes with credits spread over two sessions when nothing moved", async () => {
     const group = members([1, 1]);
     const chain = groupChain(group, { state: () => AS_SHOWN, credits: { owner: 0n, executor: 3n * WAD } });
-    // 3 credits fill session 0's 2, then 1 of session 1's 2; session 1's other 1 is cash
     const request = groupRequest(
       {
         deposit: WAD,
@@ -125,7 +124,14 @@ describe("a group run held to what each question's Details showed (F16, F33)", (
       },
     });
     const request = groupRequest(
-      { deposit: 2n * WAD, depositNative: false, collateralIn: 2n * WAD, collateralBefore: 0n, creditsFromEoa: 0n, creditsToSpend: 0n },
+      {
+        deposit: 2n * WAD,
+        depositNative: false,
+        collateralIn: 2n * WAD,
+        collateralBefore: 0n,
+        creditsFromEoa: 0n,
+        creditsToSpend: 0n,
+      },
       [WAD, WAD],
     );
     const { sessions, shown } = await shownNow(group, request, chain.reader);
@@ -142,7 +148,14 @@ describe("a group run held to what each question's Details showed (F16, F33)", (
     const group = members([1, 1]);
     const chain = groupChain(group, { state: () => AS_SHOWN });
     const request = groupRequest(
-      { deposit: 2n * WAD, depositNative: false, collateralIn: 2n * WAD, collateralBefore: 0n, creditsFromEoa: 0n, creditsToSpend: 0n },
+      {
+        deposit: 2n * WAD,
+        depositNative: false,
+        collateralIn: 2n * WAD,
+        collateralBefore: 0n,
+        creditsFromEoa: 0n,
+        creditsToSpend: 0n,
+      },
       [WAD, WAD],
     );
     const { sessions, shown } = await shownNow(group, request, chain.reader);
@@ -160,7 +173,14 @@ describe("a group run held to what each question's Details showed (F16, F33)", (
     const group = members([1, 1]);
     const chain = groupChain(group, { state: () => AS_SHOWN });
     const request = groupRequest(
-      { deposit: 2n * WAD, depositNative: false, collateralIn: 2n * WAD, collateralBefore: 0n, creditsFromEoa: 0n, creditsToSpend: 0n },
+      {
+        deposit: 2n * WAD,
+        depositNative: false,
+        collateralIn: 2n * WAD,
+        collateralBefore: 0n,
+        creditsFromEoa: 0n,
+        creditsToSpend: 0n,
+      },
       [WAD, WAD],
     );
     const { sessions, shown } = await shownNow(group, request, chain.reader);

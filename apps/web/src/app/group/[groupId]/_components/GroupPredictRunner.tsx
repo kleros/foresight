@@ -177,14 +177,12 @@ export function GroupPredictRunner({
     if (stage !== "complete" || !progress) return;
     const history = { queryKey: [...groupTradesKeyPrefix, groupId] };
     void queryClient.invalidateQueries(history);
-    // the indexer trails the receipt; each session's refresh resolves once its poll window ends
     void Promise.allSettled(
       picks.map((pick) => {
         void queryClient.invalidateQueries({ queryKey: sessionChartKey(pick.detail.id) });
         return refreshSessionAfterTrade(queryClient, pick.detail.id);
       }),
     ).then(() => queryClient.invalidateQueries(history));
-    // a recovered run's credits split is not known here, so its amount is left unsaid
     const splits = progress.recovered
       ? progress.recovered.creditsToSpend > 0n
         ? {}
@@ -220,8 +218,7 @@ export function GroupPredictRunner({
         sessions.map(({ sessionId, slice }) => [sessionId, sliceSplit(slice, held[sessionId]?.credits)]),
       );
       driver.start(held);
-    }
-    else if (action.kind === "confirm") driver.confirm();
+    } else if (action.kind === "confirm") driver.confirm();
     else if (action.kind === "resume") driver.resume();
     else if (action.kind === "retry") driver.retry();
   };
