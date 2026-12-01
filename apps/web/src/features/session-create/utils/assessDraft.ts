@@ -95,8 +95,8 @@ export function assessDraft(draft: SessionDraft, now: Date): DraftAssessment {
   if (splitVerdict(draft).kind === "blocked") {
     add(
       1,
-      `A single-winner decision holds at most ${MAX_SESSION_OUTCOMES} outcomes and this one has ${draft.outcomes.length}. ` +
-        "Remove some, or make it multi-categorical so it can be split into a group.",
+      `A single-winner decision holds at most ${MAX_SESSION_OUTCOMES} outcomes, fewer with long names, and this one has ${draft.outcomes.length}. ` +
+        "Remove or shorten some, or make it multi-categorical so it can be split into a group.",
     );
   }
   if (draft.outcomes.some((o) => !o.label.trim())) add(1, "An outcome is unnamed.");

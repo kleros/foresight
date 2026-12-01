@@ -43,8 +43,8 @@ function BlockedNotice({ count }: { count: number }) {
     <div className="rounded-fs bg-fs-tone-warning-bg border-fs-tone-warning border px-4.5 py-4">
       <div className="text-fs-text-primary text-sm font-semibold">Too many outcomes for one session</div>
       <div className="type-label text-fs-text-primary text-pretty">
-        A single-winner decision holds at most {MAX_SESSION_OUTCOMES} outcomes, and this one has {count}. Remove some,
-        or make it multi-categorical so it can be deployed as a group of sessions.
+        A single-winner decision holds at most {MAX_SESSION_OUTCOMES} outcomes, fewer with long names, and this one has{" "}
+        {count}. Remove or shorten some, or make it multi-categorical so it can be deployed as a group of sessions.
       </div>
     </div>
   );
@@ -64,7 +64,8 @@ function SplitQuestions({
   onCancel?: () => void;
 }) {
   const [typed, setTyped] = useState<string[]>(() => initial ?? []);
-  const questions = Array.from({ length: parts }, (_, i) => typed[i] ?? "");
+  const asked = draft.name.trim();
+  const questions = Array.from({ length: parts }, (_, i) => typed[i] ?? (asked && `${asked} (${i + 1} of ${parts})`));
   // The partition the questions will be asked of, keyed so it never draws a group key here.
   const preview = splitDraft(draft, { questions, groupKey: "preview" });
   const problems = questions.map((q, i) =>
@@ -80,9 +81,9 @@ function SplitQuestions({
       <div>
         <div className="text-fs-text-primary text-sm font-semibold">Split into {parts} sessions</div>
         <div className="type-label text-fs-text-secondary text-pretty">
-          A session holds at most {MAX_SESSION_OUTCOMES} outcomes, and this draft has {draft.outcomes.length}. It can be
-          deployed as {parts} sessions shown together as one group. Each asks its own question about its own outcomes;
-          everything else is the same in each.
+          A session holds at most {MAX_SESSION_OUTCOMES} outcomes, fewer with long names, and this draft has{" "}
+          {draft.outcomes.length}. It can be deployed as {parts} sessions shown together as one group. Each asks its own
+          question about its own outcomes; everything else is the same in each.
         </div>
       </div>
       {preview.map((part, i) => {
@@ -96,9 +97,7 @@ function SplitQuestions({
               aria-label={`Question for part ${i + 1}`}
               placeholder={`Question for part ${i + 1}`}
               value={questions[i]}
-              onChange={(value) =>
-                setTyped((before) => Array.from({ length: parts }, (_, j) => (j === i ? value : (before[j] ?? ""))))
-              }
+              onChange={(value) => setTyped(() => questions.map((question, j) => (j === i ? value : question)))}
               variant={problems[i] ? "error" : undefined}
               message={problems[i] ?? undefined}
             />

@@ -1,9 +1,35 @@
 import type { SessionGroupRef } from "@foresight/session-metadata";
 
-import type { SessionDraft } from "../types/draft";
+import { branchToken } from "./branchFields";
+import { tokenByteLength } from "./slugToken";
+import type { OutcomeDraft, SessionDraft } from "../types/draft";
 
-/** Outcomes per session. Provisional until gas per outcome is measured. */
-export const MAX_SESSION_OUTCOMES = 40;
+/** Outcomes per session, however short their names. */
+export const MAX_SESSION_OUTCOMES = 30;
+
+/**
+ * Gas of the multi-categorical parent market transaction, fitted on a Gnosis fork
+ * (2026-12-01): 40 outcomes took 15.9M with 20-character labels and 18.5M with 40.
+ */
+const PARENT_GAS_FIXED = 1_000_000;
+const PARENT_GAS_PER_OUTCOME = 305_000;
+const PARENT_GAS_PER_BYTE = 3_400;
+
+/** About three quarters of a Gnosis block (~17M), so a wallet's margin over the estimate still fits. */
+export const PARENT_GAS_BUDGET = 13_000_000;
+
+/** Label and token bytes are both written per outcome. */
+export const parentGasEstimate = (outcomes: readonly OutcomeDraft[]): number =>
+  outcomes.reduce(
+    (gas, o) =>
+      gas +
+      PARENT_GAS_PER_OUTCOME +
+      PARENT_GAS_PER_BYTE * (tokenByteLength(o.label.trim()) + tokenByteLength(branchToken(o))),
+    PARENT_GAS_FIXED,
+  );
+
+const fitsOneSession = (outcomes: readonly OutcomeDraft[]) =>
+  outcomes.length <= MAX_SESSION_OUTCOMES && parentGasEstimate(outcomes) <= PARENT_GAS_BUDGET;
 
 export type SplitOfferVariant = "inline" | "dialog";
 
@@ -20,11 +46,19 @@ export type SplitPart = {
 
 /** A single-winner decision split in two is two winners, so only a multi-select draft splits. */
 export const splitVerdict = (draft: SessionDraft): SplitVerdict => {
-  const count = draft.outcomes.length;
-  if (count <= MAX_SESSION_OUTCOMES) return { kind: "fits" };
+  const parts = partCount(draft.outcomes);
+  if (parts === 1) return { kind: "fits" };
   if (!draft.multi) return { kind: "blocked" };
-  return { kind: "split", parts: Math.ceil(count / MAX_SESSION_OUTCOMES) };
+  return { kind: "split", parts };
 };
+
+/** The fewest even parts that each fit one session; one outcome per part when nothing smaller does. */
+function partCount(outcomes: readonly OutcomeDraft[]): number {
+  for (let parts = Math.max(1, Math.ceil(outcomes.length / MAX_SESSION_OUTCOMES)); parts < outcomes.length; parts++) {
+    if (partition(outcomes, parts).every(fitsOneSession)) return parts;
+  }
+  return Math.max(1, outcomes.length);
+}
 
 /** 32 hex characters, inside the indexer's 64-byte cap on a group key. */
 const GROUP_KEY_BYTES = 16;
@@ -35,30 +69,30 @@ export const newGroupKey = (): string => {
 };
 
 /** Sizes differing by at most one, the larger first, in outcome order. */
-function partSizes(count: number, parts: number): number[] {
-  const base = Math.floor(count / parts);
-  const larger = count % parts;
-  return Array.from({ length: parts }, (_, i) => base + (i < larger ? 1 : 0));
+function partition<T>(items: readonly T[], parts: number): T[][] {
+  const base = Math.floor(items.length / parts);
+  const larger = items.length % parts;
+  let start = 0;
+  return Array.from({ length: parts }, (_, i) => {
+    const size = base + (i < larger ? 1 : 0);
+    start += size;
+    return items.slice(start - size, start);
+  });
 }
 
 /** Without a `groupKey`, draws one with `newGroupKey`. */
 export const splitDraft = (draft: SessionDraft, args: { questions: string[]; groupKey?: string }): SplitPart[] => {
   const verdict = splitVerdict(draft);
-  if (verdict.kind !== "split") throw new Error("Only a multi-select draft over the outcome cap is split.");
+  if (verdict.kind !== "split") throw new Error("Only a multi-select draft too large for one session is split.");
   if (args.questions.length !== verdict.parts) {
     throw new Error(`This draft splits into ${verdict.parts} sessions, so it needs ${verdict.parts} questions.`);
   }
 
   const key = args.groupKey ?? newGroupKey();
   const title = draft.title.trim() || draft.name.trim();
-  let start = 0;
 
-  return partSizes(draft.outcomes.length, verdict.parts).map((size, index) => {
-    const outcomes = draft.outcomes.slice(start, start + size);
-    start += size;
-    return {
-      draft: { ...draft, name: args.questions[index] ?? "", outcomes },
-      group: { key, title, index, count: verdict.parts },
-    };
-  });
+  return partition(draft.outcomes, verdict.parts).map((outcomes, index) => ({
+    draft: { ...draft, name: args.questions[index] ?? "", outcomes },
+    group: { key, title, index, count: verdict.parts },
+  }));
 };

@@ -187,6 +187,7 @@ describe("Deploying a multi-select draft over the cap, with the confirm dialog",
     const dialog = within(screen.getByRole("dialog"));
     const questions = partQuestions(parts());
     for (const [i, field] of dialog.getAllByRole("textbox", { name: /part \d+/i }).entries()) {
+      await userEvent.clear(field);
       await userEvent.type(field, questions[i]!);
     }
     await userEvent.click(dialog.getByRole("button", { name: /split/i }));
