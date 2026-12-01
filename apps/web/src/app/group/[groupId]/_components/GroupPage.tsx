@@ -5,6 +5,7 @@ import { useCallback, useState, type ReactNode } from "react";
 
 import { useAccount } from "wagmi";
 
+import { GroupEstimateCsv } from "@/features/predict/components/GroupEstimateCsv";
 import { useEstimateHydration } from "@/features/predict/hooks/useEstimateHydration";
 import { sessionKey } from "@/features/resolution/api/useSessionResolution";
 import { useIndexerBehind } from "@/features/sessions/api/getIndexerLag";
@@ -23,6 +24,9 @@ import { PageMessage } from "@/components/layout/PageMessage";
 
 import { sessionFactoryAddress } from "@/config/contracts";
 
+import { ParticipateSection } from "@/app/market/[parentMarket]/_components/ParticipateSection";
+
+import { GroupAdvanced } from "./GroupAdvanced";
 import { GroupHeader, YourTrades } from "./GroupHeader";
 import { GroupPredictCard } from "./GroupPredictCard";
 import { GroupRedeemPopup } from "./GroupRedeemPopup";
@@ -131,9 +135,26 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         aria-label={`Every ${optionNounSingular(details[0]?.itemName ?? null)} in this group`}
         className="mt-12 flex flex-col gap-4"
       >
+        {details[0] ? <ParticipateSection session={details[0]} /> : null}
         {members.map((member) => (
           <MemberEvents key={member.id} member={member} groupStatus={status} colors={colors} onRead={report} />
         ))}
+        <GroupEstimateCsv
+          questions={memberReads.flatMap((read) =>
+            read?.detail
+              ? [
+                  {
+                    parentMarket: read.detail.parentMarket,
+                    question: read.detail.question,
+                    scales: read.detail.options,
+                    marketEstimates: read.marketEstimates,
+                  },
+                ]
+              : [],
+          )}
+          noun={noun}
+          isDisabled={status !== "trading"}
+        />
         <GroupPredictCard
           groupId={group.data.id}
           reads={memberReads}
@@ -141,6 +162,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         />
         <YourTrades part={totals.visitor} symbol={totals.symbol} connected={Boolean(address)} />
       </section>
+      <GroupAdvanced members={details} />
     </PageColumn>
   );
 }

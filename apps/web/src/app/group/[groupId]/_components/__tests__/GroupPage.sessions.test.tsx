@@ -965,4 +965,15 @@ describe("the group page's links and figures from the session page", () => {
     for (const row of events("46")) expect(row.textContent).toContain("→");
     for (const row of events("13")) expect(row.textContent).not.toContain("→");
   });
+
+  it("shows the take-part line above the events, and the CSV upload under them", () => {
+    group("Devcon 8 events", [member("13", 2), member("14", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const heading = screen.getByRole("heading", { name: "Participate" });
+    const upload = screen.getByRole("button", { name: "Upload estimates (CSV)" });
+    const firstRow = events("13")[0]!;
+    expect(heading.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(firstRow.compareDocumentPosition(upload) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

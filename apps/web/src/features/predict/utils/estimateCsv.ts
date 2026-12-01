@@ -103,21 +103,96 @@ export function parseEstimateCsv(text: string, scales: OptionScale[]): ParsedEst
     // the download puts one apostrophe before a name that would run as a formula or starts with one
     const scale = (key.startsWith("'") ? byName.get(key.slice(1).trim()) : undefined) ?? byName.get(key);
     if (!scale) throw new Error(`Row ${line}: there is no option named "${name}".`);
-    if (!raw) {
-      parsed.set(scale.market.toLowerCase(), { scale, value: null });
-      return;
-    }
+    parsed.set(scale.market.toLowerCase(), { scale, value: estimateCell(scale, raw, line) });
+  });
 
-    const value = Number(raw);
-    if (!Number.isFinite(value)) throw new Error(`Row ${line}: "${raw}" is not a number.`);
-    if (value < scale.lowerBound || value > scale.upperBound) {
-      throw new Error(`Row ${line}: ${scale.name} takes ${scale.lowerBound} to ${scale.upperBound}, not ${raw}.`);
-    }
-    if (snapEstimate(value, scale) !== value) {
-      throw new Error(`Row ${line}: ${scale.name} moves in steps of ${estimateStep(scale)}, so ${raw} is not allowed.`);
-    }
+  return [...parsed.values()];
+}
 
-    parsed.set(scale.market.toLowerCase(), { scale, value });
+/** An empty cell is null; anything else must be a number inside the scale and on its grid. */
+function estimateCell(scale: OptionScale, raw: string, line: number): number | null {
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) throw new Error(`Row ${line}: "${raw}" is not a number.`);
+  if (value < scale.lowerBound || value > scale.upperBound) {
+    throw new Error(`Row ${line}: ${scale.name} takes ${scale.lowerBound} to ${scale.upperBound}, not ${raw}.`);
+  }
+  if (snapEstimate(value, scale) !== value) {
+    throw new Error(`Row ${line}: ${scale.name} moves in steps of ${estimateStep(scale)}, so ${raw} is not allowed.`);
+  }
+  return value;
+}
+
+/** A name or question cell as typed, less the apostrophe the download puts before one a spreadsheet would run. */
+const cellKey = (cell: string) => {
+  const key = cell.trim().toLowerCase();
+  return key.startsWith("'") ? [key.slice(1).trim(), key] : [key];
+};
+
+export const GROUP_CSV_COLUMNS = ["question", "name", "estimate"] as const;
+
+/** One question of a group, as its CSV rows name it. */
+export interface CsvQuestion {
+  parentMarket: string;
+  question: string;
+  scales: OptionScale[];
+}
+
+export function serializeGroupEstimateCsv(rows: { question: string; name: string; estimate: number | null }[]): string {
+  return (
+    UTF8_BOM +
+    [
+      GROUP_CSV_COLUMNS.join(","),
+      ...rows.map((row) => `${asText(row.question)},${asText(row.name)},${row.estimate ?? ""}`),
+    ].join("\n")
+  );
+}
+
+/** As `parseEstimateCsv`, each row matched first to a question by its text, then to that question's option by name. */
+export function parseGroupEstimateCsv(
+  text: string,
+  questions: CsvQuestion[],
+): (ParsedEstimate & { parentMarket: string })[] {
+  const [header, ...rows] = parseCsvRows(text);
+  const columns = header?.map((cell) => cell.trim().toLowerCase()) ?? [];
+  const questionAt = columns.indexOf(GROUP_CSV_COLUMNS[0]);
+  const nameAt = columns.indexOf(GROUP_CSV_COLUMNS[1]);
+  const estimateAt = columns.indexOf(GROUP_CSV_COLUMNS[2]);
+  if (columns.length !== GROUP_CSV_COLUMNS.length || [questionAt, nameAt, estimateAt].includes(-1)) {
+    throw new Error(`The first row must be: ${GROUP_CSV_COLUMNS.join(",")}`);
+  }
+  if (rows.length === 0) throw new Error("No rows under the header.");
+
+  const byQuestion = new Map(questions.map((each) => [each.question.trim().toLowerCase(), each]));
+  const parsed = new Map<string, ParsedEstimate & { parentMarket: string }>();
+
+  rows.forEach((cells, index) => {
+    const line = index + 2;
+    if (cells.length !== columns.length) {
+      throw new Error(
+        `Row ${line} has ${cells.length} ${cells.length === 1 ? "cell" : "cells"}; it needs ${columns.length}.`,
+      );
+    }
+    const questionText = (cells[questionAt] ?? "").trim();
+    const name = (cells[nameAt] ?? "").trim();
+    if (!questionText) throw new Error(`Row ${line}: the question is missing.`);
+    if (!name) throw new Error(`Row ${line}: the name is missing.`);
+
+    const question = cellKey(questionText)
+      .map((key) => byQuestion.get(key))
+      .find(Boolean);
+    if (!question) throw new Error(`Row ${line}: there is no question "${questionText}".`);
+    const byName = new Map(question.scales.map((scale) => [scale.name.trim().toLowerCase(), scale]));
+    const scale = cellKey(name)
+      .map((key) => byName.get(key))
+      .find(Boolean);
+    if (!scale) throw new Error(`Row ${line}: "${questionText}" has no option named "${name}".`);
+
+    parsed.set(scale.market.toLowerCase(), {
+      parentMarket: question.parentMarket,
+      scale,
+      value: estimateCell(scale, (cells[estimateAt] ?? "").trim(), line),
+    });
   });
 
   return [...parsed.values()];
