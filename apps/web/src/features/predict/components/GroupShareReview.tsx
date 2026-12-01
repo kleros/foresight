@@ -83,15 +83,30 @@ export function GroupShareReview({
     }
   }
 
+  /** Leaves Adjust, dropping what was typed but not yet accepted. */
+  function stopAdjusting() {
+    setDrafts({});
+    setError(undefined);
+    setIsAdjusting(false);
+  }
+
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      className="flex flex-col gap-2"
+      onKeyDown={(event) => {
+        // the popup closes on Escape; while adjusting, Escape leaves Adjust instead
+        if (event.key !== "Escape" || !isAdjusting) return;
+        event.stopPropagation();
+        stopAdjusting();
+      }}
+    >
       <div className="flex items-center justify-between gap-3">
         <span className="text-fs-popup-text-2 text-[13px] leading-5 font-medium">{`${amount(total)} over ${sessions.length} ${sessions.length === 1 ? "question" : "questions"}`}</span>
-        {!isAdjusting && !isReadOnly && (
+        {!isReadOnly && (
           <LightButton
             small
-            text="Adjust"
-            onPress={() => setIsAdjusting(true)}
+            text={isAdjusting ? "Done" : "Adjust"}
+            onPress={() => (isAdjusting ? stopAdjusting() : setIsAdjusting(true))}
             className="[&_.button-text]:text-fs-popup-accent-text -my-2 -mr-2 min-h-11 [&_.button-text]:text-xs [&_.button-text]:font-semibold"
           />
         )}

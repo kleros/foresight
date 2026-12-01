@@ -5,9 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 
-import { GroupPredictDialog } from "@/features/predict/components/GroupPredictDialog";
+import { GroupPredictDialog, type GroupEstimateSection } from "@/features/predict/components/GroupPredictDialog";
 import type { PayTokenChoice } from "@/features/predict/components/PredictAmountSection";
-import type { ListedEstimate } from "@/features/predict/components/PredictList";
 import { GroupSharesError, splitShares, type GroupRequest } from "@/features/predict/flow/group";
 import { useGroupPredictRun, type GroupPredictRunInput } from "@/features/predict/hooks/useGroupPredictRun";
 import type { GroupPredictProgress } from "@/features/predict/run/groupDriver";
@@ -186,16 +185,20 @@ export function GroupPredictRunner({
     onClose();
   };
 
-  const selected = recovered
-    ? []
-    : picks.flatMap((pick) => pick.selected.map(({ scale, value }) => ({ scale, value })));
+  const sections: GroupEstimateSection[] = picks
+    .map((pick) => ({
+      sessionId: pick.detail.id,
+      title: pick.detail.name,
+      estimates: pick.selected.map(({ scale, value }) => ({ scale, value })),
+    }))
+    .filter((section) => section.estimates.length > 0);
   const recoveredTotal = recovered ? recovered.collateralIn + recovered.creditsToSpend : undefined;
 
   return (
     <GroupPredictDialog
       onClose={close}
       canClose={!isRunning || stage === "confirming"}
-      selected={recovered && owner ? recoveredEstimates(picks, predictGroupFlowId(groupId, owner)) : selected}
+      sections={recovered ? (owner ? recoveredSections(picks, predictGroupFlowId(groupId, owner)) : []) : sections}
       amount={recoveredTotal ?? amount}
       onAmountChange={setAmount}
       token={token}
@@ -241,13 +244,21 @@ export function GroupPredictRunner({
   );
 }
 
-/** A stored run's estimates, from the options its members froze. */
-function recoveredEstimates(picks: readonly GroupPick[], groupFlowId: string): ListedEstimate[] {
+/** A stored run's estimates per question, from the options its members froze. */
+function recoveredSections(picks: readonly GroupPick[], groupFlowId: string): GroupEstimateSection[] {
   const stored = readJournal(predictRunStore(), groupFlowId);
   if (!stored || stored === "invalid") return [];
   return stored.snapshot.members.flatMap((member) => {
     const pick = picks.find((each) => each.detail.id === member.sessionId);
-    return pick ? toSavedEstimates(pick.detail, [...member.options]) : [];
+    return pick
+      ? [
+          {
+            sessionId: pick.detail.id,
+            title: pick.detail.name,
+            estimates: toSavedEstimates(pick.detail, [...member.options]),
+          },
+        ]
+      : [];
   });
 }
 

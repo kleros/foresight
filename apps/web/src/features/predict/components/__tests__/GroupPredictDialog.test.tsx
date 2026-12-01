@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,7 +13,7 @@ function dialog(overrides: Partial<GroupPredictDialogProps> = {}) {
     <GroupPredictDialog
       onClose={vi.fn()}
       canClose
-      selected={[]}
+      sections={[]}
       amount={3n * WAD}
       onAmountChange={vi.fn()}
       token={{ id: "collateral", ...SDAI }}
@@ -84,5 +84,59 @@ describe("the grouped predict popup", () => {
   it("cannot be closed while a send is open in the wallet", () => {
     dialog({ canClose: false });
     expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+  });
+
+  it("lists each question's estimates under its own title, opened on a press", async () => {
+    const estimate = (market: `0x${string}`, name: string) => ({
+      scale: { market, name, color: "#009aff", unit: "%", lowerBound: 0, upperBound: 100 },
+      value: 60,
+    });
+    dialog({
+      sections: [
+        { sessionId: "6", title: "Main competition", estimates: [estimate(`0x${"1".repeat(40)}`, "Film A")] },
+        {
+          sessionId: "7",
+          title: "Documentaries",
+          estimates: [estimate(`0x${"2".repeat(40)}`, "Doc B"), estimate(`0x${"3".repeat(40)}`, "Doc C")],
+        },
+      ],
+    });
+    expect(screen.getByText("3 estimates")).toBeInTheDocument();
+    const documentaries = screen.getByRole("button", { name: /Documentaries.*2 estimates/ });
+    expect(documentaries).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(documentaries);
+
+    expect(documentaries).toHaveAttribute("aria-expanded", "true");
+    const body = document.getElementById(documentaries.getAttribute("aria-controls")!)!;
+    expect(within(body).getByText("Doc B")).toBeInTheDocument();
+    expect(within(body).getByText("Doc C")).toBeInTheDocument();
+  });
+
+  it("leaves Adjust on Escape without closing the popup, and on Done", async () => {
+    const onClose = vi.fn();
+    dialog({ onClose });
+
+    await userEvent.click(screen.getByRole("button", { name: "Adjust" }));
+    await userEvent.click(screen.getByLabelText(/Main competition share/));
+    await userEvent.keyboard("{Escape}");
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Main competition share/)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Adjust" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByLabelText(/Main competition share/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Adjust" })).toBeInTheDocument();
+  });
+
+  it("still closes on Escape when not adjusting", async () => {
+    const onClose = vi.fn();
+    dialog({ onClose });
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(onClose).toHaveBeenCalled();
   });
 });

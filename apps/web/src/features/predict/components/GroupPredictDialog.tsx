@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui/Disclosure";
 import { Modal } from "@/components/ui/Modal";
 import { POPUP_FRAME, PopupCloseButton } from "@/components/ui/Popup";
 import { PopupButton } from "@/components/ui/PopupButton";
@@ -14,11 +15,19 @@ import type { CreditsChoice } from "./PredictCreditsLine";
 import { PredictList, type ListedEstimate } from "./PredictList";
 import type { Funding } from "../utils/funding";
 
+/** One question's estimates, listed under its title. */
+export interface GroupEstimateSection {
+  sessionId: string;
+  title: string;
+  estimates: ListedEstimate[];
+}
+
 export interface GroupPredictDialogProps {
   onClose: () => void;
   /** False while a send is open in the wallet or being read, where closing would hide it. */
   canClose: boolean;
-  selected: ListedEstimate[];
+  /** One per question with an estimate, in run order. */
+  sections: GroupEstimateSection[];
   amount: bigint | undefined;
   onAmountChange: (amount: bigint | undefined) => void;
   /** The collateral; a grouped prediction takes no xDAI deposit. */
@@ -51,7 +60,7 @@ export interface GroupPredictDialogProps {
 export function GroupPredictDialog({
   onClose,
   canClose,
-  selected,
+  sections,
   amount,
   onAmountChange,
   token,
@@ -69,6 +78,7 @@ export function GroupPredictDialog({
   action,
   secondary,
 }: GroupPredictDialogProps) {
+  const count = sections.reduce((sum, section) => sum + section.estimates.length, 0);
   return (
     <Modal
       ariaLabel="Predict across the group"
@@ -85,14 +95,29 @@ export function GroupPredictDialog({
 
         <section data-panel="estimates" className="rounded-fs-panel bg-fs-popup-panel shrink-0 px-4 pt-3 pb-1.5">
           <h3 className="type-label text-fs-popup-text-2 font-medium tabular-nums">
-            {`${selected.length} ${selected.length === 1 ? "estimate" : "estimates"}`}
+            {`${count} ${count === 1 ? "estimate" : "estimates"}`}
           </h3>
-          <ScrollFade
-            fadeFrom="from-fs-popup-panel"
-            fadeSize={32}
-            className="mt-1 w-full max-h-28 max-sm:max-h-20"
-          >
-            <PredictList selected={selected} onRemove={() => {}} isReadOnly isFixed />
+          <ScrollFade fadeFrom="from-fs-popup-panel" fadeSize={32} className="mt-1 w-full max-h-56 max-sm:max-h-40">
+            {sections.map((section) => (
+              <Disclosure
+                key={section.sessionId}
+                glyph="chevron"
+                title={
+                  <span className="flex min-w-0 flex-col text-left">
+                    <span className="text-fs-popup-text line-clamp-2 text-[13px] leading-5 font-medium">
+                      {section.title}
+                    </span>
+                    <span className="text-fs-popup-text-3 text-xs leading-4 tabular-nums">
+                      {`${section.estimates.length} ${section.estimates.length === 1 ? "estimate" : "estimates"}`}
+                    </span>
+                  </span>
+                }
+                buttonClassName="rounded-none border-0 bg-transparent px-0 py-2 hover:bg-transparent md:px-0"
+                bodyClassName="p-0 pb-2 md:p-0 md:pb-2"
+              >
+                <PredictList selected={section.estimates} onRemove={() => {}} isReadOnly isFixed />
+              </Disclosure>
+            ))}
           </ScrollFade>
         </section>
 
