@@ -6,7 +6,7 @@ import type { GroupPredictProgress } from "@/features/predict/run/groupDriver";
 import type { SessionDetail } from "@/features/sessions/types";
 import { groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
 
-import { groupBlocker, groupPicks, shareRows, toGroupMembers } from "../groupPredict";
+import { groupBlocker, groupPicks, placedOf, shareRows, toGroupMembers } from "../groupPredict";
 import { closeDiscards, groupFailureText, groupStatusLine, groupSteps, mainAction } from "../groupPredictCopy";
 import type { MemberRead } from "../MemberEvents";
 
@@ -267,5 +267,31 @@ describe("the grouped popup's button and lines", () => {
         titleOf: () => "Documentaries",
       }),
     ).toEqual({ text: "Prices moved in Documentaries.", tone: "warning" });
+  });
+});
+
+describe("what a finished group run placed", () => {
+  it("counts the placed sessions' estimates and shares, and the idle ones apart", () => {
+    const picks = groupPicks(reads, estimates)!;
+    const placed = placedOf(
+      progress({
+        stage: "complete",
+        subRuns: [
+          { ...sub("6", "settled"), share: 2n * WAD },
+          { ...sub("7", "partial"), share: 3n * WAD },
+          { ...sub("8", "idle"), share: WAD },
+        ],
+      }),
+      picks,
+      { symbol: "sDAI", decimals: 18 },
+    );
+
+    expect(placed).toEqual({
+      sessions: 2,
+      idle: 1,
+      estimates: 3,
+      amount: 5n * WAD,
+      collateral: { symbol: "sDAI", decimals: 18 },
+    });
   });
 });

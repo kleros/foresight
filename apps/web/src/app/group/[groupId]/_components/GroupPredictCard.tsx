@@ -14,7 +14,7 @@ import { tabOwnership } from "@/features/predict/run/ownership";
 import { useEstimateStore } from "@/features/predict/stores/estimateStore";
 import { RUNNING_ELSEWHERE } from "@/features/predict/utils/predictSteps";
 import { useIndexerBehind } from "@/features/sessions/api/getIndexerLag";
-import { optionNoun } from "@/features/sessions/utils/optionNoun";
+import { optionNoun, optionNounSingular } from "@/features/sessions/utils/optionNoun";
 
 import { SectionCard } from "@/components/ui/SectionCard";
 import EnsureChain from "@/components/wallet/EnsureChain";
@@ -23,11 +23,18 @@ import { INERT } from "@/utils/inert";
 
 import { usePredictDock } from "@/app/market/[parentMarket]/_components/usePredictDock";
 
-import { groupBlocker, groupPicks, type GroupBlocker } from "./groupPredict";
-import type { GroupPlaced } from "./GroupPredictRunner";
+import { groupBlocker, groupPicks, type GroupBlocker, type GroupPlaced } from "./groupPredict";
 import type { MemberRead } from "./MemberEvents";
 
 // the run pulls in the orchestrator, the quoter and a chain client, which the page needs only once Predict is pressed
+const PredictSuccessDialog = dynamic(
+  () =>
+    import("@/app/market/[parentMarket]/_components/PredictSuccessDialog").then(
+      (module) => module.PredictSuccessDialog,
+    ),
+  { ssr: false },
+);
+
 const GroupPredictRunner = dynamic(() => import("./GroupPredictRunner").then((module) => module.GroupPredictRunner), {
   ssr: false,
 });
@@ -66,6 +73,7 @@ export function GroupPredictCard({
   const indexerBehind = useIndexerBehind();
   const [isOpen, setIsOpen] = useState(false);
   const [placed, setPlaced] = useState<GroupPlaced>();
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
   // whether this wallet has a stored grouped run, and whether another tab drives it; unread until the effect runs
   const [stored, setStored] = useState<{ owner: Address; run: boolean; heldElsewhere: boolean | undefined }>();
   const [refresh, setReads] = useState(0);
@@ -107,6 +115,7 @@ export function GroupPredictCard({
   const onPlaced = useCallback((result: GroupPlaced) => {
     setPlaced(result);
     setIsOpen(false);
+    setIsSuccessOpen(result.sessions > 0);
   }, []);
 
   const picks = groupPicks(reads, estimates);
@@ -201,6 +210,20 @@ export function GroupPredictCard({
             indexerBehind={indexerBehind !== false}
             onClose={() => setIsOpen(false)}
             onPlaced={onPlaced}
+          />
+        ) : null}
+        {isSuccessOpen && placed ? (
+          <PredictSuccessDialog
+            isOpen
+            placed={{
+              estimates: placed.estimates,
+              amount: placed.amount,
+              symbol: placed.collateral.symbol,
+              decimals: placed.collateral.decimals,
+            }}
+            leftOut={[]}
+            optionNoun={optionNounSingular(reads.find((read) => read?.detail)?.detail?.itemName ?? null)}
+            onClose={() => setIsSuccessOpen(false)}
           />
         ) : null}
       </SectionCard>

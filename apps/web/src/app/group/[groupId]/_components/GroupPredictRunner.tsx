@@ -9,7 +9,6 @@ import { GroupPredictDialog, type GroupEstimateSection } from "@/features/predic
 import type { PayTokenChoice } from "@/features/predict/components/PredictAmountSection";
 import { GroupSharesError, splitShares, type GroupRequest } from "@/features/predict/flow/group";
 import { useGroupPredictRun, type GroupPredictRunInput } from "@/features/predict/hooks/useGroupPredictRun";
-import type { GroupPredictProgress } from "@/features/predict/run/groupDriver";
 import { readJournal } from "@/features/predict/run/groupJournal";
 import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
 import { useSlippageStore } from "@/features/predict/stores/slippageStore";
@@ -27,17 +26,10 @@ import { creditsRoute, gnosisRouterAddress, sDaiDepositRoute, tradeExecutorFacto
 import { toSavedEstimates } from "@/app/market/[parentMarket]/_components/toPredictOptions";
 import { usePredictFunding } from "@/app/market/[parentMarket]/_components/usePredictFunding";
 
-import { shareRows, toGroupMembers, type GroupPick } from "./groupPredict";
+import { placedOf, shareRows, toGroupMembers, type GroupPick, type GroupPlaced } from "./groupPredict";
 import { closeDiscards, groupSetupSteps, groupStatusLine, groupSteps, mainAction } from "./groupPredictCopy";
 import { GroupTradeDetails } from "./GroupTradeDetails";
 import type { MemberRead } from "./MemberEvents";
-
-export interface GroupPlaced {
-  /** Sessions whose share was placed, in whole or in part. */
-  sessions: number;
-  /** Sessions whose share stayed in the trade wallet. */
-  idle: number;
-}
 
 /**
  * Everything behind the group's Predict, mounted only once it is pressed: the funding, the shares, the group run and
@@ -156,8 +148,8 @@ export function GroupPredictRunner({
       void refreshSessionAfterTrade(queryClient, pick.detail.id);
     }
     driver?.reset();
-    onPlaced(placedOf(progress));
-  }, [stage, progress, picks, driver, owner, queryClient, onPlaced]);
+    onPlaced(placedOf(progress, picks, { symbol: collateral.symbol, decimals: collateral.decimals }));
+  }, [stage, progress, picks, driver, owner, queryClient, onPlaced, collateral.symbol, collateral.decimals]);
 
   const titleOf = (sessionId: string) =>
     picks.find((pick) => pick.detail.id === sessionId)?.detail.question ?? "A question";
@@ -293,11 +285,6 @@ function recoveredSections(picks: readonly GroupPick[], groupFlowId: string): Gr
       : [];
   });
 }
-
-const placedOf = (progress: GroupPredictProgress): GroupPlaced => ({
-  sessions: progress.subRuns.filter((sub) => sub.state === "settled" || sub.state === "partial").length,
-  idle: progress.subRuns.filter((sub) => sub.state === "idle").length,
-});
 
 /** The funds row's words: the credits and the collateral the trade wallet takes in. */
 const addingText = (add: ReturnType<typeof fundsToAdd>): string =>

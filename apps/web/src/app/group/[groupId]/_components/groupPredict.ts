@@ -1,6 +1,7 @@
 import type { GroupShareRow } from "@/features/predict/components/GroupShareReview";
 import type { GroupMember } from "@/features/predict/flow/group";
 import type { PredictCtx } from "@/features/predict/flow/types";
+import type { GroupPredictProgress } from "@/features/predict/run/groupDriver";
 import type { SelectedEstimate } from "@/features/predict/types";
 import { selectedEstimates } from "@/features/predict/utils/estimates";
 import type { SessionDetail, SessionStatus } from "@/features/sessions/types";
@@ -39,7 +40,15 @@ export function groupPicks(reads: readonly (MemberRead | undefined)[], estimates
 }
 
 export type GroupBlocker =
-  "loading" | "failed" | "closed" | "unsupported" | "unfinished" | "no-liquidity" | "no-move" | "disconnected" | "syncing";
+  | "loading"
+  | "failed"
+  | "closed"
+  | "unsupported"
+  | "unfinished"
+  | "no-liquidity"
+  | "no-move"
+  | "disconnected"
+  | "syncing";
 
 /** Why grouped Predict is off, one cause by priority; null when it is on. */
 export function groupBlocker(args: {
@@ -87,3 +96,33 @@ export const shareRows = (picks: readonly GroupPick[]): GroupShareRow[] =>
     title: detail.question,
     moved: toPredictOptions(detail, selected).length,
   }));
+
+export interface GroupPlaced {
+  /** Sessions whose share was placed, in whole or in part. */
+  sessions: number;
+  /** Sessions whose share stayed in the trade wallet. */
+  idle: number;
+  /** Estimates in the placed sessions, and the collateral their shares put in. */
+  estimates: number;
+  amount: bigint;
+  collateral: { symbol: string; decimals: number };
+}
+
+/** What a finished group run placed, for the card's note and the success popup. */
+export function placedOf(
+  progress: GroupPredictProgress,
+  picks: readonly GroupPick[],
+  collateral: GroupPlaced["collateral"],
+): GroupPlaced {
+  const placed = progress.subRuns.filter((sub) => sub.state === "settled" || sub.state === "partial");
+  return {
+    sessions: placed.length,
+    idle: progress.subRuns.filter((sub) => sub.state === "idle").length,
+    estimates: placed.reduce(
+      (sum, sub) => sum + (picks.find((pick) => pick.detail.id === sub.sessionId)?.selected.length ?? 0),
+      0,
+    ),
+    amount: placed.reduce((sum, sub) => sum + sub.share, 0n),
+    collateral,
+  };
+}
