@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAccount } from "wagmi";
 
@@ -65,6 +65,9 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
       setReads((current) => (sameRead(current[memberId], next) ? current : { ...current, [memberId]: next })),
     [],
   );
+  const memberReads = (group.data?.members ?? []).map((member) => reads[member.id]);
+  const details = memberReads.flatMap((read) => (read?.detail ? [read.detail] : []));
+  const colors = useStable(groupColors(details), sameColors);
 
   if (groupId === null || group.data === null) {
     return (
@@ -93,15 +96,12 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
   }
 
   const { members } = group.data;
-  const memberReads = members.map((member) => reads[member.id]);
-  const details = memberReads.flatMap((read) => (read?.detail ? [read.detail] : []));
   const settled = memberReads.every((read) => read?.failed || read?.status !== undefined);
   const statuses = memberReads.flatMap((read) => (read?.status ? [read.status] : []));
   const status = settled ? groupStatus(statuses) : undefined;
   const totals = groupTotals(memberReads.map((read) => (read?.failed ? "failed" : read?.figures)));
   const noun = optionNoun(details[0]?.itemNamePlural ?? null);
   const allRead = details.length === members.length;
-  const colors = groupColors(details);
 
   return (
     <PageColumn>
@@ -179,14 +179,20 @@ function GroupChart({
   colors: Readonly<Record<string, string>>;
   noun: string;
 }) {
-  const charted = reads.flatMap((read): ChartMember[] =>
-    read?.detail && read.status && read.chart
-      ? [{ session: read.detail, status: read.status, data: recolored(read.chart, colors) }]
-      : [],
+  const charted = useStable(
+    reads.flatMap((read): ChartMember[] =>
+      read?.detail && read.status && read.chart
+        ? [{ session: read.detail, status: read.status, data: read.chart }]
+        : [],
+    ),
+    sameMembers,
+  );
+  const chart = useMemo(
+    () => groupChart(charted.map((member) => ({ ...member, data: recolored(member.data, colors) }))),
+    [charted, colors],
   );
   const missing = reads.filter((read) => read?.failed || read?.chartFailed).length;
   if (charted.length + missing < reads.length) return <ChartSkeleton />;
-  const chart = groupChart(charted);
   return (
     <>
       {missing > 0 ? (
@@ -201,6 +207,27 @@ function GroupChart({
     </>
   );
 }
+
+/** `value` as first seen until `same` says it differs, so a rebuilt but equal value keeps its identity. */
+function useStable<T>(value: T, same: (kept: T, next: T) => boolean): T {
+  const kept = useRef(value);
+  if (!same(kept.current, value)) kept.current = value;
+  return kept.current;
+}
+
+const sameColors = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** Compares what `groupChart` reads of a session by value: a refetch rebuilds the detail and its Dates. */
+const sameMembers = (a: readonly ChartMember[], b: readonly ChartMember[]) =>
+  a.length === b.length && a.every((member, i) => b[i] !== undefined && sameMember(member, b[i]));
+
+const sameMember = (a: ChartMember, b: ChartMember) =>
+  a.session.id === b.session.id &&
+  a.session.openedAt.getTime() === b.session.openedAt.getTime() &&
+  a.session.closesAt?.getTime() === b.session.closesAt?.getTime() &&
+  a.status === b.status &&
+  a.data === b.data;
 
 const recolored = (data: SessionChartData, colors: Readonly<Record<string, string>>): SessionChartData =>
   data.map((series) => ({

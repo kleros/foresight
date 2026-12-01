@@ -31,12 +31,16 @@ export const parentGasEstimate = (outcomes: readonly OutcomeDraft[]): number =>
 const fitsOneSession = (outcomes: readonly OutcomeDraft[]) =>
   outcomes.length <= MAX_SESSION_OUTCOMES && parentGasEstimate(outcomes) <= PARENT_GAS_BUDGET;
 
+export const LONG_NAMES_ISSUE =
+  "The outcome names are too long to split into sessions of at least two outcomes each. Shorten the longest ones.";
+
 export type SplitOfferVariant = "inline" | "dialog";
 
 /** Which split offer /create shows. */
 export const SPLIT_OFFER_VARIANT: SplitOfferVariant = "inline";
 
-export type SplitVerdict = { kind: "fits" } | { kind: "split"; parts: number } | { kind: "blocked" };
+/** `longNames`: no even split leaves every part two outcomes inside the gas budget. */
+export type SplitVerdict = { kind: "fits" } | { kind: "split"; parts: number } | { kind: "blocked"; longNames?: true };
 
 /** One session of a split draft, and its place in the group. */
 export type SplitPart = {
@@ -49,15 +53,18 @@ export const splitVerdict = (draft: SessionDraft): SplitVerdict => {
   const parts = partCount(draft.outcomes);
   if (parts === 1) return { kind: "fits" };
   if (!draft.multi) return { kind: "blocked" };
+  if (parts === undefined) return { kind: "blocked", longNames: true };
   return { kind: "split", parts };
 };
 
-/** The fewest even parts that each fit one session; one outcome per part when nothing smaller does. */
-function partCount(outcomes: readonly OutcomeDraft[]): number {
-  for (let parts = Math.max(1, Math.ceil(outcomes.length / MAX_SESSION_OUTCOMES)); parts < outcomes.length; parts++) {
+/** The fewest even parts that each fit one session with at least two outcomes, a decision's minimum. */
+function partCount(outcomes: readonly OutcomeDraft[]): number | undefined {
+  if (outcomes.length < 2) return 1;
+  const most = Math.floor(outcomes.length / 2);
+  for (let parts = Math.ceil(outcomes.length / MAX_SESSION_OUTCOMES); parts <= most; parts++) {
     if (partition(outcomes, parts).every(fitsOneSession)) return parts;
   }
-  return Math.max(1, outcomes.length);
+  return undefined;
 }
 
 /** 32 hex characters, inside the indexer's 64-byte cap on a group key. */

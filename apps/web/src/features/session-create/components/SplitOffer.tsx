@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button, TextField } from "@kleros/ui-components-library";
 
@@ -7,6 +7,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 
 import type { SessionDraft } from "../types/draft";
 import {
+  LONG_NAMES_ISSUE,
   MAX_SESSION_OUTCOMES,
   SPLIT_OFFER_VARIANT,
   splitDraft,
@@ -41,13 +42,22 @@ function questionProblem(question: string, others: string[]): string | null {
   return null;
 }
 
-function BlockedNotice({ count }: { count: number }) {
+function BlockedNotice({ count, longNames }: { count: number; longNames: boolean }) {
   return (
     <div className="rounded-fs bg-fs-tone-warning-bg border-fs-tone-warning border px-4.5 py-4">
-      <div className="text-fs-text-primary text-sm font-semibold">Too many outcomes for one session</div>
+      <div className="text-fs-text-primary text-sm font-semibold">
+        {longNames ? "Outcome names too long" : "Too many outcomes for one session"}
+      </div>
       <div className="type-label text-fs-text-primary text-pretty">
-        A single-winner decision holds at most {MAX_SESSION_OUTCOMES} outcomes, fewer with long names, and this one has{" "}
-        {count}. Remove or shorten some, or make it multi-categorical so it can be deployed as a group of sessions.
+        {longNames ? (
+          LONG_NAMES_ISSUE
+        ) : (
+          <>
+            A single-winner decision holds at most {MAX_SESSION_OUTCOMES} outcomes, fewer with long names, and this one
+            has {count}. Remove or shorten some, or make it multi-categorical so it can be deployed as a group of
+            sessions.
+          </>
+        )}
       </div>
     </div>
   );
@@ -81,6 +91,15 @@ function SplitQuestions({
   );
   const ready = questions.every((q, i) => q.trim() && !problems[i]);
   const isConfirmed = !!confirmed && questions.every((q, i) => q === confirmed[i]);
+  const status = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+
+  // The pressed button unmounts when the split confirms, so focus goes to what replaced it.
+  useEffect(() => {
+    if (!isConfirmed || !pressed.current) return;
+    pressed.current = false;
+    status.current?.focus();
+  }, [isConfirmed]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -114,17 +133,22 @@ function SplitQuestions({
         );
       })}
       <div className="flex flex-wrap items-center gap-4">
-        {isConfirmed ? (
-          <StatusChip tone="done" label="Split confirmed" />
-        ) : (
+        {isConfirmed ? null : (
           <Button
             small
             text={`Split into ${parts} sessions`}
             isDisabled={!ready}
-            onPress={() => onConfirm(questions)}
+            onPress={() => {
+              pressed.current = true;
+              onConfirm(questions);
+            }}
           />
         )}
         {onCancel ? <Button text="Cancel" variant="secondary" onPress={onCancel} /> : null}
+        {/* Always mounted, so screen readers announce the chip; last while empty, so it adds no gap. */}
+        <div ref={status} role="status" tabIndex={-1} className="outline-none not-empty:order-first">
+          {isConfirmed ? <StatusChip tone="done" label="Split confirmed" /> : null}
+        </div>
       </div>
     </div>
   );
@@ -133,7 +157,9 @@ function SplitQuestions({
 export function SplitOffer({ draft, variant, onConfirm, onCancel, initial, confirmed }: SplitOfferProps) {
   const verdict = splitVerdict(draft);
   if (verdict.kind === "fits") return null;
-  if (verdict.kind === "blocked") return <BlockedNotice count={draft.outcomes.length} />;
+  if (verdict.kind === "blocked") {
+    return <BlockedNotice count={draft.outcomes.length} longNames={verdict.longNames ?? false} />;
+  }
 
   // Read here rather than at module load, so the switch is whatever it says now.
   const shown = variant ?? SPLIT_OFFER_VARIANT;

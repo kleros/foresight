@@ -32,13 +32,13 @@ interface ISessionChart {
 export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime, noun }) => {
   const { theme } = useTheme();
 
-  const keys = useMemo(() => data.map(({ option }) => option.market), [data]);
+  const markets = data.map(({ option }) => option.market).join(",");
 
-  const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set(keys));
+  const [visibleKeys, setVisibleKeys] = useState<Set<string>>(() => marketSet(markets));
 
   React.useEffect(() => {
-    setVisibleKeys(new Set(keys));
-  }, [keys]);
+    setVisibleKeys(marketSet(markets));
+  }, [markets]);
 
   const handleToggle = (key: string) => {
     setVisibleKeys((prev) => {
@@ -233,3 +233,5 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
     </div>
   );
 };
+
+const marketSet = (markets: string): Set<string> => new Set(markets ? markets.split(",") : []);
