@@ -468,6 +468,10 @@ export type Float_Comparison_Exp = {
   _nin?: InputMaybe<Array<Scalars['Float']['input']>>;
 };
 
+/**
+ * One trade wallet's prediction transactions across one group's sessions, joined while each comes within 5 blocks of
+ * the previous one and trades a session the entry does not hold yet (src/utils/groupPrediction.ts).
+ */
 export type GroupPrediction = {
   __typename?: 'GroupPrediction';
   /** the first and the last joined transaction's block */
@@ -490,12 +494,66 @@ export type GroupPrediction = {
 };
 
 
+/**
+ * One trade wallet's prediction transactions across one group's sessions, joined while each comes within 5 blocks of
+ * the previous one and trades a session the entry does not hold yet (src/utils/groupPrediction.ts).
+ */
 export type GroupPredictionPredictionsArgs = {
   distinct_on?: InputMaybe<Array<Prediction_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   order_by?: InputMaybe<Array<Prediction_Order_By>>;
   where?: InputMaybe<Prediction_Bool_Exp>;
+};
+
+/** The entry a trade wallet's next prediction transaction in a group may join. */
+export type GroupPredictionCursor = {
+  __typename?: 'GroupPredictionCursor';
+  /** An object relationship */
+  current?: Maybe<GroupPrediction>;
+  current_id: Scalars['String']['output'];
+  /** group-executor */
+  id: Scalars['String']['output'];
+};
+
+/** Boolean expression to filter rows from the table "GroupPredictionCursor". All fields are combined with a logical 'AND'. */
+export type GroupPredictionCursor_Bool_Exp = {
+  _and?: InputMaybe<Array<GroupPredictionCursor_Bool_Exp>>;
+  _not?: InputMaybe<GroupPredictionCursor_Bool_Exp>;
+  _or?: InputMaybe<Array<GroupPredictionCursor_Bool_Exp>>;
+  current?: InputMaybe<GroupPrediction_Bool_Exp>;
+  current_id?: InputMaybe<String_Comparison_Exp>;
+  id?: InputMaybe<String_Comparison_Exp>;
+};
+
+/** Ordering options when selecting data from "GroupPredictionCursor". */
+export type GroupPredictionCursor_Order_By = {
+  current?: InputMaybe<GroupPrediction_Order_By>;
+  current_id?: InputMaybe<Order_By>;
+  id?: InputMaybe<Order_By>;
+};
+
+/** select columns of table "GroupPredictionCursor" */
+export enum GroupPredictionCursor_Select_Column {
+  /** column name */
+  CurrentId = 'current_id',
+  /** column name */
+  Id = 'id'
+}
+
+/** Streaming cursor of the table "GroupPredictionCursor" */
+export type GroupPredictionCursor_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: GroupPredictionCursor_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type GroupPredictionCursor_Stream_Cursor_Value_Input = {
+  current_id?: InputMaybe<Scalars['String']['input']>;
+  /** group-executor */
+  id?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** Boolean expression to filter rows from the table "GroupPrediction". All fields are combined with a logical 'AND'. */
@@ -550,6 +608,29 @@ export enum GroupPrediction_Select_Column {
   /** column name */
   TransactionHashes = 'transactionHashes'
 }
+
+/** Streaming cursor of the table "GroupPrediction" */
+export type GroupPrediction_Stream_Cursor_Input = {
+  /** Stream column input with initial value */
+  initial_value: GroupPrediction_Stream_Cursor_Value_Input;
+  /** cursor ordering */
+  ordering?: InputMaybe<Cursor_Ordering>;
+};
+
+/** Initial value of the column from where the streaming should start */
+export type GroupPrediction_Stream_Cursor_Value_Input = {
+  /** the first and the last joined transaction's block */
+  blockNumber?: InputMaybe<Scalars['numeric']['input']>;
+  executor_id?: InputMaybe<Scalars['String']['input']>;
+  group_id?: InputMaybe<Scalars['String']['input']>;
+  /** group-executor-first transactionHash */
+  id?: InputMaybe<Scalars['String']['input']>;
+  lastBlock?: InputMaybe<Scalars['numeric']['input']>;
+  /** the sessions held and the transactions joined, in the order they came */
+  sessions?: InputMaybe<Array<Scalars['String']['input']>>;
+  timestamp?: InputMaybe<Scalars['numeric']['input']>;
+  transactionHashes?: InputMaybe<Array<Scalars['String']['input']>>;
+};
 
 /** Boolean expression to compare columns of type "Int". All fields are combined with logical 'AND'. */
 export type Int_Comparison_Exp = {
@@ -1241,6 +1322,7 @@ export type Prediction = {
   executor_id: Scalars['String']['output'];
   /** An object relationship */
   groupPrediction?: Maybe<GroupPrediction>;
+  /** set where the market's session is in a group when the row is created */
   groupPrediction_id?: Maybe<Scalars['String']['output']>;
   /** transactionHash-executor-childMarket */
   id: Scalars['String']['output'];
@@ -1354,6 +1436,7 @@ export type Prediction_Max_Order_By = {
   /** totals over every swap on that side in the transaction */
   downSwapUnderlying?: InputMaybe<Order_By>;
   executor_id?: InputMaybe<Order_By>;
+  /** set where the market's session is in a group when the row is created */
   groupPrediction_id?: InputMaybe<Order_By>;
   /** transactionHash-executor-childMarket */
   id?: InputMaybe<Order_By>;
@@ -1389,6 +1472,7 @@ export type Prediction_Min_Order_By = {
   /** totals over every swap on that side in the transaction */
   downSwapUnderlying?: InputMaybe<Order_By>;
   executor_id?: InputMaybe<Order_By>;
+  /** set where the market's session is in a group when the row is created */
   groupPrediction_id?: InputMaybe<Order_By>;
   /** transactionHash-executor-childMarket */
   id?: InputMaybe<Order_By>;
@@ -1602,6 +1686,7 @@ export type Prediction_Stream_Cursor_Value_Input = {
   /** totals over every swap on that side in the transaction */
   downSwapUnderlying?: InputMaybe<Scalars['numeric']['input']>;
   executor_id?: InputMaybe<Scalars['String']['input']>;
+  /** set where the market's session is in a group when the row is created */
   groupPrediction_id?: InputMaybe<Scalars['String']['input']>;
   /** transactionHash-executor-childMarket */
   id?: InputMaybe<Scalars['String']['input']>;
@@ -3826,6 +3911,10 @@ export type Query_Root = {
   Executor_by_pk?: Maybe<Executor>;
   /** fetch data from the table: "GroupPrediction" */
   GroupPrediction: Array<GroupPrediction>;
+  /** fetch data from the table: "GroupPredictionCursor" */
+  GroupPredictionCursor: Array<GroupPredictionCursor>;
+  /** fetch data from the table: "GroupPredictionCursor" using primary key columns */
+  GroupPredictionCursor_by_pk?: Maybe<GroupPredictionCursor>;
   /** fetch data from the table: "GroupPrediction" using primary key columns */
   GroupPrediction_by_pk?: Maybe<GroupPrediction>;
   /** fetch data from the table: "MarketCondition" */
@@ -3941,6 +4030,20 @@ export type Query_RootGroupPredictionArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
   order_by?: InputMaybe<Array<GroupPrediction_Order_By>>;
   where?: InputMaybe<GroupPrediction_Bool_Exp>;
+};
+
+
+export type Query_RootGroupPredictionCursorArgs = {
+  distinct_on?: InputMaybe<Array<GroupPredictionCursor_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<GroupPredictionCursor_Order_By>>;
+  where?: InputMaybe<GroupPredictionCursor_Bool_Exp>;
+};
+
+
+export type Query_RootGroupPredictionCursor_By_PkArgs = {
+  id: Scalars['String']['input'];
 };
 
 
@@ -4360,6 +4463,18 @@ export type Subscription_Root = {
   Executor_by_pk?: Maybe<Executor>;
   /** fetch data from the table in a streaming manner: "Executor" */
   Executor_stream: Array<Executor>;
+  /** fetch data from the table: "GroupPrediction" */
+  GroupPrediction: Array<GroupPrediction>;
+  /** fetch data from the table: "GroupPredictionCursor" */
+  GroupPredictionCursor: Array<GroupPredictionCursor>;
+  /** fetch data from the table: "GroupPredictionCursor" using primary key columns */
+  GroupPredictionCursor_by_pk?: Maybe<GroupPredictionCursor>;
+  /** fetch data from the table in a streaming manner: "GroupPredictionCursor" */
+  GroupPredictionCursor_stream: Array<GroupPredictionCursor>;
+  /** fetch data from the table: "GroupPrediction" using primary key columns */
+  GroupPrediction_by_pk?: Maybe<GroupPrediction>;
+  /** fetch data from the table in a streaming manner: "GroupPrediction" */
+  GroupPrediction_stream: Array<GroupPrediction>;
   /** fetch data from the table: "MarketCondition" */
   MarketCondition: Array<MarketCondition>;
   /** fetch data from the table: "MarketCondition" using primary key columns */
@@ -4518,6 +4633,48 @@ export type Subscription_RootExecutor_StreamArgs = {
   batch_size: Scalars['Int']['input'];
   cursor: Array<InputMaybe<Executor_Stream_Cursor_Input>>;
   where?: InputMaybe<Executor_Bool_Exp>;
+};
+
+
+export type Subscription_RootGroupPredictionArgs = {
+  distinct_on?: InputMaybe<Array<GroupPrediction_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<GroupPrediction_Order_By>>;
+  where?: InputMaybe<GroupPrediction_Bool_Exp>;
+};
+
+
+export type Subscription_RootGroupPredictionCursorArgs = {
+  distinct_on?: InputMaybe<Array<GroupPredictionCursor_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<GroupPredictionCursor_Order_By>>;
+  where?: InputMaybe<GroupPredictionCursor_Bool_Exp>;
+};
+
+
+export type Subscription_RootGroupPredictionCursor_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootGroupPredictionCursor_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<GroupPredictionCursor_Stream_Cursor_Input>>;
+  where?: InputMaybe<GroupPredictionCursor_Bool_Exp>;
+};
+
+
+export type Subscription_RootGroupPrediction_By_PkArgs = {
+  id: Scalars['String']['input'];
+};
+
+
+export type Subscription_RootGroupPrediction_StreamArgs = {
+  batch_size: Scalars['Int']['input'];
+  cursor: Array<InputMaybe<GroupPrediction_Stream_Cursor_Input>>;
+  where?: InputMaybe<GroupPrediction_Bool_Exp>;
 };
 
 

@@ -30,6 +30,7 @@ import { GroupAdvanced } from "./GroupAdvanced";
 import { GroupHeader, YourTrades } from "./GroupHeader";
 import { GroupPredictCard } from "./GroupPredictCard";
 import { GroupRedeemPopup } from "./GroupRedeemPopup";
+import { GroupTradeHistory } from "./GroupTradeHistory";
 import { MemberEvents, type MemberRead, type ReportRead } from "./MemberEvents";
 import { figuresKey, groupTotals } from "./memberFigures";
 
@@ -161,6 +162,7 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
           readsById={Object.fromEntries(memberReads.flatMap((read) => (read?.detail ? [[read.detail.id, read]] : [])))}
         />
         <YourTrades part={totals.visitor} symbol={totals.symbol} connected={Boolean(address)} />
+        <GroupTradeHistory groupId={group.data.id} sessions={members.map((member) => member.id)} details={details} />
       </section>
       <GroupAdvanced members={details} />
     </PageColumn>

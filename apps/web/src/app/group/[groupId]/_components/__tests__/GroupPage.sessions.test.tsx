@@ -53,6 +53,7 @@ vi.mock("@/features/resolution/api/useSessionResolution", async (importOriginal)
   useSessionResolution: vi.fn(),
 }));
 vi.mock("../useSettlement", () => ({ useSettlement: vi.fn() }));
+vi.mock("../GroupTradeHistory", () => ({ GroupTradeHistory: () => null }));
 vi.mock("../useGroupRedeem", () => ({ useGroupRedeem: vi.fn(() => ({ owner: undefined, isWrongChain: false })) }));
 vi.mock("@/features/sessions/api/getIndexerLag", () => ({ useIndexerBehind: vi.fn(() => false) }));
 const ownership = vi.hoisted(() => ({ heldElsewhere: false }));
