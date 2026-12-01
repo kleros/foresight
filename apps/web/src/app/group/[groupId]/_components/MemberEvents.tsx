@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 
 import { useAccount } from "wagmi";
@@ -8,6 +9,7 @@ import { sessionHasLiquidity, useLiquidityPools } from "@/features/liquidity/api
 import { useParentPrices } from "@/features/liquidity/api/getParentPrices";
 import { snapEstimate } from "@/features/predict/utils/estimates";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
+import type { OptionRealisedPnl } from "@/features/resolution/utils/realisedPnl";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
 import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
@@ -29,10 +31,12 @@ import { sessionResults } from "@/utils/sessionResults";
 import { executorAddress } from "@/lib/trade-executor/executor";
 
 import { sessionFactoryAddress, tradeExecutorFactoryAddress } from "@/config/contracts";
+import { paths } from "@/config/paths";
 
 import { OptionCard } from "@/app/market/[parentMarket]/_components/OptionCard";
 import { resolutionRead } from "@/app/market/[parentMarket]/_components/resolutionRead";
 import { useOptionPositions } from "@/app/market/[parentMarket]/_components/useOptionPositions";
+import { traded } from "@/app/market/[parentMarket]/_components/useRealisedPnl";
 
 import { memberFigures, type MemberFigures } from "./memberFigures";
 import { useSettlement } from "./useSettlement";
@@ -114,6 +118,7 @@ export function MemberEvents({
         settlement,
       });
   const results = detail && sessionResults(resolution.parent, resolution.children, detail.options);
+  const settlementPnl = settlement.data?.pnl;
   // the pool's number is an unbounded float; held on each option's grid, as the session page holds it
   const estimates: Record<string, number | undefined> =
     detail && chart.data
@@ -190,6 +195,12 @@ export function MemberEvents({
           {detail.outcomeCount} {noun}
         </span>
         {status !== groupStatus ? <StatusChip tone={statusChip[status].tone} label={statusChip[status].label} /> : null}
+        <Link
+          href={paths.market.getHref(detail.parentMarket)}
+          className="type-label text-fs-accent ml-auto whitespace-nowrap hover:underline"
+        >
+          Trade wallet &amp; liquidity
+        </Link>
       </div>
       {pricesFailed ? (
         <p className="text-fs-text-secondary text-sm">Could not read the decision prices for this question.</p>
@@ -207,6 +218,7 @@ export function MemberEvents({
               position={positions[option.market.toLowerCase()]}
               collateralDecimals={detail.collateralDecimals ?? undefined}
               result={results?.options[option.market.toLowerCase()]}
+              pnl={settledPnl(settlementPnl?.options[option.outcomeIndex])}
               aside={
                 <Flags
                   illiquid={
@@ -276,3 +288,7 @@ function Flag({ children }: { children: ReactNode }) {
     </span>
   );
 }
+
+/** An option's P&L once its result is in and the visitor traded it, as the session page shows it. */
+const settledPnl = (option: OptionRealisedPnl | undefined) =>
+  option?.status === "settled" && traded(option) ? option : undefined;

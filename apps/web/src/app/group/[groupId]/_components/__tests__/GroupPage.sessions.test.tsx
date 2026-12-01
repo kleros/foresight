@@ -928,3 +928,41 @@ describe("the group page's rows", () => {
     expect(within(panel).getByTestId("decision-price").textContent).toBe("0.7500 sDAI");
   });
 });
+
+describe("the group page's links and figures from the session page", () => {
+  it("links each question to its own session page, where its trade wallet and liquidity live", () => {
+    const one = member("13", 2);
+    const two = member("14", 2);
+    group("Devcon 8 events", [one, two]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    for (const each of [one, two]) {
+      const link = within(block(each.detail!.id)).getByRole("link", { name: "Trade wallet & liquidity" });
+      expect(link.getAttribute("href")).toBe(`/market/${each.detail!.parentMarket}`);
+    }
+  });
+
+  it("shows an event's P&L in its row once the member has settled and the visitor traded it", () => {
+    const parent: ParentResolution = {
+      resolved: true,
+      invalid: false,
+      winningOutcomes: [0],
+      payoutNumerators: [1n, 0n, 0n],
+      payoutDenominator: 1n,
+    };
+    const resolved = member("46", 2, { parent });
+    resolved.settlement = settlementOf({
+      account: OWNER,
+      resolution: { parent, children: {} },
+      splits: [{ transactionHash: "0xs", amount: 3n * WAD }],
+      holdings: { parent: [7n * WAD, 0n, 0n], children: {} },
+      redeems: [],
+    });
+    group("Devcon 8 events", [resolved, member("13", 2)]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    // the split cost lands on every event, so the losing one shows its P&L too
+    for (const row of events("46")) expect(row.textContent).toContain("→");
+    for (const row of events("13")) expect(row.textContent).not.toContain("→");
+  });
+});
