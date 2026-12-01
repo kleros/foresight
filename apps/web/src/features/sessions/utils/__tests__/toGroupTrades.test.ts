@@ -82,7 +82,6 @@ describe("toGroupTrades", () => {
       ["2", "0xa2"],
     ]);
     expect(trade.questions[0]!.trade.options.map((option) => option.childMarket)).toEqual([MARKET_1, MARKET_1B]);
-    // each question's cost is the sum over its own rows, nothing more
     expect(trade.questions.map((question) => question.trade.cost)).toEqual([parseEther("7"), parseEther("5")]);
     for (const question of trade.questions) {
       expect(question.trade.cost).toBe(question.trade.options.reduce((sum, option) => sum + optionCost(option), 0n));

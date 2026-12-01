@@ -62,10 +62,6 @@ export interface MemberRead {
 
 export type ReportRead = (memberId: string, read: MemberRead) => void;
 
-/**
- * One member's events inside the group's one list, read as its own session page reads them, under its question as a
- * heading, ordered by market estimate. Each option's decision price shows in its open panel.
- */
 export function MemberEvents({
   member,
   groupStatus,
@@ -175,7 +171,6 @@ export function MemberEvents({
       );
   const decisions = priced ? decisionRows([{ session: detail, status, prices: priced }]) : [];
   const decisionOf = (outcomeIndex: number) => decisions.find((decision) => decision.outcomeIndex === outcomeIndex);
-  // highest market estimate first; an option with none keeps its outcome order after the rest
   const estimateOf = (option: (typeof detail.options)[number]) => estimates[option.market.toLowerCase()];
   const ranked = [...detail.options].sort((a, b) => {
     const ea = estimateOf(a);

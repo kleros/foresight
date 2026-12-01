@@ -17,7 +17,7 @@ import {
 
 type TestIndexer = ReturnType<typeof createTestIndexer>;
 
-// the test indexer matches a registered executor by its checksummed address
+// envio checksums a registered contract's address (default address_format), so its events must use that form
 const SECOND_EXECUTOR = getAddress(OTHER_EXECUTOR);
 
 const GROUP = "0x0000000000000000000000000000000000000d00-oscars";
@@ -158,7 +158,6 @@ const run = async (events: ReturnType<typeof bought>[]) => {
   ]);
   const entries = await indexer.GroupPrediction.getAll();
   const predictions = await indexer.Prediction.getAll();
-  // each entry's transactions, and the entry each prediction row points at, by first transaction
   const byHash = new Map(entries.map((entry) => [entry.id, entry.transactionHashes]));
   return {
     entries: entries
@@ -180,7 +179,6 @@ const run = async (events: ReturnType<typeof bought>[]) => {
 };
 
 describe("group predictions", () => {
-  // the harness sets each block's timestamp to its number, so these offsets are seconds
   it("joins the issue's example into three entries", async (t) => {
     const { entries } = await run([
       bought("q1", "0xa1", BLOCK + 100),

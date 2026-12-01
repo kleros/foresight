@@ -26,7 +26,7 @@ vi.mock("@/config/contracts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/contracts")>()),
   tradeExecutorFactoryAddress: () => FACTORY,
 }));
-/* Production reads Gnosis; the test runner's default is the local chain, which has no explorer. */
+// viem's `hardhat` chain defines no blockExplorers, so explorer links need Gnosis
 vi.mock("@/config/chains", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/chains")>()),
   DEFAULT_CHAIN: (await import("viem/chains")).gnosis,
@@ -112,7 +112,6 @@ const bought = (entryId: string, tx: string, session: string, market: string, pa
 /** The visitor's group prediction over both questions, another wallet's over one, and a swap outside any wallet. */
 const ENTRIES = [entry("g-mine", 100, WALLET, [TX_1, TX_2]), entry("g-other", 90, OTHER_WALLET, [TX_3])];
 const PREDICTIONS: PredictionRow[] = [
-  // 4 underlying in a 2-outcome question and 8 in a 4-outcome one: 2 sDAI each
   bought("g-mine", TX_1, "1", GERWIG, "4", WALLET),
   bought("g-mine", TX_2, "2", VILLENEUVE, "8", WALLET),
   bought("g-other", TX_3, "1", GERWIG, "1", OTHER_WALLET),
@@ -191,7 +190,6 @@ describe("GroupTradeHistory, All trades", () => {
     const rows = await renderedRows();
 
     expect(rows).toHaveLength(3);
-    // the visitor's run over both questions reads as one row: 2 sDAI from each question
     expect(rows[0]!.textContent).toContain("You");
     expect(rows[0]!.textContent).toContain("2 questions · 2 directors");
     expect(rows[0]!.textContent).toContain("~4 sDAI");

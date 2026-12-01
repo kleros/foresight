@@ -71,7 +71,6 @@ export function GroupEstimateCsv({ questions, noun, isDisabled }: GroupEstimateC
       for (const { parentMarket, scale, value } of parseGroupEstimateCsv(await file.text(), questions)) {
         if (value === null) continue;
         const market = questions.find((question) => question.parentMarket === parentMarket)?.marketEstimates;
-        // a row at the market's own number is no prediction, same as the slider left there
         if (value === market?.[scale.market.toLowerCase()]) clearEstimate(parentMarket, scale.market);
         else setEstimate(parentMarket, scale.market, value);
       }

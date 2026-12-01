@@ -111,7 +111,6 @@ async function rehostImages(
     copied.set(uri, copy);
     return copy;
   };
-  // one image at a time: a public gateway drops connections under a burst
   const blocks = async (list: DisplayBlock[]) => {
     const copies: DisplayBlock[] = [];
     for (const block of list)
@@ -237,7 +236,6 @@ task("copy-group", "Copies sessions from a source chain into one new group on th
       deployed.push(sessionId);
     }
     console.log(`\nGroup ${deployer.toLowerCase()}-${key}`);
-    // every member is listed before any pools are seeded, which takes minutes per session on a fork
     if (args.liquidity)
       for (const sessionId of deployed) await hre.run("simulate-liquidity", { session: Number(sessionId) });
   });

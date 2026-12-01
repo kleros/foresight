@@ -94,7 +94,7 @@ export function GroupShareReview({
     <div
       className="flex flex-col gap-2"
       onKeyDown={(event) => {
-        // the popup closes on Escape; while adjusting, Escape leaves Adjust instead
+        // react-aria's ModalOverlay closes on Escape; while adjusting, Escape only leaves Adjust
         if (event.key !== "Escape" || !isAdjusting) return;
         event.stopPropagation();
         stopAdjusting();

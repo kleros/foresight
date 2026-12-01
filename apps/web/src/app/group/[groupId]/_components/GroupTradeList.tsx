@@ -35,7 +35,6 @@ export function GroupTradeList({ trades, details }: { trades: GroupTrade[]; deta
   const [open, setOpen] = useState<GroupPredictionTrade | null>(null);
 
   const symbol = details[0]?.collateralSymbol ?? null;
-  // under 0.005 either way shows 0, not -0
   const formatCollateral = (value: number | null) =>
     approxCollateral(value !== null && Math.abs(value) < 0.005 ? 0 : value, symbol);
   const traderOf = (trade: GroupPredictionTrade) =>

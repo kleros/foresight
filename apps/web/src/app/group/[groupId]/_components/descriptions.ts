@@ -11,7 +11,6 @@ export function splitDescriptions(descriptions: readonly (string | null)[]): {
   const split = descriptions.map((description) => (description?.trim() ? sentences(description) : []));
   const [first = [], ...rest] = split;
   let common = 0;
-  // one member has nothing to share with, and a fully shared description is no member's own
   if (split.length > 1) {
     while (common < first.length && rest.every((each) => each[common] === first[common])) common++;
   }

@@ -52,7 +52,6 @@ export function GroupHeader({
   const noun = optionNoun(members[0]?.itemNamePlural ?? null);
   const { market, symbol } = totals;
   const description = splitDescriptions(allRead ? members.map((member) => member.description) : []);
-  // members asking one question show it once, with the first of their own descriptions
   const asked = allRead
     ? members.flatMap((member, index) =>
         members.findIndex((each) => each.question === member.question) === index

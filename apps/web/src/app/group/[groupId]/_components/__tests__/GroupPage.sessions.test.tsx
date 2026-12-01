@@ -320,7 +320,6 @@ describe("the group page lists each member's events within that member, by marke
     group("Devcon 8 events", [sparse]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    // no market estimates, so the rows keep their outcome order
     const rows = events("39");
     expect(rows.map((row) => within(row).getByText(/^Event /).textContent)).toEqual([
       "Event 39.0",
@@ -727,7 +726,6 @@ describe("the group page reads as one market (A1)", () => {
   });
 
   it("orders each member by its own estimates, not across the group, whatever the decision prices", () => {
-    // the second member's estimates are all below the first's, and still order its own question
     group("Devcon 8 events", [
       estimated(member("13", 3, { prices: [0.5, 0.6, 0.7] }), [70, 80, 60]),
       estimated(member("14", 3, { prices: [0.1, 0.3, 0.2] }), [5, 20, 10]),
@@ -962,7 +960,6 @@ describe("the group page's links and figures from the session page", () => {
     group("Devcon 8 events", [resolved, member("13", 2)]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    // the split cost lands on every event, so the losing one shows its P&L too
     for (const row of events("46")) expect(row.textContent).toContain("→");
     for (const row of events("13")) expect(row.textContent).not.toContain("→");
   });

@@ -20,7 +20,6 @@ function outcomesOf(count: number, length: number) {
 }
 
 describe("The parent market gas estimate", () => {
-  // eth_estimateGas of openPhasedSession on a Gnosis fork, 2026-12-01.
   const MEASURED = [
     { count: 10, length: 20, gas: 4_723_976 },
     { count: 30, length: 20, gas: 12_224_292 },
