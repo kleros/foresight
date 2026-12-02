@@ -203,7 +203,11 @@ export function MemberEvents({
           Trade wallet &amp; liquidity
         </Link>
       </div>
-      {answers.length > 0 ? (
+      {parentInvalid ? (
+        <div className="flex">
+          <StatusChip tone="attention" label="Invalid" />
+        </div>
+      ) : answers.length > 0 ? (
         <ul aria-label={`${detail.question}: results`} className="flex flex-wrap items-center gap-1.5">
           {answers.map(({ option, answer }) => (
             <li key={option.market} className="flex max-w-full min-w-0">
