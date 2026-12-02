@@ -87,11 +87,7 @@ const RESOLVED: ParentResolution = {
 
 const world: { group: SessionGroup; members: Member[] } = { group: { id: "g", title: "", members: [] }, members: [] };
 
-function member(
-  id: string,
-  status: Status,
-  rows: readonly { liquidity: bigint; price: number | null }[],
-): Member {
+function member(id: string, status: Status, rows: readonly { liquidity: bigint; price: number | null }[]): Member {
   const base = groupSession(id, rows.length, {
     openedAt: new Date(NOW - 3 * DAY),
     closesAt: new Date(NOW + (status === "trading" ? 3 : -1) * DAY),
@@ -188,7 +184,8 @@ beforeEach(() => {
   );
   vi.mocked(useParentPrices).mockImplementation((session) => ok(of(session?.parentMarket)?.prices) as never);
   vi.mocked(useSessionResolution).mockImplementation(
-    (read) => ({ parent: byId(String(read?.sessionId))?.parent, children: NO_CHILDREN, recheckParent: undefined }) as never,
+    (read) =>
+      ({ parent: byId(String(read?.sessionId))?.parent, children: NO_CHILDREN, recheckParent: undefined }) as never,
   );
   vi.mocked(useSessionLedger).mockImplementation(() => ok(EMPTY_LEDGER) as never);
   vi.mocked(useSettlement).mockImplementation(() => ok(undefined) as never);

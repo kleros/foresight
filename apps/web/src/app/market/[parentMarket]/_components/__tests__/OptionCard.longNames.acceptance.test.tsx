@@ -45,7 +45,8 @@ const PAGE_SLOTS: Record<Page, { aside?: ReactNode; details?: ReactNode }> = {
   },
 };
 
-const NOT_SHOWN_IN_FULL = '[hidden], [aria-hidden="true"], .sr-only, .hidden, .invisible, .truncate, [class*="line-clamp"]';
+const NOT_SHOWN_IN_FULL =
+  '[hidden], [aria-hidden="true"], .sr-only, .hidden, .invisible, .truncate, [class*="line-clamp"]';
 
 function renderRow(name: string, page: Page) {
   render(
