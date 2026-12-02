@@ -426,6 +426,30 @@ describe("a session that joins its group after its trades", () => {
     t.expect(await stored(await index([before, after]))).toEqual(member);
   });
 
+  it("keeps another trade wallet's entry that the late rows do not touch", async (t) => {
+    const before = [
+      executorDeployed(OWNER, EXECUTOR),
+      executorDeployed(OTHER_OWNER, SECOND_EXECUTOR),
+      bought("q1", "0x31", BLOCK + 10, SECOND_EXECUTOR),
+      bought("q2", "0x11", BLOCK + 1000),
+      bought("q1", "0x12", BLOCK + 1500),
+      bought("q2", "0x21", BLOCK + 1100, SECOND_EXECUTOR),
+      bought("q1", "0x22", BLOCK + 1200, SECOND_EXECUTOR),
+    ];
+    const after = [deployed(BLOCK + 2400), bought("q1", "0x24", BLOCK + 2500, SECOND_EXECUTOR)];
+
+    const member = await stored(await index([[...before, ...after]], { late: false }));
+    t.expect(member.entries.map((entry) => entry.txs)).toEqual([
+      ["0x11", "0x12"],
+      ["0x21", "0x22"],
+      ["0x24"],
+      ["0x31"],
+    ]);
+    const late = await stored(await index([before, after]));
+    t.expect(late.dangling).toEqual([]);
+    t.expect(late).toEqual(member);
+  });
+
   it("joins its earlier rows into the wallet's entries as live indexing would have, oldest first", async (t) => {
     const beforeOnly = await joinLate([beforeJoin]);
     t.expect(beforeOnly.entries.map(([, txs]) => txs)).toEqual([["0xa1"], ["0xc1"]]);
