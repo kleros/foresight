@@ -71,7 +71,9 @@ describe("A1 status pills draw an icon only for the done tone", () => {
 
     expect(pill.textContent).toBe(label);
     expect(svgs).toHaveLength(1);
-    expect(pathsOf(svgs[0])).toEqual(CHECK_PATHS);
+    const svg = svgs[0];
+    if (!svg) throw new Error('no svg');
+    expect(pathsOf(svg)).toEqual(CHECK_PATHS);
   });
 
   it("A1: for any label, attention and none pills have no svg and done pills have the check", () => {
