@@ -1,8 +1,10 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionOption } from "@/features/sessions/types";
+
+import type { OptionResult } from "@/utils/sessionResults";
 
 import { addresses } from "@/testing/fixtures";
 
@@ -26,7 +28,9 @@ const option: SessionOption = {
   blocks: [],
 };
 
-function renderResolved() {
+const LONG_RESULT = "1,000 thousand tonnes of CO2-equivalent or more";
+
+function renderResolved(result: OptionResult = { kind: "waiting" }) {
   render(
     <OptionCard
       option={option}
@@ -34,7 +38,7 @@ function renderResolved() {
       status="resolved"
       marketEstimate={50}
       isMarketPending={false}
-      result={{ kind: "waiting" }}
+      result={result}
     />,
   );
 }
@@ -48,11 +52,14 @@ describe("OptionCard title with a result label", () => {
     vi.useRealTimers();
   });
 
-  it("keeps the label on the name's line", () => {
-    renderResolved();
-    const label = screen.getByText("Waiting for result");
-    expect(label).toHaveClass("shrink-0", "whitespace-nowrap");
-    expect(label.parentElement).not.toHaveClass("flex-wrap");
+  it("gives the label the line beside a shortened name, and its own wrapping line when it does not fit", () => {
+    renderResolved({ kind: "final", text: LONG_RESULT, share: 1 });
+    const heading = screen.getByRole("heading", { level: 3, name: NAME });
+    const label = within(heading.parentElement ?? heading).getByText(`Result ${LONG_RESULT}`);
+    expect(label).not.toHaveClass("shrink-0");
+    expect(label).not.toHaveClass("whitespace-nowrap");
+    expect(label.parentElement).toHaveClass("flex-wrap");
+    expect(heading).toHaveClass("min-w-0", "grow", "basis-24", "max-w-max");
     expect(screen.getByTitle(NAME)).toHaveClass("truncate");
   });
 

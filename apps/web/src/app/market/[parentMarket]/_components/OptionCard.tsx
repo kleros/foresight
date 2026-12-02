@@ -198,10 +198,10 @@ function TitleRow({
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-      <div className="flex min-w-0 grow basis-40 items-center gap-x-3">
+      <div className="flex min-w-0 grow basis-40 flex-wrap items-center gap-x-3 gap-y-0.5">
         <h3
           className={clsx(
-            "flex min-w-0 items-center gap-2 text-left font-semibold",
+            "flex max-w-max min-w-0 grow basis-24 items-center gap-2 text-left font-semibold",
             isMuted ? "text-fs-text-secondary" : "text-fs-text-primary",
           )}
         >
@@ -214,9 +214,7 @@ function TitleRow({
             {option.name}
           </span>
         </h3>
-        {label ? (
-          <span className={clsx("shrink-0 text-sm whitespace-nowrap", label.className)}>{label.text}</span>
-        ) : null}
+        {label ? <span className={clsx("text-sm", label.className)}>{label.text}</span> : null}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 empty:hidden">
         {aside}
