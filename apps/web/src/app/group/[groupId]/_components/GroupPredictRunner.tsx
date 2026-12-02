@@ -377,7 +377,9 @@ export function GroupPredictRunner({
         tradeWallet={tradeWallet}
         slippage={recovered?.slippage ?? slippage}
         collateral={collateral}
-        {...(stop ? { moved: { moved: stop, held: movedStop?.held } } : {})}
+        {...(stop && movedStop
+          ? { moved: { moved: stop, held: movedStop.held, batchesDone: movedStop.batchesDone } }
+          : {})}
         onShown={onShown}
         onPriced={onPriced}
       />

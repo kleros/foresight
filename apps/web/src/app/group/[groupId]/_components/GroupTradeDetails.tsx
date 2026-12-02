@@ -73,6 +73,8 @@ export type PriceState = "pricing" | "ready" | "failed";
 export interface MovedShown {
   moved: MovedPlans;
   held: HeldTo | undefined;
+  /** Batches of this session that settled before the stop; only the first mints and swaps credits. */
+  batchesDone: number;
 }
 
 const quotedPlans = (plans: ShownPlans, quotes: ShownQuotes | undefined): ShownPlans =>
@@ -167,6 +169,7 @@ export function GroupTradeDetails({
   }, [isMoved]);
   const swap = moved ? (moved.moved.credits ?? moved.held?.credits) : credits.quote;
   const split = sliceSplit(slice, swap);
+  const laterBatch = (moved?.batchesDone ?? 0) > 0;
   const preview = usePricePreview({
     session: pick.detail,
     selected: listed ? toPriced(listed) : pick.selected,
@@ -194,11 +197,15 @@ export function GroupTradeDetails({
     <div ref={bodyRef}>
       <QuestionRule question={pick.detail.question} />
       <PredictSummary
-        selected={listed ?? pick.selected}
+        selected={
+          moved && laterBatch
+            ? (listed ?? pick.selected).filter((estimate) => estimate.scale.market.toLowerCase() in moved.moved.plans)
+            : (listed ?? pick.selected)
+        }
         preview={moved ? movedMoves(preview.moves, preview.held, pick.detail.options, moved) : preview.moves}
         collateral={collateral}
         mint={
-          split !== undefined && split > 0n
+          !laterBatch && split !== undefined && split > 0n
             ? {
                 amount: split,
                 noun: optionNounSingular(pick.detail.itemName),
@@ -207,7 +214,7 @@ export function GroupTradeDetails({
             : undefined
         }
         creditsSwap={
-          slice.credits > 0n && swap
+          !laterBatch && slice.credits > 0n && swap
             ? {
                 credits: slice.credits,
                 preview: swap,
