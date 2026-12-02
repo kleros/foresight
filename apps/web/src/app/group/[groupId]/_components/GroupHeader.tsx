@@ -102,7 +102,7 @@ export function GroupHeader({
           style={bannerStyle(heroUri)}
           role="presentation"
         />
-        <div className="flex flex-col gap-2.5 px-4 pt-5 pb-5 md:px-6">
+        <div className="flex flex-col gap-2.5 px-4 pt-7 pb-5 md:px-6">
           {status ? (
             <div>
               <StatusChip tone={statusChip[status].tone} label={statusChip[status].label} />

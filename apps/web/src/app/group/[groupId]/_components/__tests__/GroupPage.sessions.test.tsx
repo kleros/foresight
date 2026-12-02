@@ -887,7 +887,11 @@ describe("the group page's header card", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
     expect(within(header()).getAllByText("Every talk, priced by the crowd.")).toHaveLength(1);
-    expect(within(header()).getByRole("listitem", { name: (_, element) => element.textContent!.includes(questionOf("13")) })).toBeTruthy();
+    expect(
+      within(header()).getByRole("listitem", {
+        name: (_, element) => (element.textContent ?? "").includes(questionOf("13")),
+      }),
+    ).toBeTruthy();
     expect(within(header()).getByText("Covers day one.")).toBeTruthy();
     expect(within(header()).getByText("Covers day two.")).toBeTruthy();
   });
