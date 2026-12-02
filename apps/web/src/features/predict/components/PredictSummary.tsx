@@ -294,7 +294,10 @@ export function PredictSummary({
                   </span>
                 </p>
                 {creditsSwap.was ? (
-                  <p data-testid="credits-was" className="text-fs-tone-warning-text -mt-1 pb-1.5 pl-4 text-right">
+                  <p
+                    data-testid="credits-was"
+                    className="text-fs-tone-warning-text -mt-1 scroll-mb-10 pb-1.5 pl-4 text-right"
+                  >
                     {`Before: ${figure(creditsSwap.was.quoted, XDAI_DECIMALS, true, ["xDAI", "xDAI"])}`}
                   </p>
                 ) : null}
@@ -328,7 +331,10 @@ export function PredictSummary({
                       </span>
                     </div>
                     {move?.was ? (
-                      <p data-testid="market-was" className="text-fs-tone-warning-text -mt-1 mb-1 pl-4 text-right">
+                      <p
+                        data-testid="market-was"
+                        className="text-fs-tone-warning-text -mt-1 mb-1 scroll-mb-10 pl-4 text-right"
+                      >
                         {`Before: ${marketMove(estimate, move.was)}`}
                       </p>
                     ) : null}

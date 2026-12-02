@@ -706,6 +706,13 @@ describe("GroupPredictRunner at a moved stop", () => {
     expect(screen.getAllByTestId("trade-mint")).toHaveLength(1);
   });
 
+  it("keeps the changed figures it scrolls to clear of the popup's 40px bottom fade", async () => {
+    await stopAtMoved();
+
+    expect(screen.getByTestId("credits-was")).toHaveClass("scroll-mb-10");
+    expect(screen.getByTestId("market-was")).toHaveClass("scroll-mb-10");
+  });
+
   it("says what the confirmed split placed once the run completes", async () => {
     const { view, again } = await stopAtMoved();
     await userEvent.click(screen.getByRole("button", { name: "Confirm new prices" }));

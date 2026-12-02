@@ -73,4 +73,13 @@ describe("the group estimate CSV where two questions share their text", () => {
     expect(screen.getByText(/market 0xp1 .* is not a question on this page/)).toBeInTheDocument();
     expect(useEstimateStore.getState().estimates).toEqual({});
   });
+
+  it("lets a refusal that names a market address wrap inside the dialog", async () => {
+    useEstimateStore.setState({ estimates: { "0xp1": { "0xa1": 10 }, "0xp2": { "0xa2": 90 } } });
+    await exportThenLoad([first, second, third], [second, third]);
+
+    const refusal = screen.getByText(/market 0xp1 .* is not a question on this page/);
+    expect(refusal.tagName).toBe("SMALL");
+    expect(refusal.closest('[class*="[&_small]:[overflow-wrap:anywhere]"]')).not.toBeNull();
+  });
 });

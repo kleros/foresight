@@ -146,7 +146,7 @@ export function GroupEstimateCsv({ questions, noun, isDisabled }: GroupEstimateC
         />
 
         <FileUploader
-          className="w-full [&_small]:top-0 [&_small]:text-sm"
+          className="w-full [&_small]:top-0 [&_small]:text-sm [&_small]:[overflow-wrap:anywhere]"
           callback={(chosen) => {
             setError(undefined);
             setFile(chosen);
