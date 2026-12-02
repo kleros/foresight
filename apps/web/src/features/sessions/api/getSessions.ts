@@ -41,21 +41,22 @@ const SESSIONS = graphql(`
   }
 `);
 
-/** Which of these groups and ungrouped sessions have a pool holding liquidity, by the rule the status filter uses. */
-async function liquidIds(groupIds: string[], sessionIds: string[]) {
-  const [groups, sessions] = await Promise.all([
-    fetchGraphql(SESSION_GROUPS, { where: { ...ANY_POOL_LIQUID, group_id: { _in: groupIds } } }),
-    fetchGraphql(SESSIONS, {
-      limit: sessionIds.length,
-      offset: 0,
-      where: { ...ANY_POOL_LIQUID, id: { _in: sessionIds } },
-    }),
-  ]);
-  return {
-    groups: new Set(groups.SessionGroup.map((group) => group.id)),
-    sessions: new Set(sessions.Session.map((session) => session.id)),
-  };
+const LIQUID_SESSIONS = graphql(`
+  query LiquidSessions($where: Session_bool_exp!) {
+    Session(where: $where) {
+      id
+    }
+  }
+`);
+
+/** Which of these sessions have a pool holding liquidity, by the rule the status filter uses. */
+async function liquidIds(sessionIds: string[]) {
+  const { Session } = await fetchGraphql(LIQUID_SESSIONS, { where: { ...ANY_POOL_LIQUID, id: { _in: sessionIds } } });
+  return new Set(Session.map((session) => session.id));
 }
+
+/** How often, in ms, the listing is read again, so a card's badge follows its pools' liquidity. */
+const REREAD_MS = 30_000;
 
 /** A group lists as one card, before the ungrouped sessions, matching the filters where any of its members does. */
 export function useSessions({ page, filters }: { page: number; filters: SessionFilters }) {
@@ -79,19 +80,21 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
       const legacy = legacySessions(filters, boundary);
       const pageGroups = groups.slice(window.groupStart, window.groupEnd);
       const pageRows = rows.slice(0, window.sessionLimit);
-      const liquid = await liquidIds(
-        pageGroups.map((group) => group.id),
-        pageRows.map((row) => row.id),
-      ).catch(() => undefined);
+      const liquid = await liquidIds([
+        ...pageGroups.flatMap((group) => group.sessions.map((session) => session.id)),
+        ...pageRows.map((row) => row.id),
+      ]).catch(() => undefined);
       const sessions = [
         ...pageGroups.flatMap((group) => {
           const summary = toGroupSummary(group, IPFS_GATEWAY);
-          return summary ? [{ ...summary, hasLiquidity: liquid?.groups.has(group.id) }] : [];
+          if (!summary) return [];
+          const members = summary.members?.map((member) => ({ ...member, hasLiquidity: liquid?.has(member.id) }));
+          return [{ ...summary, members }];
         }),
         ...pageRows.map((row) => ({
           ...toSessionSummary(row, IPFS_GATEWAY),
           href: legacyAppHref(row.parentMarket),
-          hasLiquidity: liquid?.sessions.has(row.id),
+          hasLiquidity: liquid?.has(row.id),
         })),
       ];
       const groupedListed = groups
@@ -105,5 +108,6 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
       };
     },
     placeholderData: keepPreviousData,
+    refetchInterval: REREAD_MS,
   });
 }

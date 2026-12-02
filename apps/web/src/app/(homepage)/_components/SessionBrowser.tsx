@@ -22,26 +22,28 @@ import {
 
 import { sessionFactoryAddress } from "@/config/contracts";
 
+import type { ParentResolution } from "@/types/sessionResolution";
+
+function withResolution<T extends object>(session: T, parent: ParentResolution | Error | undefined) {
+  if (parent === undefined) return session;
+  if (parent instanceof Error) return { ...session, resolutionUnknown: true };
+  return { ...session, resolved: parent.resolved, invalid: parent.resolved && parent.invalid };
+}
+
 const plural = (count: number) => (count === 1 ? "session" : "sessions");
 
 export function SessionBrowser() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
 
-  const { data, isPending, isError, isPlaceholderData } = useSessions({ page, filters });
+  const { data, isPending, isLoadingError, isPlaceholderData } = useSessions({ page, filters });
 
   const listed = data?.sessions ?? [];
   const sessionFactory = sessionFactoryAddress();
-  const keys = listed.map((session) => sessionKey(session.id, sessionFactory));
-  const resolutions = useParentResolutions(keys);
-  const memberIds = listed.flatMap((session) => session.memberIds ?? []);
+  const resolutions = useParentResolutions(listed.map((session) => sessionKey(session.id, sessionFactory)));
+  const memberIds = listed.flatMap((session) => session.members?.map((member) => member.id) ?? []);
   const memberResolutions = useParentResolutions(memberIds.map((id) => sessionKey(id, sessionFactory)));
-  const resolvedMembers = new Set(
-    memberIds.filter((_, index) => {
-      const parent = memberResolutions[index];
-      return parent !== undefined && !(parent instanceof Error) && parent.resolved;
-    }),
-  );
+  const memberParents = new Map(memberIds.map((id, index) => [id, memberResolutions[index]]));
   const winnerNames = useWinnerNames(
     listed.map((session, index) => {
       const parent = resolutions[index];
@@ -51,17 +53,14 @@ export function SessionBrowser() {
     }),
   );
   const sessions = listed.map((session, index) => {
+    if (session.members) {
+      const members = session.members.map((member) => withResolution(member, memberParents.get(member.id)));
+      return { ...session, members, resolved: members.every((member) => member.resolved) };
+    }
     const parent = resolutions[index];
-    if (session.memberIds) return { ...session, resolved: session.memberIds.every((id) => resolvedMembers.has(id)) };
-    if (parent === undefined) return keys[index] ? { ...session, resolutionPending: true } : session;
-    return parent instanceof Error
-      ? { ...session, resolutionUnknown: true }
-      : {
-          ...session,
-          resolved: parent.resolved,
-          invalid: parent.resolved && parent.invalid,
-          winningOptionNames: winnerNames[index],
-        };
+    return parent && !(parent instanceof Error)
+      ? { ...withResolution(session, parent), winningOptionNames: winnerNames[index] }
+      : withResolution(session, parent);
   });
   const filtered = isFiltered(filters);
 
@@ -106,13 +105,13 @@ export function SessionBrowser() {
 
       {isPending ? <SessionGridSkeleton /> : null}
 
-      {isError ? (
+      {isLoadingError ? (
         <p className="type-body text-fs-text-secondary border-fs-border rounded-fs border p-13 text-center">
           Could not load sessions. Try again in a moment.
         </p>
       ) : null}
 
-      {!isPending && !isError && sessions.length > 0 ? (
+      {!isPending && !isLoadingError && sessions.length > 0 ? (
         <>
           <SessionGrid
             key={sessions.map((session) => session.id).join()}
@@ -127,7 +126,7 @@ export function SessionBrowser() {
         </>
       ) : null}
 
-      {!isPending && !isError && sessions.length === 0 ? (
+      {!isPending && !isLoadingError && sessions.length === 0 ? (
         <div className="border-fs-border bg-fs-surface rounded-fs border px-6 py-13 text-center">
           <div className="text-fs-text-primary text-base leading-5.5 font-semibold">{empty.title}</div>
           <p className="type-body text-fs-text-secondary pt-1.5">{empty.hint}</p>

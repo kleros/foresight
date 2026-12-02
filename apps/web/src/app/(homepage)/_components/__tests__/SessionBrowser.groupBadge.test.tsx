@@ -74,7 +74,8 @@ function renderGroup(openingTime: string, answers: Record<string, ParentResoluti
 }
 
 const badge = () =>
-  within(screen.getByRole("link", { name: /Devcon group/ })).getByText(/^(Trading|Closed|Resolved)$/).textContent;
+  within(screen.getByRole("link", { name: /Devcon group/ })).getByText(/^(Trading|Closed|Resolved|Status unknown)$/)
+    .textContent;
 
 const settled = (ids: string[]) =>
   waitFor(() => expect(resolutionMock.mock.calls.map(([, request]) => String(request.sessionId)).sort()).toEqual(ids));
@@ -101,12 +102,18 @@ describe("a group card's badge", () => {
     expect(badge()).toBe("Trading");
   });
 
-  it("is not Resolved when one member's read failed", async () => {
+  it("is Status unknown when one member resolved and the other's read failed", async () => {
     renderGroup(PAST, { "13": RESOLVED, "14": new Error("HTTP request failed") });
 
     await screen.findByRole("link", { name: /Devcon group/ }, { timeout: 4_000 });
+    await waitFor(() => expect(badge()).toBe("Status unknown"), { timeout: 4_000 });
+  });
+
+  it("is Closed when one member resolved and the other did not, with no pool liquid past the date", async () => {
+    renderGroup(PAST, { "13": RESOLVED });
+
+    await screen.findByRole("link", { name: /Devcon group/ }, { timeout: 4_000 });
     await settled(["13", "14"]);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(badge()).not.toBe("Resolved");
+    await waitFor(() => expect(badge()).toBe("Closed"), { timeout: 4_000 });
   });
 });

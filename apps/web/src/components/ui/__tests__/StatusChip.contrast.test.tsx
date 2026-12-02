@@ -13,3 +13,17 @@ describe("StatusChip label colour", () => {
     expect(screen.getByText("Label").style.color).toBe(color);
   });
 });
+
+describe("StatusChip icon", () => {
+  it("draws its tone's icon by default", () => {
+    render(<StatusChip tone="done" label="Label" />);
+
+    expect(screen.getByText("Label").querySelector(".fs-icon")).not.toBeNull();
+  });
+
+  it("draws no icon when asked for text only", () => {
+    render(<StatusChip tone="done" label="Label" icon={false} />);
+
+    expect(screen.getByText("Label").querySelector(".fs-icon")).toBeNull();
+  });
+});

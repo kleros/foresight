@@ -218,8 +218,6 @@ export interface SessionSummary extends SessionCore {
   winningOptionNames?: string[];
   /** True where the parent market's resolution could not be read. */
   resolutionUnknown?: boolean;
-  /** True while the parent market's resolution read has not answered. */
-  resolutionPending?: boolean;
   /** Whether any of the session's pools holds liquidity, as the indexer last read it; undefined where it was not read. */
   hasLiquidity?: boolean;
   /** Where trading stops at a fixed time rather than when the pools empty: the legacy deployments. */
@@ -228,6 +226,12 @@ export interface SessionSummary extends SessionCore {
   href?: string;
   /** A group's card, which names no deployer. */
   group?: boolean;
-  /** A group card's member session ids. */
-  memberIds?: string[];
+  /** A group card's member sessions, whose states give the card its own. */
+  members?: GroupCardMember[];
 }
+
+/** What a group card reads of one member session to tell its state. */
+export type GroupCardMember = Pick<
+  SessionSummary,
+  "id" | "closesAt" | "hasLiquidity" | "resolved" | "resolutionUnknown"
+>;

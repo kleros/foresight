@@ -36,7 +36,7 @@ export function toGroupSummary(group: GroupRow, gateway: string): SessionSummary
     keyword: [group.title, ...members.map((member) => member.keyword)].join(" ").toLowerCase(),
     href: paths.group.getHref(group.id),
     group: true,
-    memberIds: group.sessions.map((row) => row.id),
+    members: members.map(({ id, closesAt }) => ({ id, closesAt })),
   };
 }
 

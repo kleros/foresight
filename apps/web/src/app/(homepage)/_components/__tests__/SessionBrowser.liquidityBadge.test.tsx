@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import type { DocumentNode, OperationDefinitionNode } from "graphql";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
 import { SessionCard } from "@/features/sessions/components/SessionCard";
@@ -49,18 +49,17 @@ const GROUP_DRAINED = { id: "group-drained", title: "Drained group", sessions: [
 const queryName = (document: DocumentNode) =>
   document.definitions.find((d): d is OperationDefinitionNode => d.kind === "OperationDefinition")?.name?.value;
 
-/** Answers a liquidity read, which filters on pool liquidity, with only the liquid rows. */
-function indexer() {
-  graphqlMock.mockImplementation(async (document, variables) => {
-    const liquidityRead = JSON.stringify(variables).includes('"liquidity"');
-    if (queryName(document) === "SessionGroups")
-      return { SessionGroup: liquidityRead ? [GROUP_LIQUID] : [GROUP_LIQUID, GROUP_DRAINED] };
-    return { SessionCounter: [{ count: 2 }], Session: liquidityRead ? [LIQUID] : [LIQUID, DRAINED] };
+/** Answers the liquidity read with the sessions in `liquid`, and the listing with every row. */
+function indexer(liquid: () => string[] = () => ["11", "21"]) {
+  graphqlMock.mockImplementation(async (document) => {
+    if (queryName(document) === "LiquidSessions") return { Session: liquid().map((id) => ({ id })) };
+    if (queryName(document) === "SessionGroups") return { SessionGroup: [GROUP_LIQUID, GROUP_DRAINED] };
+    return { SessionCounter: [{ count: 2 }], Session: [LIQUID, DRAINED] };
   });
 }
 
 function badgeOf(name: RegExp) {
-  return within(screen.getByRole("link", { name })).getByText(/^(Trading|Closed|Resolved)$/).textContent;
+  return within(screen.getByRole("link", { name })).getByText(/^(Trading|Closed|Resolved|Status unknown)$/).textContent;
 }
 
 beforeEach(() => {
@@ -87,10 +86,69 @@ describe("the homepage badges a session past its date by its pools' liquidity", 
   });
 });
 
+describe("the homepage reads liquidity again while it stays open", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("turns a card from Trading to Closed once its pools drain", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let liquid = ["11", "21"];
+    indexer(() => liquid);
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <SessionBrowser />
+      </QueryClientProvider>,
+    );
+    await vi.waitFor(() => expect(badgeOf(/Liquid talks/)).toBe("Trading"), { timeout: 4_000 });
+    expect(badgeOf(/Liquid group/)).toBe("Trading");
+
+    liquid = [];
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    await vi.waitFor(() => expect(badgeOf(/Liquid talks/)).toBe("Closed"), { timeout: 4_000 });
+    expect(badgeOf(/Liquid group/)).toBe("Closed");
+  });
+
+  it("keeps the cards when a later read of the listing fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    indexer();
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <SessionBrowser />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Liquid talks", undefined, { timeout: 4_000 });
+
+    const before = graphqlMock.mock.calls.length;
+    graphqlMock.mockRejectedValue(new Error("indexer timed out"));
+    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(graphqlMock.mock.calls.length).toBeGreaterThanOrEqual(before + 3);
+
+    expect(screen.getByText("Liquid talks")).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load sessions/)).toBeNull();
+  });
+});
+
+describe("a card whose resolution read has not answered", () => {
+  it("is badged by its date and liquidity", async () => {
+    resolutionMock.mockReturnValue(new Promise(() => {}));
+    indexer();
+    render(
+      <QueryClientProvider client={makeQueryClient()}>
+        <SessionBrowser />
+      </QueryClientProvider>,
+    );
+
+    await vi.waitFor(() => expect(badgeOf(/Liquid talks/)).toBe("Trading"), { timeout: 4_000 });
+    expect(badgeOf(/Drained talks/)).toBe("Closed");
+    expect(badgeOf(/Drained group/)).toBe("Closed");
+  });
+});
+
 describe("a failed liquidity read", () => {
-  it("keeps the listed cards and badges them as Trading", async () => {
-    graphqlMock.mockImplementation(async (document, variables) => {
-      if (JSON.stringify(variables).includes('"liquidity"')) throw new Error("indexer timed out");
+  it("keeps the listed cards and shows the unknown chip on those past their date", async () => {
+    graphqlMock.mockImplementation(async (document) => {
+      if (queryName(document) === "LiquidSessions") throw new Error("indexer timed out");
       if (queryName(document) === "SessionGroups") return { SessionGroup: [GROUP_DRAINED] };
       return { SessionCounter: [{ count: 1 }], Session: [DRAINED] };
     });
@@ -101,8 +159,8 @@ describe("a failed liquidity read", () => {
     );
 
     await screen.findByText("Drained talks", undefined, { timeout: 4_000 });
-    await vi.waitFor(() => expect(badgeOf(/Drained talks/)).toBe("Trading"), { timeout: 4_000 });
-    expect(badgeOf(/Drained group/)).toBe("Trading");
+    await vi.waitFor(() => expect(badgeOf(/Drained talks/)).toBe("Status unknown"), { timeout: 4_000 });
+    expect(badgeOf(/Drained group/)).toBe("Status unknown");
     expect(screen.queryByText(/Could not load sessions/)).toBeNull();
   });
 });

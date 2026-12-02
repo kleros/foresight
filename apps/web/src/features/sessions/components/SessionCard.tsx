@@ -12,25 +12,32 @@ import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 
 import { paths } from "@/config/paths";
 
-import type { SessionStatus, SessionSummary } from "../types";
+import type { GroupCardMember, SessionStatus, SessionSummary } from "../types";
 import { SessionStat } from "./SessionStat";
 import { bannerStyle } from "../utils/bannerStyle";
+import { groupStatus } from "../utils/sessionGroup";
 import { statusChip } from "../utils/statusChip";
-import { resolutionOpened, sessionStatus } from "../utils/toSessionDetail";
+import { resolutionOpened } from "../utils/toSessionDetail";
 
-function cardStatus(session: SessionSummary, now: Date): SessionStatus | null {
-  if (session.resolutionPending) return null;
+/** A pending resolution read badges by date and liquidity; a failed read of either is unknown, never a guessed state. */
+function listedStatus(session: GroupCardMember & Pick<SessionSummary, "tradingEndsAt">, now: Date): SessionStatus {
   if (session.resolutionUnknown) return "unknown";
-  const { resolved = false, tradingEndsAt } = session;
-  if (!resolved && tradingEndsAt) return tradingEndsAt.getTime() <= now.getTime() ? "closed" : "trading";
-  return sessionStatus({ setupComplete: true, closesAt: session.closesAt }, now, session.hasLiquidity, { resolved });
+  if (session.resolved) return "resolved";
+  if (session.tradingEndsAt) return session.tradingEndsAt.getTime() <= now.getTime() ? "closed" : "trading";
+  if (!resolutionOpened(session.closesAt, now)) return "trading";
+  if (session.hasLiquidity === undefined) return "unknown";
+  return session.hasLiquidity ? "trading" : "closed";
+}
+
+function cardStatus(session: SessionSummary, now: Date): SessionStatus {
+  const members = session.members?.map((member) => listedStatus(member, now)) ?? [];
+  return groupStatus(members) ?? listedStatus(session, now);
 }
 
 export function SessionCard({ session }: { session: SessionSummary }) {
   const { closesAt, resolved } = session;
   const now = new Date();
-  const status = cardStatus(session, now);
-  const chip = status && statusChip[status];
+  const chip = statusChip[cardStatus(session, now)];
   const winners = resolved && session.winningOptionNames?.length ? session.winningOptionNames.join(", ") : null;
   const { invalid } = session;
 
@@ -38,11 +45,9 @@ export function SessionCard({ session }: { session: SessionSummary }) {
     <Link className="fs-session-card" href={session.href ?? paths.market.getHref(session.parentMarket)}>
       <div className="fs-session-card__inner border-gradient-purple-blue">
         <div className="fs-session-card__banner" style={bannerStyle(session.heroUri)}>
-          {chip ? (
-            <span className="fs-session-card__status">
-              <StatusChip tone={chip.tone} label={chip.label} />
-            </span>
-          ) : null}
+          <span className="fs-session-card__status">
+            <StatusChip tone={chip.tone} label={chip.label} icon={false} />
+          </span>
         </div>
 
         <div className="fs-session-card__body">

@@ -8,7 +8,15 @@ const TONES = {
 
 export type StatusTone = keyof typeof TONES;
 
-export function StatusChip({ tone, label }: { tone: StatusTone; label: string }) {
+export function StatusChip({
+  tone,
+  label,
+  icon: withIcon = true,
+}: {
+  tone: StatusTone;
+  label: string;
+  icon?: boolean;
+}) {
   const { tone: token, text, icon } = TONES[tone];
   return (
     <span
@@ -19,7 +27,7 @@ export function StatusChip({ tone, label }: { tone: StatusTone; label: string })
         borderColor: `var(--fs-tone-${token})`,
       }}
     >
-      <ForesightIcon name={icon} size={12} />
+      {withIcon ? <ForesightIcon name={icon} size={12} /> : null}
       {label}
     </span>
   );
