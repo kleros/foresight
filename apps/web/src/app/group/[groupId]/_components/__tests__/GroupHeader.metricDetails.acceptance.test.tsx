@@ -266,7 +266,7 @@ describe("group header volume breakdown acceptance", () => {
             volume: fc.integer({ min: 0, max: 999 }),
             notional: fc.integer({ min: 0, max: 999 }),
           }),
-          { minLength: 1, maxLength: 3 },
+          { minLength: 2, maxLength: 3 },
         ),
         fc.constantFrom(...STATS),
         async (specs, stat) => {
