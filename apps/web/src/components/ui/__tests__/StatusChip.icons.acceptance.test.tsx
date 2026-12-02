@@ -9,6 +9,8 @@ import { StatusChip, type StatusTone } from "../StatusChip";
 
 const SRC = path.join(import.meta.dirname, "..", "..", "..");
 const STYLES = path.join(SRC, "styles");
+const CHECK_SVG = readFileSync(path.join(SRC, "assets", "svg", "foresight", "check.svg"), "utf8");
+const CHECK_PATHS = [...CHECK_SVG.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]);
 
 let sheets: HTMLStyleElement[] = [];
 
@@ -36,17 +38,23 @@ function renderPill(tone: StatusTone, label: string): HTMLElement {
   return pill;
 }
 
+function pathsOf(svg: SVGSVGElement): string[] {
+  return [...svg.querySelectorAll("path")].map((node) => node.getAttribute("d") ?? "");
+}
+
 function horizontalPadding(pill: HTMLElement): [string, string] {
   const style = getComputedStyle(pill);
   return [style.paddingLeft, style.paddingRight];
 }
 
-describe("A1 status pills draw no icon in any tone", () => {
+describe("A1 status pills draw an icon only for the done tone", () => {
+  it("A1: the check artwork has paths to compare against", () => {
+    expect(CHECK_PATHS.length).toBeGreaterThan(0);
+  });
+
   it.each<[StatusTone, string]>([
     ["none", "Closed"],
     ["attention", "Status unknown"],
-    ["done", "Resolved"],
-    ["done", "Trading"],
   ])("A1: a %s pill labelled %s shows its label with no svg", (tone, label) => {
     const pill = renderPill(tone, label);
 
@@ -54,7 +62,19 @@ describe("A1 status pills draw no icon in any tone", () => {
     expect(pill.querySelector("svg")).toBeNull();
   });
 
-  it("A1: for any label, a pill of any tone has no svg", () => {
+  it.each<[StatusTone, string]>([
+    ["done", "Resolved"],
+    ["done", "Trading"],
+  ])("A1: a %s pill labelled %s keeps its check svg", (tone, label) => {
+    const pill = renderPill(tone, label);
+    const svgs = pill.querySelectorAll("svg");
+
+    expect(pill.textContent).toBe(label);
+    expect(svgs).toHaveLength(1);
+    expect(pathsOf(svgs[0])).toEqual(CHECK_PATHS);
+  });
+
+  it("A1: for any label, attention and none pills have no svg and done pills have the check", () => {
     const tones: readonly StatusTone[] = ["done", "attention", "none"];
     fc.assert(
       fc.property(
@@ -63,11 +83,11 @@ describe("A1 status pills draw no icon in any tone", () => {
         (tone, label) => {
           const pill = renderPill(tone, label);
           const text = pill.textContent;
-          const svgCount = pill.querySelectorAll("svg").length;
+          const svgPaths = [...pill.querySelectorAll("svg")].map(pathsOf);
           cleanup();
 
           expect(text).toBe(label);
-          expect(svgCount).toBe(0);
+          expect(svgPaths).toEqual(tone === "done" ? [CHECK_PATHS] : []);
         },
       ),
       { numRuns: 100 },

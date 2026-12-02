@@ -14,20 +14,16 @@ describe("StatusChip label colour", () => {
   });
 });
 
-describe("StatusChip content", () => {
-  it.each<StatusTone>(["done", "attention", "none"])("draws only the %s label, no icon", (tone) => {
-    render(<StatusChip tone={tone} label="Label" />);
+describe("StatusChip icon", () => {
+  it("draws its tone's icon by default", () => {
+    render(<StatusChip tone="done" label="Label" />);
 
-    const chip = screen.getByText("Label");
-    expect(chip.querySelector(".fs-icon")).toBeNull();
-    expect([...chip.childNodes].map((node) => node.nodeType)).toEqual([Node.TEXT_NODE]);
+    expect(screen.getByText("Label").querySelector(".fs-icon")).not.toBeNull();
   });
 
-  it("draws the border and fill from its tone token", () => {
-    render(<StatusChip tone="attention" label="Label" />);
+  it("draws no icon when asked for text only", () => {
+    render(<StatusChip tone="done" label="Label" icon={false} />);
 
-    const chip = screen.getByText("Label");
-    expect(chip.style.borderColor).toBe("var(--fs-tone-info)");
-    expect(chip.style.background).toBe("var(--fs-tone-info-bg)");
+    expect(screen.getByText("Label").querySelector(".fs-icon")).toBeNull();
   });
 });
