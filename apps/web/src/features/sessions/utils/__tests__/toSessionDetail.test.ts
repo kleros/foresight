@@ -256,22 +256,19 @@ describe("sessionStatus after the parent market resolves", () => {
       ["before", undefined, -1],
       ["after", true, 86_400_000],
       ["after", undefined, 86_400_000],
-    ] as const)(
-      "is neither Resolved nor Trading %s the resolution date, liquidity %s",
-      async (_, liquid, offset) => {
-        const failure = await failedRead();
+    ] as const)("is neither Resolved nor Trading %s the resolution date, liquidity %s", async (_, liquid, offset) => {
+      const failure = await failedRead();
 
-        const status = sessionStatus(
-          { setupComplete: true, closesAt: at },
-          new Date(at.getTime() + offset),
-          liquid,
-          failure,
-        );
+      const status = sessionStatus(
+        { setupComplete: true, closesAt: at },
+        new Date(at.getTime() + offset),
+        liquid,
+        failure,
+      );
 
-        expect(status).not.toBe("resolved");
-        expect(status).not.toBe("trading");
-      },
-    );
+      expect(status).not.toBe("resolved");
+      expect(status).not.toBe("trading");
+    });
 
     it("is neither Resolved nor Trading for any date, clock or liquidity read", async () => {
       const failure = await failedRead();

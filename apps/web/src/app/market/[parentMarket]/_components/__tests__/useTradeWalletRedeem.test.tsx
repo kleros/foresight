@@ -132,7 +132,10 @@ describe("the redeem list", () => {
   it("is read again every 30 s while a held option waits for its result, and no more once none waits", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     const waiting = planFor({
-      resolution: { ...TWO_WINNERS, children: { 0: valuedChild(0, 42n), 1: unresolvedChild(1), 2: unresolvedChild(2) } },
+      resolution: {
+        ...TWO_WINNERS,
+        children: { 0: valuedChild(0, 42n), 1: unresolvedChild(1), 2: unresolvedChild(2) },
+      },
     });
     expect(waiting.waiting).toEqual([1]);
     fetchMock.mockResolvedValueOnce(waiting).mockResolvedValue(planFor());
@@ -176,7 +179,12 @@ describe("a redeem run", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(sendMock).toHaveBeenCalledTimes(1);
-    expect(sendMock.mock.calls[0]![1]).toEqual({ account: OWNER, chainId: 100, to: shown.tx!.to, data: shown.tx!.data });
+    expect(sendMock.mock.calls[0]![1]).toEqual({
+      account: OWNER,
+      chainId: 100,
+      to: shown.tx!.to,
+      data: shown.tx!.data,
+    });
     expect(readMock.mock.calls[0]![1]).toEqual({ chainId: 100, owner: OWNER, ...SESSION });
     expect(result.current.run.isPending).toBe(true);
 
@@ -203,7 +211,9 @@ describe("a redeem run", () => {
 
   it("sends nothing when a fresh read pays differently for the same calls", async () => {
     const { result, shown } = await shownList();
-    const repriced = planFor({ resolution: { ...TWO_WINNERS, children: { ...TWO_WINNERS.children, 0: valuedChild(0, 50n) } } });
+    const repriced = planFor({
+      resolution: { ...TWO_WINNERS, children: { ...TWO_WINNERS.children, 0: valuedChild(0, 50n) } },
+    });
     expect(repriced.tx!.data).toBe(shown.tx!.data);
     expect(repriced.payout).not.toBe(shown.payout);
     readMock.mockResolvedValue({ plan: repriced, scope: SCOPE });

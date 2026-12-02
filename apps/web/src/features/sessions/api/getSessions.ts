@@ -9,7 +9,7 @@ import { graphql } from "@/lib/graphql/generated";
 import { IPFS_GATEWAY } from "@/config/ipfs";
 
 import { SESSION_GROUPS } from "./sessionGroupsQuery";
-import { LISTED_PARENT_MARKETS, legacySessions } from "../utils/curatedListing";
+import { LISTED_PARENT_MARKETS, legacyAppHref, legacySessions } from "../utils/curatedListing";
 import { listingWindow, toGroupSummary } from "../utils/groupListing";
 import { boundarySeconds, sessionWhere, type SessionFilters } from "../utils/listing";
 import { toSessionSummary } from "../utils/toSessionSummary";
@@ -65,7 +65,10 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
         ...groups
           .slice(window.groupStart, window.groupEnd)
           .flatMap((group) => toGroupSummary(group, IPFS_GATEWAY) ?? []),
-        ...rows.slice(0, window.sessionLimit).map((row) => toSessionSummary(row, IPFS_GATEWAY)),
+        ...rows.slice(0, window.sessionLimit).map((row) => ({
+          ...toSessionSummary(row, IPFS_GATEWAY),
+          href: legacyAppHref(row.parentMarket),
+        })),
       ];
       const groupedListed = groups
         .flatMap((group) => group.sessions)
