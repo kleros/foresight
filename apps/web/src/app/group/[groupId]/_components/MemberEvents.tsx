@@ -16,7 +16,7 @@ import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
 import { useSessionLedger } from "@/features/sessions/api/getSessionLedger";
 import { useSessionStats } from "@/features/sessions/api/getSessionStats";
 import { useRenderAtClose } from "@/features/sessions/hooks/useRenderAtClose";
-import type { SessionChartData, SessionDetail, SessionStatus } from "@/features/sessions/types";
+import type { SessionChartData, SessionDetail, SessionOption, SessionStatus } from "@/features/sessions/types";
 import { estimatesAt } from "@/features/sessions/utils/estimatesAt";
 import { latestEstimates } from "@/features/sessions/utils/latestEstimates";
 import { optionNoun } from "@/features/sessions/utils/optionNoun";
@@ -26,7 +26,7 @@ import { resolutionOpened, sessionStatus } from "@/features/sessions/utils/toSes
 
 import { StatusChip } from "@/components/ui/StatusChip";
 
-import { sessionResults } from "@/utils/sessionResults";
+import { sessionResults, type SessionResults } from "@/utils/sessionResults";
 
 import { executorAddress } from "@/lib/trade-executor/executor";
 
@@ -58,6 +58,8 @@ export interface MemberRead {
   hasLiquidity: boolean | undefined;
   /** The parent resolved INVALID, so its outcome tokens pay a refund. */
   parentInvalid: boolean;
+  /** Each option's result once the parent resolved; undefined until then. */
+  results?: SessionResults<SessionOption>;
 }
 
 export type ReportRead = (memberId: string, read: MemberRead) => void;
@@ -139,6 +141,7 @@ export function MemberEvents({
       marketUnknown: chart.isPending || chart.isError,
       hasLiquidity,
       parentInvalid,
+      results,
     }),
   );
 

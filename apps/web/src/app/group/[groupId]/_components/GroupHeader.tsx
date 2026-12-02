@@ -4,9 +4,10 @@ import type { ReactNode } from "react";
 
 import clsx from "clsx";
 
+import { AnswerChip, answerText } from "@/features/sessions/components/AnswerChip";
 import { approxCollateral } from "@/features/sessions/components/SessionMetricDialog";
 import { SessionStat } from "@/features/sessions/components/SessionStat";
-import type { SessionDetail, SessionStatus } from "@/features/sessions/types";
+import type { SessionDetail, SessionOption, SessionStatus } from "@/features/sessions/types";
 import { bannerStyle } from "@/features/sessions/utils/bannerStyle";
 import { optionNoun } from "@/features/sessions/utils/optionNoun";
 import { statusChip } from "@/features/sessions/utils/statusChip";
@@ -21,6 +22,7 @@ import VolumeIcon from "@/assets/svg/tag-category.svg";
 
 import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 import { formatEstimate } from "@/utils/formatEstimate";
+import type { SessionResults } from "@/utils/sessionResults";
 
 import { splitDescriptions } from "./descriptions";
 import type { GroupTotals, TotalsPart } from "./memberFigures";
@@ -32,6 +34,8 @@ export function GroupHeader({
   members,
   memberCount,
   totals,
+  results = {},
+  colors = {},
   redeem,
 }: {
   /** Undefined until the members it falls back on are read. */
@@ -41,6 +45,10 @@ export function GroupHeader({
   members: readonly SessionDetail[];
   memberCount: number;
   totals: GroupTotals;
+  /** Each resolved member's results, keyed by session id. */
+  results?: Readonly<Record<string, SessionResults<SessionOption> | undefined>>;
+  /** The group's colour for each event, keyed by lowercase market. */
+  colors?: Readonly<Record<string, string>>;
   /** The group's Redeem control, which renders nothing until a member resolves. */
   redeem?: ReactNode;
 }) {
@@ -55,7 +63,16 @@ export function GroupHeader({
   const asked = allRead
     ? members.flatMap((member, index) =>
         members.findIndex((each) => each.question === member.question) === index
-          ? [{ question: member.question, own: description.own[index] ?? null }]
+          ? [
+              {
+                question: member.question,
+                own: description.own[index] ?? null,
+                answers: members.flatMap((each) => {
+                  const read = each.question === member.question ? results[each.id] : undefined;
+                  return read ? [{ id: each.id, read }] : [];
+                }),
+              },
+            ]
           : [],
       )
     : [];
@@ -115,7 +132,7 @@ export function GroupHeader({
           ) : null}
           {asked.length > 0 ? (
             <ol className="divide-fs-border flex flex-col divide-y">
-              {asked.map(({ question, own }, index) => (
+              {asked.map(({ question, own, answers }, index) => (
                 <li key={question} className="flex gap-3 py-3 first:pt-1 last:pb-1">
                   <span
                     aria-hidden
@@ -126,6 +143,9 @@ export function GroupHeader({
                   <div className="flex min-w-0 flex-col gap-1">
                     <p className="text-fs-text-primary text-lg font-semibold text-pretty wrap-break-word">{question}</p>
                     {own ? <p className="text-fs-text-secondary text-sm leading-relaxed">{own}</p> : null}
+                    {answers.map(({ id, read }) => (
+                      <Answers key={id} results={read} colors={colors} />
+                    ))}
                   </div>
                 </li>
               ))}
@@ -138,6 +158,36 @@ export function GroupHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+/** A member's results under its question: each winner's answer chip, or the Invalid pill and its payouts. */
+function Answers({
+  results,
+  colors,
+}: {
+  results: SessionResults<SessionOption>;
+  colors: Readonly<Record<string, string>>;
+}) {
+  const items = results.winners.flatMap((option) => {
+    const answer = answerText(results.options[option.market.toLowerCase()]);
+    return answer ? [{ option, answer }] : [];
+  });
+  if (results.invalidPayouts === null && items.length === 0) return null;
+  return (
+    <ul aria-label="Results" className="flex flex-wrap items-center gap-1.5 pt-1">
+      {results.invalidPayouts !== null ? (
+        <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <StatusChip tone="attention" label="Invalid" />
+          <span className="type-caption text-fs-text-secondary">{results.invalidPayouts}</span>
+        </li>
+      ) : null}
+      {items.map(({ option, answer }) => (
+        <li key={option.market} className="flex min-w-0">
+          <AnswerChip name={option.name} answer={answer} color={colors[option.market.toLowerCase()] ?? option.color} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

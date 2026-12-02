@@ -50,8 +50,13 @@ const sameRead = (a: MemberRead | undefined, b: MemberRead) =>
   a.marketUnknown === b.marketUnknown &&
   a.hasLiquidity === b.hasLiquidity &&
   a.parentInvalid === b.parentInvalid &&
+  resultsKey(a.results) === resultsKey(b.results) &&
   JSON.stringify(a.marketEstimates) === JSON.stringify(b.marketEstimates) &&
   figuresKey(a.figures) === figuresKey(b.figures);
+
+/** The parent's payouts and each option's result; the winners follow from them and the detail. */
+const resultsKey = (results: MemberRead["results"]) =>
+  results ? JSON.stringify([results.invalidPayouts, results.options]) : "";
 
 /** @param groupId the indexer's group id; null where the address named none. */
 export function GroupPage({ groupId }: { groupId: string | null }) {
@@ -111,6 +116,10 @@ export function GroupPage({ groupId }: { groupId: string | null }) {
         members={details}
         memberCount={members.length}
         totals={totals}
+        results={Object.fromEntries(
+          memberReads.flatMap((read) => (read?.detail ? [[read.detail.id, read.results]] : [])),
+        )}
+        colors={colors}
         redeem={
           <GroupRedeemPopup
             indexerBehind={indexerBehind !== false}
