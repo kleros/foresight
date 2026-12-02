@@ -37,6 +37,7 @@ type Page = "session" | "group";
 
 const PAGES: readonly Page[] = ["session", "group"];
 
+// The group page fills the title row's aside and the panel's details; the session page leaves both empty.
 const PAGE_SLOTS: Record<Page, { aside?: ReactNode; details?: ReactNode }> = {
   session: {},
   group: {
@@ -45,6 +46,7 @@ const PAGE_SLOTS: Record<Page, { aside?: ReactNode; details?: ReactNode }> = {
   },
 };
 
+// Classes and attributes that keep text out of what a sighted reader sees in full.
 const NOT_SHOWN_IN_FULL = '[hidden], [aria-hidden="true"], .sr-only, .hidden, .invisible, .truncate, [class*="line-clamp"]';
 
 function renderRow(name: string, page: Page) {

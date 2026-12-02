@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import clsx from "clsx";
 
@@ -114,9 +114,7 @@ export function OptionCard({
     >
       {(isOpen) => (
         <div className="flex w-full flex-col gap-4">
-          {isOpen ? (
-            <p className="type-caption text-fs-text-primary font-semibold wrap-break-word">{option.name}</p>
-          ) : null}
+          <PanelName name={option.name} isOpen={isOpen} />
           {result?.kind === "invalid" && result.payouts ? (
             <p className="type-caption text-fs-text-secondary">{result.payouts}</p>
           ) : null}
@@ -167,6 +165,21 @@ export function OptionCard({
   );
 }
 
+const CLOSE_TRANSITION_MS = 350;
+
+function PanelName({ name, isOpen }: { name: string; isOpen: boolean }) {
+  const [isMounted, setIsMounted] = useState(isOpen);
+  if (isOpen && !isMounted) setIsMounted(true);
+
+  useEffect(() => {
+    if (isOpen) return;
+    const timer = setTimeout(() => setIsMounted(false), CLOSE_TRANSITION_MS);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  return isMounted ? <p className="type-caption text-fs-text-primary font-semibold wrap-break-word">{name}</p> : null;
+}
+
 function TitleRow({
   option,
   isSet,
@@ -184,9 +197,9 @@ function TitleRow({
   isMuted: boolean;
 }) {
   return (
-    // the name holds 10rem before the label or the P&L gives way, so on a narrow card they drop under it
+    // the name and its result label share one line; the P&L drops under them when the card is narrow
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-      <div className="flex min-w-0 grow basis-40 flex-wrap items-center gap-x-3 gap-y-0.5">
+      <div className="flex min-w-0 grow basis-40 items-center gap-x-3">
         <h3
           className={clsx(
             "flex min-w-0 items-center gap-2 text-left font-semibold",
@@ -202,7 +215,9 @@ function TitleRow({
             {option.name}
           </span>
         </h3>
-        {label ? <span className={clsx("text-sm", label.className)}>{label.text}</span> : null}
+        {label ? (
+          <span className={clsx("shrink-0 text-sm whitespace-nowrap", label.className)}>{label.text}</span>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 empty:hidden">
         {aside}
