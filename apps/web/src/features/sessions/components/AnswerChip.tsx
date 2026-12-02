@@ -1,6 +1,8 @@
 import { getReadableTextColor } from "@/utils/branchColor";
 import type { OptionResult } from "@/utils/sessionResults";
 
+import { shortenName } from "../utils/chartDisplay";
+
 /** What a winner's chip states as its answer; null while its read is out. */
 export function answerText(result: OptionResult | undefined): string | null {
   switch (result?.kind) {
@@ -31,7 +33,7 @@ export function AnswerChip({ name, answer, color }: { name: string; answer: stri
         className="size-2 flex-none rounded-full border"
         style={{ backgroundColor: color, borderColor: text }}
       />
-      <span className="min-w-0 max-w-max grow basis-0 truncate">{`${name} |`}</span>
+      <span className="min-w-0 max-w-max grow basis-0 truncate">{`${shortenName(name)} |`}</span>
       <span className="min-w-0 font-semibold wrap-anywhere tabular-nums">{answer}</span>
     </span>
   );
