@@ -71,7 +71,6 @@ function PoolLine({
 }
 
 /**
- * A popup breaking a header stat down, with its title and close button over `children`.
  * Non-modal, so the page stays in the accessibility tree; Escape, the close button or a press outside closes it.
  */
 export function MetricPopup({
