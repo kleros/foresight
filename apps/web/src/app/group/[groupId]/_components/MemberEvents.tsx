@@ -15,6 +15,7 @@ import { useSessionChart } from "@/features/sessions/api/getSessionChart";
 import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
 import { useSessionLedger } from "@/features/sessions/api/getSessionLedger";
 import { useSessionStats } from "@/features/sessions/api/getSessionStats";
+import { AnswerChip, answerText } from "@/features/sessions/components/AnswerChip";
 import { useRenderAtClose } from "@/features/sessions/hooks/useRenderAtClose";
 import type { SessionChartData, SessionDetail, SessionOption, SessionStatus } from "@/features/sessions/types";
 import { estimatesAt } from "@/features/sessions/utils/estimatesAt";
@@ -179,6 +180,11 @@ export function MemberEvents({
     return eb - ea;
   });
   const closed = status === "closed" || status === "resolved";
+  const answers =
+    results?.winners.flatMap((option) => {
+      const answer = answerText(results.options[option.market.toLowerCase()]);
+      return answer ? [{ option, answer }] : [];
+    }) ?? [];
 
   return (
     <section aria-label={detail.question} className="flex flex-col gap-3 not-first:mt-6">
@@ -197,6 +203,19 @@ export function MemberEvents({
           Trade wallet &amp; liquidity
         </Link>
       </div>
+      {answers.length > 0 ? (
+        <ul aria-label={`${detail.question}: results`} className="flex flex-wrap items-center gap-1.5">
+          {answers.map(({ option, answer }) => (
+            <li key={option.market} className="flex max-w-full min-w-0">
+              <AnswerChip
+                name={option.name}
+                answer={answer}
+                color={colors[option.market.toLowerCase()] ?? option.color}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {pricesFailed ? (
         <p className="text-fs-text-secondary text-sm">Could not read the decision prices for this question.</p>
       ) : null}

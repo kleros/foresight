@@ -6,6 +6,7 @@ import { gnosis } from "viem/chains";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionGroup } from "@/features/sessions/api/getSessionGroup";
+import { AnswerChip } from "@/features/sessions/components/AnswerChip";
 import type { SessionDetail } from "@/features/sessions/types";
 import { groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
 import { groupColors } from "@/features/sessions/utils/sessionGroup";
@@ -145,6 +146,14 @@ const itemOf = (question: string) => {
     .find((item) => item.textContent!.includes(question))!;
 };
 
+/** The component that renders `element` as its root. */
+const renderedBy = (element: Element): unknown => {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactFiber$"));
+  const fiber: unknown = key ? Reflect.get(element, key) : undefined;
+  const owner: unknown = typeof fiber === "object" && fiber !== null ? Reflect.get(fiber, "return") : undefined;
+  return typeof owner === "object" && owner !== null ? Reflect.get(owner, "type") : undefined;
+};
+
 afterEach(cleanup);
 
 describe("group card answers", () => {
@@ -174,7 +183,7 @@ describe("group card answers", () => {
     const recolored = colors[two.options[1]!.market.toLowerCase()]!;
     expect(recolored).not.toBe(shared);
 
-    const chip = within(itemOf(questionOf("2"))).getByText("Event 2.1").parentElement!;
+    const chip = within(itemOf(questionOf("2"))).getByText("Event 2.1 |").parentElement!;
     const probe = document.createElement("span");
     probe.style.backgroundColor = recolored;
     expect(chip.style.backgroundColor).toBe(probe.style.backgroundColor);
@@ -206,11 +215,29 @@ describe("group card answers", () => {
     ]);
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
 
-    const name = within(itemOf(questionOf("1"))).getByText("Event 1.0");
+    const name = within(itemOf(questionOf("1"))).getByText("Event 1.0 |");
     const chip = name.parentElement!;
     const answer = within(chip).getByText("40");
     expect(chip).toHaveAttribute("title", "Event 1.0 | 40");
     expect(name).toHaveClass("truncate");
     expect(answer).not.toHaveClass("truncate");
+  });
+
+  it("lists a resolved question's winners under its row heading in the card's chip, a trading one none", () => {
+    const one = detailOf("1", 3);
+    const two = detailOf("2", 2);
+    setGroup([
+      { detail: one, parent: resolvedTo(3, [1, 2]), children: { 1: childAt(one, 1, 7), 2: childAt(one, 2, 4) } },
+      { detail: two, parent: { resolved: false }, children: {} },
+    ]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const row = screen.getByRole("list", { name: `${questionOf("1")}: results` });
+    expect(row.textContent).toMatch(/Event 1\.1\s*\|\s*7(?!\d)/);
+    expect(row.textContent).toMatch(/Event 1\.2\s*\|\s*4(?!\d)/);
+    expect(screen.queryByRole("list", { name: `${questionOf("2")}: results` })).toBeNull();
+    for (const scope of [row, itemOf(questionOf("1"))]) {
+      expect(renderedBy(within(scope).getByText("Event 1.1 |").parentElement!)).toBe(AnswerChip);
+    }
   });
 });
