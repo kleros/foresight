@@ -114,3 +114,28 @@ describe("the group estimate CSV where a generated cell reads as another questio
     expect(csvQuestionLabels(questionsNaming(["Alice", "Alice", "Alice"]))[2]).toBe(`Q (${A})`);
   });
 });
+
+describe("the group estimate CSV where a cell needs a second market to stand apart", () => {
+  const [A, B, C, D] = [1, 2, 3, 4].map((n) => `0x${String(n).padStart(40, "0")}`) as [string, string, string, string];
+  const roundTrip = (texts: [string, string, string, string]) => {
+    const questions: CsvQuestion[] = [A, B, C, D].map((parentMarket, index) => ({
+      parentMarket,
+      question: texts[index]!,
+      scales: [scale(`0x${"abcd"[index]}1`, "Alice")],
+    }));
+    const csv = serializeGroupEstimateCsv(
+      groupCsvRows(questions, (question) => question.scales.map((each) => ({ name: each.name, estimate: 10 }))),
+    );
+    return routed(parseGroupEstimateCsv(csv, questions));
+  };
+  const own = [
+    [A, "0xa1", 10],
+    [B, "0xb1", 10],
+    [C, "0xc1", 10],
+    [D, "0xd1", 10],
+  ];
+
+  it("imports every exported row back to its own question when the first suffix is also taken", () => {
+    expect(roundTrip(["Q", "Q", `Q (${A})`, `Q (${A}) (${A})`])).toEqual(own);
+  });
+});
