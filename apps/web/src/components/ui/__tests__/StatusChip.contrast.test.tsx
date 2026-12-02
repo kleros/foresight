@@ -13,3 +13,21 @@ describe("StatusChip label colour", () => {
     expect(screen.getByText("Label").style.color).toBe(color);
   });
 });
+
+describe("StatusChip content", () => {
+  it.each<StatusTone>(["done", "attention", "none"])("draws only the %s label, no icon", (tone) => {
+    render(<StatusChip tone={tone} label="Label" />);
+
+    const chip = screen.getByText("Label");
+    expect(chip.querySelector(".fs-icon")).toBeNull();
+    expect([...chip.childNodes].map((node) => node.nodeType)).toEqual([Node.TEXT_NODE]);
+  });
+
+  it("draws the border and fill from its tone token", () => {
+    render(<StatusChip tone="attention" label="Label" />);
+
+    const chip = screen.getByText("Label");
+    expect(chip.style.borderColor).toBe("var(--fs-tone-info)");
+    expect(chip.style.background).toBe("var(--fs-tone-info-bg)");
+  });
+});
