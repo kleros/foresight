@@ -113,12 +113,24 @@ export function GroupHeader({
           {description.shared ? (
             <p className="text-fs-text-secondary text-sm leading-relaxed">{description.shared}</p>
           ) : null}
-          {asked.map(({ question, own }) => (
-            <div key={question} className="flex flex-col gap-1">
-              <h2 className="text-fs-text-primary text-lg font-semibold text-pretty">{question}</h2>
-              {own ? <p className="text-fs-text-secondary text-sm leading-relaxed">{own}</p> : null}
-            </div>
-          ))}
+          {asked.length > 0 ? (
+            <ol className="divide-fs-border flex flex-col divide-y">
+              {asked.map(({ question, own }, index) => (
+                <li key={question} className="flex gap-3 py-3 first:pt-1 last:pb-1">
+                  <span
+                    aria-hidden
+                    className="bg-fs-surface-tint text-fs-text-secondary flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
+                  >
+                    {index + 1}
+                  </span>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p className="text-fs-text-primary text-lg font-semibold text-pretty wrap-break-word">{question}</p>
+                    {own ? <p className="text-fs-text-secondary text-sm leading-relaxed">{own}</p> : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : null}
           {/* hidden while empty, as the session page's row is when Redeem renders nothing */}
           <div className="border-fs-border flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 empty:hidden">
             {redeem}
