@@ -2,6 +2,9 @@ import type { EffectContext } from "envio";
 
 const PUBLIC_GATEWAYS = ["https://cloudflare-ipfs.com/ipfs", "https://ipfs.io/ipfs"];
 
+/** A gateway without the CID can hold a request about a minute before its 504. */
+export const GATEWAY_TIMEOUT_MS = 10_000;
+
 const endpoints = (): string[] => {
   const ipfsGateway = process.env.ENVIO_IPFS_GATEWAY?.trim();
 
@@ -10,7 +13,7 @@ const endpoints = (): string[] => {
 
 const fetchFromEndpoint = async (endpoint: string, path: string, context: EffectContext): Promise<unknown> => {
   try {
-    const response = await fetch(`${endpoint}/${path}`);
+    const response = await fetch(`${endpoint}/${path}`, { signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
     if (!response.ok) {
       context.log.error(`IPFS ${endpoint} returned ${response.status} for ${path}`);
 

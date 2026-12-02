@@ -1043,3 +1043,30 @@ describe("a refetch of unresolved metadata, by block", () => {
     }
   });
 });
+
+describe("a refetch of unresolved metadata while the indexer syncs", () => {
+  beforeEach(() => {
+    served.clear();
+    requests.clear();
+  });
+  afterEach(() => {
+    process.env.ENVIO_METADATA_RETRY_DURING_SYNC = "true";
+  });
+
+  it("waits for realtime, leaving a due retry due and the gateway unasked", async (t) => {
+    process.env.ENVIO_METADATA_RETRY_DURING_SYNC = "false";
+    const indexer = createTestIndexer();
+    served.set("late", () => EXAMPLE_METADATA);
+    await seedPending(indexer, BigInt(BLOCK + 600), { metadataUri: "ipfs://late" });
+
+    await indexer.process({
+      chains: { 31337: { simulate: [executorDeployed(DEPLOYER, EXECUTOR, BLOCK + 1_200)] } },
+    });
+
+    const session = await indexer.Session.getOrThrow("5");
+    t.expect(session.metadataAttempts).toBe(0);
+    t.expect(session.metadataResolved).toBe(false);
+    t.expect(session.metadataRetryAt).toBe(BigInt(BLOCK + 600));
+    t.expect(requests.get("late")).toBeUndefined();
+  });
+});

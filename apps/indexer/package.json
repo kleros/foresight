@@ -16,7 +16,7 @@
     "start": "envio start",
     "start:local": "envio start --config config.localhost.yaml",
     "stop": "envio stop",
-    "test": "ENVIO_CONFIG=config.localhost.yaml vitest run --test-timeout=10000",
+    "test": "ENVIO_CONFIG=config.localhost.yaml ENVIO_METADATA_RETRY_DURING_SYNC=true vitest run --test-timeout=10000",
     "lint": "bash ./scripts/check-deployable.sh && eslint . --max-warnings 0",
     "check-types": "tsc --noEmit",
     "format": "prettier --write .",

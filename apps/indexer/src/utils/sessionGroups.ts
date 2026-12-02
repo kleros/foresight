@@ -108,8 +108,16 @@ export const retryAt = (block: bigint, attempt: number): bigint => {
   return block + (wait < RETRY_CAP_BLOCKS ? wait : RETRY_CAP_BLOCKS);
 };
 
-/** Refetches every unresolved session whose retry is due at `block`, and groups the ones that resolve. */
+/** Envio's test indexer never reports realtime, so tests set this to run retries during replay. */
+const retriesDuringSync = () => process.env.ENVIO_METADATA_RETRY_DURING_SYNC === "true";
+
+/**
+ * Refetches every unresolved session whose retry is due at `block`, and groups the ones that resolve. Waits for
+ * realtime: during a sync every refetch reaches the gateway minutes apart, and the first realtime sweep runs them all.
+ */
 export async function retryPendingMetadata(context: EvmOnEventContext, block: bigint): Promise<void> {
+  if (!context.chain.isRealtime && !retriesDuringSync()) return;
+
   const unresolved = await context.Session.getWhere({ metadataResolved: { _eq: false } });
   const isDue = (session: Session) =>
     !session.metadataResolved && session.metadataRetryAt !== undefined && session.metadataRetryAt <= block;
