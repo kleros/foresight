@@ -12,26 +12,49 @@ import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 
 import { paths } from "@/config/paths";
 
-import type { SessionSummary } from "../types";
+import type { SessionStatus, SessionSummary } from "../types";
 import { SessionStat } from "./SessionStat";
 import { bannerStyle } from "../utils/bannerStyle";
 import { statusChip } from "../utils/statusChip";
-import { resolutionOpened } from "../utils/toSessionDetail";
+import { resolutionOpened, sessionStatus } from "../utils/toSessionDetail";
+
+function cardStatus(session: SessionSummary, now: Date): SessionStatus | null {
+  if (session.resolutionPending) return null;
+  if (session.resolutionUnknown) return "unknown";
+  const { resolved = false, tradingEndsAt } = session;
+  if (!resolved && tradingEndsAt) return tradingEndsAt.getTime() <= now.getTime() ? "closed" : "trading";
+  return sessionStatus({ setupComplete: true, closesAt: session.closesAt }, now, session.hasLiquidity, { resolved });
+}
 
 export function SessionCard({ session }: { session: SessionSummary }) {
-  const { closesAt } = session;
-  const winners = session.resolved && session.winningOptionNames?.length ? session.winningOptionNames.join(", ") : null;
+  const { closesAt, resolved } = session;
+  const now = new Date();
+  const status = cardStatus(session, now);
+  const chip = status && statusChip[status];
+  const winners = resolved && session.winningOptionNames?.length ? session.winningOptionNames.join(", ") : null;
+  const { invalid } = session;
 
   return (
     <Link className="fs-session-card" href={session.href ?? paths.market.getHref(session.parentMarket)}>
       <div className="fs-session-card__inner border-gradient-purple-blue">
-        <div className="fs-session-card__banner" style={bannerStyle(session.heroUri)} />
+        <div className="fs-session-card__banner" style={bannerStyle(session.heroUri)}>
+          {chip ? (
+            <span className="fs-session-card__status">
+              <StatusChip tone={chip.tone} label={chip.label} />
+            </span>
+          ) : null}
+        </div>
 
         <div className="fs-session-card__body">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pt-4.5">
             <div className="border-b-klerosUIComponentsSecondaryBlue flex shrink-0 flex-col items-start gap-2 border-b pb-4">
               <h3 className="text-fs-accent text-base font-semibold">{session.name}</h3>
-              {winners ? (
+              {invalid ? (
+                <p className="text-fs-text-primary min-h-[2lh] text-sm leading-relaxed">
+                  <span className="text-fs-text-secondary">Result: </span>
+                  <span className="font-semibold">Invalid</span>
+                </p>
+              ) : winners ? (
                 // takes the branch count's line as well, so four lines fit the card's fixed height at rest
                 <p className="text-fs-text-primary line-clamp-4 min-h-[2lh] text-sm leading-relaxed" title={winners}>
                   <span className="text-fs-text-secondary">Selected: </span>
@@ -44,13 +67,7 @@ export function SessionCard({ session }: { session: SessionSummary }) {
               )}
             </div>
 
-            {session.resolutionUnknown ? (
-              <div className="mt-4 shrink-0">
-                <StatusChip tone={statusChip.unknown.tone} label={statusChip.unknown.label} />
-              </div>
-            ) : null}
-
-            {winners ? null : (
+            {winners || invalid ? null : (
               <div className="mt-4 flex shrink-0 items-center gap-2">
                 <TagIcon className="text-fs-accent size-4 shrink-0 [&_path]:fill-current" />
                 <span className="text-fs-accent text-sm font-semibold">
@@ -59,12 +76,12 @@ export function SessionCard({ session }: { session: SessionSummary }) {
               </div>
             )}
 
-            {closesAt ? (
+            {closesAt && !resolved ? (
               <div className="fs-session-card__reveal mt-2 flex shrink-0 flex-col gap-2">
                 <SessionStat Icon={TradingIcon} label="Resolution opens">
                   {formatUtcInstant(closesAt)}
                 </SessionStat>
-                {resolutionOpened(closesAt, new Date()) ? null : (
+                {resolutionOpened(closesAt, now) ? null : (
                   <SessionStat Icon={CountdownIcon} label="Countdown">
                     {timeLeftUntil(closesAt.toISOString())}
                   </SessionStat>

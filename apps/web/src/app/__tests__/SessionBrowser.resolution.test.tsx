@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
@@ -10,11 +10,6 @@ import { makeQueryClient } from "@/lib/query";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
 import type { ParentResolution } from "@/types/sessionResolution";
-
-/**
- * The homepage lists sessions from the indexer without waiting for resolution; each session's resolution loads
- * on its own through fetchSessionResolution (mocked), and a resolved one moves under the Resolved heading.
- */
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
@@ -89,24 +84,32 @@ describe("A5 the homepage groups resolved sessions, loading resolution per sessi
     expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
   });
 
-  it("moves a session whose parent resolved under Resolved, below the sessions still trading", async () => {
+  it("badges a session whose parent resolved as Resolved, in its place in the one list", async () => {
     answerResolution({ "11": RESOLVED, "12": { resolved: false } });
     renderHomepage();
 
-    const heading = await screen.findByRole("heading", { name: "Resolved" }, { timeout: 4_000 });
-    expect(follows(card("Resolving talks"), heading)).toBe(true);
-    expect(follows(heading, card("Trading talks"))).toBe(true);
+    await screen.findByRole("link", { name: /Resolving talks/ });
+    await waitFor(() => expect(within(card("Resolving talks")).getByText("Resolved")).toBeInTheDocument(), {
+      timeout: 4_000,
+    });
+    expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
+    expect(within(card("Trading talks")).queryByText("Resolved")).toBeNull();
+    expect(follows(card("Trading talks"), card("Resolving talks"))).toBe(true);
     expect(resolutionMock.mock.calls.some(([, request]) => request.sessionId === 11n)).toBe(true);
   });
 
-  it("does not list a session under Resolved when its read fails", async () => {
+  it("does not badge a session as Resolved when its read fails", async () => {
     answerResolution({ "11": new Error("HTTP request failed"), "12": RESOLVED });
     renderHomepage();
 
-    const heading = await screen.findByRole("heading", { name: "Resolved" }, { timeout: 4_000 });
-    expect(follows(card("Trading talks"), heading)).toBe(true);
+    await screen.findByRole("link", { name: /Trading talks/ });
+    await waitFor(() => expect(within(card("Trading talks")).getByText("Resolved")).toBeInTheDocument(), {
+      timeout: 4_000,
+    });
+    expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
     await waitFor(() => expect(resolutionMock.mock.calls.some(([, request]) => request.sessionId === 11n)).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(follows(heading, card("Resolving talks"))).toBe(true);
+    expect(within(card("Resolving talks")).queryByText("Resolved")).toBeNull();
+    expect(follows(card("Trading talks"), card("Resolving talks"))).toBe(true);
   }, 10_000);
 });

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { print, type DocumentNode, type OperationDefinitionNode } from "graphql";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -125,13 +125,19 @@ describe("the homepage lists each session group as one card", () => {
     expect(variables).toMatchObject({ limit: PER_PAGE - 2 + 1, offset: 0 });
   });
 
-  it("reads no parent resolution for a group card", async () => {
+  it("reads its members' parent resolutions for a group card, never the card's own id", async () => {
     indexerHolds([DEVCON], [ALONE]);
     renderHomepage();
 
     await screen.findByRole("link", { name: /Devcon 8 events/ }, { timeout: 4_000 });
     await screen.findByRole("link", { name: /DevCon Side Event - Attendance/ });
-    expect(resolutionMock.mock.calls.map(([, request]) => String(request.sessionId))).toEqual(["9"]);
+    await waitFor(() =>
+      expect(resolutionMock.mock.calls.map(([, request]) => String(request.sessionId)).sort()).toEqual([
+        "13",
+        "14",
+        "9",
+      ]),
+    );
   });
 
   it("reaches every group-only search page without repeating earlier cards", async () => {

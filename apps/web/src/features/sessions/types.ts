@@ -212,12 +212,22 @@ export interface SessionSummary extends SessionCore {
   keyword: string;
   /** Whether the parent market has resolved; undefined while unread or where the read failed. */
   resolved?: boolean;
+  /** Whether the parent market resolved Invalid; set with `resolved`. */
+  invalid?: boolean;
   /** The parent's winning options by name, on a resolved session once they are read. */
   winningOptionNames?: string[];
   /** True where the parent market's resolution could not be read. */
   resolutionUnknown?: boolean;
+  /** True while the parent market's resolution read has not answered. */
+  resolutionPending?: boolean;
+  /** Whether any of the session's pools holds liquidity, as the indexer last read it; undefined where it was not read. */
+  hasLiquidity?: boolean;
+  /** Where trading stops at a fixed time rather than when the pools empty: the legacy deployments. */
+  tradingEndsAt?: Date;
   /** Overrides the market page link, for sessions this indexer does not hold. */
   href?: string;
   /** A group's card, which names no deployer. */
   group?: boolean;
+  /** A group card's member session ids. */
+  memberIds?: string[];
 }

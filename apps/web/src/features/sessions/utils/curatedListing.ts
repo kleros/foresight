@@ -77,5 +77,5 @@ export function legacySessions({ query, state }: SessionFilters, boundary: numbe
 
   return LEGACY_SESSIONS.filter(
     ({ keyword, endTime }) => keyword.includes(term) && (state === "all" || (state === "open") === endTime > boundary),
-  ).map(({ endTime: _endTime, ...session }) => session);
+  ).map(({ endTime, ...session }) => ({ ...session, tradingEndsAt: new Date(endTime * 1000) }));
 }

@@ -78,13 +78,17 @@ describe("the homepage's per-session resolution", () => {
     expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
   });
 
-  it("lists every session under Resolved when each one's parent resolved", async () => {
+  it("badges every session Resolved in one list when each one's parent resolved", async () => {
     answer({ "21": RESOLVED, "22": RESOLVED });
     renderHomepage([row("21", "First talks"), row("22", "Second talks")]);
 
-    const heading = await screen.findByRole("heading", { name: "Resolved" });
-    const group = within(heading.closest("section")!);
-    await waitFor(() => expect(group.getAllByRole("link", { name: /talks/ })).toHaveLength(2));
+    await screen.findByRole("link", { name: /First talks/ });
+    await waitFor(() => {
+      for (const name of ["First talks", "Second talks"])
+        expect(within(card(name)).getByText("Resolved")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /talks/ })).toHaveLength(2);
   });
 
   it("reads each listed session of the factory by its own id, as a parent-only read", async () => {

@@ -58,7 +58,7 @@ export const BOUNDARY_TICK_MS = 60_000;
 export const boundarySeconds = (now: number) => Math.floor(now / BOUNDARY_TICK_MS) * (BOUNDARY_TICK_MS / 1000);
 
 /** Any of the session's pools holds in-range liquidity, as the indexer last read it. */
-const ANY_POOL_LIQUID: Session_Bool_Exp = { children: { pools: { liquidity: { _gt: "0" } } } };
+export const ANY_POOL_LIQUID: Session_Bool_Exp = { children: { pools: { liquidity: { _gt: "0" } } } };
 
 /**
  * @param boundary seconds since the epoch, from `boundarySeconds`.

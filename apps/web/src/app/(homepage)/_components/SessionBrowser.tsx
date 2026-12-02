@@ -32,7 +32,16 @@ export function SessionBrowser() {
 
   const listed = data?.sessions ?? [];
   const sessionFactory = sessionFactoryAddress();
-  const resolutions = useParentResolutions(listed.map((session) => sessionKey(session.id, sessionFactory)));
+  const keys = listed.map((session) => sessionKey(session.id, sessionFactory));
+  const resolutions = useParentResolutions(keys);
+  const memberIds = listed.flatMap((session) => session.memberIds ?? []);
+  const memberResolutions = useParentResolutions(memberIds.map((id) => sessionKey(id, sessionFactory)));
+  const resolvedMembers = new Set(
+    memberIds.filter((_, index) => {
+      const parent = memberResolutions[index];
+      return parent !== undefined && !(parent instanceof Error) && parent.resolved;
+    }),
+  );
   const winnerNames = useWinnerNames(
     listed.map((session, index) => {
       const parent = resolutions[index];
@@ -43,10 +52,16 @@ export function SessionBrowser() {
   );
   const sessions = listed.map((session, index) => {
     const parent = resolutions[index];
-    if (parent === undefined) return session;
+    if (session.memberIds) return { ...session, resolved: session.memberIds.every((id) => resolvedMembers.has(id)) };
+    if (parent === undefined) return keys[index] ? { ...session, resolutionPending: true } : session;
     return parent instanceof Error
       ? { ...session, resolutionUnknown: true }
-      : { ...session, resolved: parent.resolved, winningOptionNames: winnerNames[index] };
+      : {
+          ...session,
+          resolved: parent.resolved,
+          invalid: parent.resolved && parent.invalid,
+          winningOptionNames: winnerNames[index],
+        };
   });
   const filtered = isFiltered(filters);
 
