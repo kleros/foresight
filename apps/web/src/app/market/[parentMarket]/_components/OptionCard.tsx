@@ -197,7 +197,6 @@ function TitleRow({
   isMuted: boolean;
 }) {
   return (
-    // the name and its result label share one line; the P&L drops under them when the card is narrow
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
       <div className="flex min-w-0 grow basis-40 items-center gap-x-3">
         <h3
