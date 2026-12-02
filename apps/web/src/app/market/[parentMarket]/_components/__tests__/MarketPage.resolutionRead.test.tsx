@@ -138,17 +138,13 @@ describe("A7 the route composes the resolution read into the session's status", 
     expect(screen.queryByText(UNKNOWN)).toBeNull();
   });
 
-  it(
-    "says it could not check, and shows neither Resolved nor Trading, when the read fails",
-    async () => {
-      answerParent(new Error("HTTP request failed"));
-      renderPage();
-      await screen.findByRole("heading", { level: 1, name: "Dune: Part Three, director" });
+  it("says it could not check, and shows neither Resolved nor Trading, when the read fails", async () => {
+    answerParent(new Error("HTTP request failed"));
+    renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Dune: Part Three, director" });
 
-      expect((await screen.findAllByText(UNKNOWN, undefined, { timeout: 6_000 })).length).toBeGreaterThan(0);
-      expect(screen.queryByText("Trading")).toBeNull();
-      expect(screen.queryByText("Resolved")).toBeNull();
-    },
-    10_000,
-  );
+    expect((await screen.findAllByText(UNKNOWN, undefined, { timeout: 6_000 })).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Trading")).toBeNull();
+    expect(screen.queryByText("Resolved")).toBeNull();
+  }, 10_000);
 });

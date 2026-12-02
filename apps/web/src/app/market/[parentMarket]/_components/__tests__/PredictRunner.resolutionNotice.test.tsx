@@ -15,7 +15,6 @@ import type { SessionDetail, SessionStatus } from "@/features/sessions/types";
 import { sessionChildRow, sessionDetailColumns } from "@/features/sessions/utils/__tests__/fixtures";
 import { toSessionDetail, type SessionDetailRow } from "@/features/sessions/utils/toSessionDetail";
 
-
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
 
 import { GATEWAY } from "@/testing/fixtures";
@@ -180,7 +179,11 @@ const REASON = { resolved: /resolved/i, unknown: UNKNOWN } as const;
 
 describe.each(["resolved", "unknown"] as const)("A8 the popup under status %s", (status) => {
   it("says why ahead of what the wallet needs", () => {
-    for (const setUp of [() => account(undefined, undefined), () => connected(DEFAULT_CHAIN_ID + 1), () => connected()]) {
+    for (const setUp of [
+      () => account(undefined, undefined),
+      () => connected(DEFAULT_CHAIN_ID + 1),
+      () => connected(),
+    ]) {
       setUp();
       const view = mount(session(), status);
 

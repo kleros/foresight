@@ -31,7 +31,11 @@ describe("fetchSessionResolution, exact shapes", () => {
     );
 
     it("reads a phased categorical parent's last option as a winner when expectedChildCount is lower", async () => {
-      const chain = createChain(4, { deployedChildren: 1, expectedChildCount: 2, parentTemplate: SINGLE_SELECT_TEMPLATE });
+      const chain = createChain(4, {
+        deployedChildren: 1,
+        expectedChildCount: 2,
+        parentTemplate: SINGLE_SELECT_TEMPLATE,
+      });
       chain.resolveParent([3]);
 
       const resolution = await read(chain, []);

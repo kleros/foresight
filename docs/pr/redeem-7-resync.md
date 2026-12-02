@@ -6,16 +6,16 @@ Issue `2026-11-24-foresight-redeem-7-indexer-pnl`. This branch changes the index
 
 New entities:
 
-| Entity | Holds |
-| --- | --- |
-| `Redeem` | One account's redeem of one market's tokens in one transaction: account, session, child market (null for parent tokens), parent outcome index, sDAI payout. |
-| `ParentOutcomeToken` | Each session's parent outcome tokens, INVALID included. |
-| `MarketCondition` | Each Seer market's ConditionalTokens condition and its payout numerators. |
-| `ResolvedCondition` | Every ConditionalTokens resolution, keyed by condition id. |
-| `SessionMove` | A trade wallet's move of a session token, credited per session, with the sDAI cost it adds. |
-| `RedeemPull` | A session token sent to one of Seer's routers, waiting for the router's answer in the same transaction. |
-| `PoolWithdrawal` | A pool's Burn in a transaction, so tokens the pool sends a trade wallet later in it count as a liquidity withdrawal. |
-| `UncostedHolding` | Per trade wallet and session, the weight of tokens back from liquidity positions, which carry no cost. |
+| Entity               | Holds                                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Redeem`             | One account's redeem of one market's tokens in one transaction: account, session, child market (null for parent tokens), parent outcome index, sDAI payout. |
+| `ParentOutcomeToken` | Each session's parent outcome tokens, INVALID included.                                                                                                     |
+| `MarketCondition`    | Each Seer market's ConditionalTokens condition and its payout numerators.                                                                                   |
+| `ResolvedCondition`  | Every ConditionalTokens resolution, keyed by condition id.                                                                                                  |
+| `SessionMove`        | A trade wallet's move of a session token, credited per session, with the sDAI cost it adds.                                                                 |
+| `RedeemPull`         | A session token sent to one of Seer's routers, waiting for the router's answer in the same transaction.                                                     |
+| `PoolWithdrawal`     | A pool's Burn in a transaction, so tokens the pool sends a trade wallet later in it count as a liquidity withdrawal.                                        |
+| `UncostedHolding`    | Per trade wallet and session, the weight of tokens back from liquidity positions, which carry no cost.                                                      |
 
 Changed fields: `Session.invalidToken` and `ChildMarket.invalidToken` gain `@index`.
 

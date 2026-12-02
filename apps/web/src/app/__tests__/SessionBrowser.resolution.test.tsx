@@ -98,18 +98,14 @@ describe("A5 the homepage groups resolved sessions, loading resolution per sessi
     expect(resolutionMock.mock.calls.some(([, request]) => request.sessionId === 11n)).toBe(true);
   });
 
-  it(
-    "does not list a session under Resolved when its read fails",
-    async () => {
-      answerResolution({ "11": new Error("HTTP request failed"), "12": RESOLVED });
-      renderHomepage();
+  it("does not list a session under Resolved when its read fails", async () => {
+    answerResolution({ "11": new Error("HTTP request failed"), "12": RESOLVED });
+    renderHomepage();
 
-      const heading = await screen.findByRole("heading", { name: "Resolved" }, { timeout: 4_000 });
-      expect(follows(card("Trading talks"), heading)).toBe(true);
-      await waitFor(() => expect(resolutionMock.mock.calls.some(([, request]) => request.sessionId === 11n)).toBe(true));
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(follows(heading, card("Resolving talks"))).toBe(true);
-    },
-    10_000,
-  );
+    const heading = await screen.findByRole("heading", { name: "Resolved" }, { timeout: 4_000 });
+    expect(follows(card("Trading talks"), heading)).toBe(true);
+    await waitFor(() => expect(resolutionMock.mock.calls.some(([, request]) => request.sessionId === 11n)).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(follows(heading, card("Resolving talks"))).toBe(true);
+  }, 10_000);
 });
