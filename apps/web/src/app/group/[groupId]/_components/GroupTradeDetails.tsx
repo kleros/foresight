@@ -156,7 +156,6 @@ export function GroupTradeDetails({
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isMoved) return;
-    // after the summary's rows unfold, so the first changed figure is where it scrolls to
     const unfold = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs-dur-enter")) || 0;
     const timer = setTimeout(() => {
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
