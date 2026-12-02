@@ -295,10 +295,10 @@ function liveOf(node: HTMLElement, scope: HTMLElement): HTMLElement {
     path.unshift([...parent.children].indexOf(current));
     current = parent;
   }
-  let live = liveBlocks.get(scope);
+  let live: HTMLElement | undefined = liveBlocks.get(scope);
   if (!live) throw new Error("scope is not a copy from underHeading");
   for (const index of path) {
-    const child = live.children[index];
+    const child: Element | undefined = live.children[index];
     if (!(child instanceof HTMLElement)) throw new Error("the page has no element at the copied place");
     live = child;
   }
