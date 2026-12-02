@@ -220,6 +220,7 @@ let heldRun: { current: HeldRun | undefined };
 function mount(
   reads: Record<string, MemberRead | undefined> = { "6": read(a, "trading"), "7": read(b, "trading") },
   indexerBehind = false,
+  shown: GroupPick[] = picks,
 ) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -228,7 +229,7 @@ function mount(
   const view = render(
     <GroupPredictRunner
       groupId="g"
-      picks={picks}
+      picks={shown}
       reads={reads}
       indexerBehind={indexerBehind}
       heldRun={heldRun}
@@ -270,6 +271,8 @@ const pricedAt = (sessionId: string) =>
     .mock.calls.filter(([args]) => args.session.id === sessionId)
     .map(([args]) => args.collateralIn)
     .at(-1);
+const shareSplits = () => screen.getAllByTestId("share-split").map((row) => row.textContent);
+const mintRows = () => screen.getAllByTestId("trade-mint").map((row) => row.textContent);
 
 describe("GroupPredictRunner's Predict", () => {
   it("holds each session's sub-run to the plans its Details showed (F16, F33)", async () => {
@@ -575,9 +578,13 @@ describe("GroupPredictRunner's resume and retry", () => {
 describe("GroupPredictRunner at a moved stop", () => {
   const movedQuote: CreditsSwapPreview = { ...quoteOf(WAD), quoted: WAD / 2n, floor: WAD / 2n, minted: WAD / 4n };
 
-  async function stopAtMoved() {
+  async function stopAtMoved({
+    movedCredits = true,
+    shown = picks,
+    batchesDone = 0,
+  }: { movedCredits?: boolean; shown?: GroupPick[]; batchesDone?: number } = {}) {
     world.funding = funding(10n * WAD, 6n * WAD);
-    const view = mount();
+    const view = mount(undefined, false, shown);
     await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD + (4n * WAD) / 5n));
     await userEvent.click(screen.getByRole("button", { name: "Predict" }));
     const held = driver().start.mock.calls[0]![0]!;
@@ -587,7 +594,13 @@ describe("GroupPredictRunner at a moved stop", () => {
         sub("6", "settled"),
         {
           ...sub("7", "moved"),
-          moved: { markets: [b.options[0]!.market], plans: { [marketOf(b)]: planAt(3n * WAD) }, credits: movedQuote },
+          batches: batchesDone + 1,
+          batchesDone,
+          moved: {
+            markets: [b.options[0]!.market],
+            plans: { [marketOf(b)]: planAt(3n * WAD) },
+            ...(movedCredits ? { credits: movedQuote } : {}),
+          },
           held: held["7"]!,
         },
       ],
@@ -597,7 +610,7 @@ describe("GroupPredictRunner at a moved stop", () => {
       view.rerender(
         <GroupPredictRunner
           groupId="g"
-          picks={picks}
+          picks={shown}
           reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
           indexerBehind={false}
           heldRun={heldRun}
@@ -654,6 +667,28 @@ describe("GroupPredictRunner at a moved stop", () => {
       String(4n * WAD),
       String(4n * WAD + WAD / 4n),
     ]);
+  });
+
+  it("prices a stop where only the pools moved at the credits swap the run was held to", async () => {
+    await stopAtMoved({ movedCredits: false });
+
+    expect(screen.getAllByTestId("share-split").map((row) => row.textContent)).toEqual([
+      String(4n * WAD),
+      String(4n * WAD + (4n * WAD) / 5n),
+    ]);
+    expect(screen.getAllByTestId("trade-mint")[1]).toHaveTextContent(/≈\s4\.8\ssDAI/);
+    expect(screen.queryByTestId("credits-was")).toBeNull();
+  });
+
+  it("keeps every row and Details at the slices shown at Predict after the funds are read again", async () => {
+    const { again } = await stopAtMoved();
+    const before = { splits: shareSplits(), mints: mintRows() };
+
+    world.funding = funding(10n * WAD, WAD);
+    again(world.progress!);
+    await act(async () => {});
+
+    expect({ splits: shareSplits(), mints: mintRows() }).toEqual(before);
   });
 
   it("says what the confirmed split placed once the run completes", async () => {
@@ -793,6 +828,43 @@ describe("GroupPredictRunner's retry after a confirm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(driver().retry).toHaveBeenCalledWith({ "6": held["6"], "7": confirmed });
+  });
+});
+
+describe("GroupPredictRunner at a halted stop", () => {
+  it("keeps every row and Details at the slices shown at Predict after the funds are read again", async () => {
+    world.funding = funding(10n * WAD, 6n * WAD);
+    const view = mount();
+    await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD + (4n * WAD) / 5n));
+    await waitFor(() => expect(mintRows()).toHaveLength(2));
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    storeRun(world.input!.request());
+    const before = { splits: shareSplits(), mints: mintRows() };
+    const again = () =>
+      view.rerender(
+        <GroupPredictRunner
+          groupId="g"
+          picks={picks}
+          reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+          indexerBehind={false}
+          heldRun={heldRun}
+          onClose={() => {}}
+          onPlaced={view.onPlaced}
+        />,
+      );
+
+    world.progress = {
+      stage: "halted",
+      subRuns: [sub("6", "settled"), sub("7", "halted")],
+      failure: { reason: "rejected", retryable: true },
+      mayRetry: true,
+    };
+    again();
+    world.funding = funding(10n * WAD, WAD);
+    again();
+    await act(async () => {});
+
+    expect({ splits: shareSplits(), mints: mintRows() }).toEqual(before);
   });
 });
 

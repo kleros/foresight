@@ -127,15 +127,7 @@ export function GroupPredictRunner({
       : total > 0n && moved.some((count) => count > 0)
         ? splitShares(total, moved)
         : undefined;
-  const slices = shares && shareSlices(shares, funding?.creditsIn ?? 0n);
-  const creditsQuotes = useCreditsQuotes({
-    slices,
-    sessionId: first.id,
-    collateral: collateralToken,
-    tradeWallet,
-    creditsBps: slippage.creditsBps,
-  });
-  const creditsFailed = creditsQuotes.some((each) => each.failed);
+  const liveSlices = shares && shareSlices(shares, funding?.creditsIn ?? 0n);
   /** What each question's Details showed, by session id; read when Predict is pressed. */
   const shown = useRef<Record<string, ShownPricing | undefined>>({});
   const onShown = useCallback((sessionId: string, pricing: ShownPricing | undefined) => {
@@ -203,6 +195,18 @@ export function GroupPredictRunner({
   const flowId = owner ? predictGroupFlowId(groupId, owner) : undefined;
   const journal = flowId ? readJournal(predictRunStore(), flowId) : null;
   const stored = journal !== null;
+  const heldAtPress = !recovered && (stage === "moved" || (stage === "halted" && stored));
+  const slices = heldAtPress
+    ? liveSlices?.map((slice, index) => pressedSlices.current[rows[index]!.sessionId] ?? slice)
+    : liveSlices;
+  const creditsQuotes = useCreditsQuotes({
+    slices,
+    sessionId: first.id,
+    collateral: collateralToken,
+    tradeWallet,
+    creditsBps: slippage.creditsBps,
+  });
+  const creditsFailed = creditsQuotes.some((each) => each.failed);
   const kept = heldRun.current;
   const remembered =
     kept && kept.flowId === flowId && (!recovered || kept.startedAt === recovered.startedAt) ? kept.held : undefined;
@@ -419,11 +423,10 @@ export function GroupPredictRunner({
               shares,
               splits: slices?.map((slice, index) => {
                 const stop = movedStop?.sessionId === rows[index]?.sessionId ? movedStop : undefined;
-                const shownSlice = stop ? (pressedSlices.current[stop.sessionId] ?? slice) : slice;
                 const swap = stop ? (stop.moved?.credits ?? stop.held?.credits) : creditsQuotes[index]?.quote;
-                return shownSlice.credits > 0n
-                  ? { amount: sliceSplit(shownSlice, swap), isEstimated: true }
-                  : { amount: shownSlice.share, isEstimated: false };
+                return slice.credits > 0n
+                  ? { amount: sliceSplit(slice, swap), isEstimated: true }
+                  : { amount: slice.share, isEstimated: false };
               }),
               onSharesChange: (next) => setEdited({ key: shareKey, shares: next }),
             }
