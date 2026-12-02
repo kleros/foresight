@@ -48,3 +48,12 @@ describe("the group Predict dock's CSS (F4)", () => {
     }
   });
 });
+
+describe("the group Predict dock pinned on a phone", () => {
+  it("lets its panel wrap, so a note under Predict takes a row of its own", () => {
+    const pinned = [...rulesByMedia()].flatMap(([query, rules]) =>
+      (rules.get(".group-predict-dock[data-stuck] .predict-dock-panel") ?? []).map((decl) => `${query}: ${decl}`),
+    );
+    expect(pinned.filter((decl) => decl.endsWith("flex-wrap: nowrap"))).toEqual([]);
+  });
+});

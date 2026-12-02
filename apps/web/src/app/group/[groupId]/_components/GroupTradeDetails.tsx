@@ -5,12 +5,15 @@ import { useEffect, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import type { Address } from "viem";
 
+import type { ListedEstimate, PriceMove } from "@/features/predict/components/PredictList";
 import { PredictSummary } from "@/features/predict/components/PredictSummary";
 import type { ShareSlice } from "@/features/predict/flow/group";
 import { previewCreditsSwap } from "@/features/predict/flow/plan";
-import type { CreditsSwapPreview } from "@/features/predict/flow/types";
+import type { CreditsSwapPreview, HeldTo, MovedPlans, ShownPlans, ShownQuotes } from "@/features/predict/flow/types";
 import { sliceSplit, type ShownPricing } from "@/features/predict/run/groupHeld";
 import { createPredictReader } from "@/features/predict/run/reader";
+import { withQuotes } from "@/features/predict/utils/plan";
+import type { SessionDetail } from "@/features/sessions/types";
 import { optionNounSingular } from "@/features/sessions/utils/optionNoun";
 
 import { createLensExactInputQuoter } from "@/lib/swap/lens";
@@ -19,7 +22,7 @@ import { publicClient } from "@/lib/web3/public-client";
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
 import { creditsRoute } from "@/config/contracts";
 
-import { usePricePreview } from "@/app/market/[parentMarket]/_components/usePricePreview";
+import { toPriceMove, usePricePreview } from "@/app/market/[parentMarket]/_components/usePricePreview";
 
 import type { GroupPick } from "./groupPredict";
 
@@ -62,29 +65,85 @@ export function useCreditsQuotes(args: {
   });
 }
 
+/** Where a question's pools stand for Predict: still being read, read, or the read failed. */
+export type PriceState = "pricing" | "ready" | "failed";
+
+/** A session stopped at moved: what the driver found, and what it was held to. */
+export interface MovedShown {
+  moved: MovedPlans;
+  held: HeldTo | undefined;
+}
+
+const quotedPlans = (plans: ShownPlans, quotes: ShownQuotes | undefined): ShownPlans =>
+  Object.fromEntries(
+    Object.entries(plans).map(([key, plan]) => [key, quotes?.[key] ? withQuotes(plan, quotes[key]) : plan]),
+  );
+
+/** Each option's move as the moved plans give it, a changed one with its held plan as `was`; others keep `base`'s. */
+function movedMoves(
+  base: Record<string, PriceMove>,
+  underlying: Record<string, bigint>,
+  options: SessionDetail["options"],
+  { moved, held }: MovedShown,
+): Record<string, PriceMove> {
+  const changed = moved.markets.map((market) => market.toLowerCase());
+  const was = held?.plans && quotedPlans(held.plans, held.quotes);
+  const moves = { ...base };
+  for (const [key, trades] of Object.entries(quotedPlans(moved.plans, moved.quotes))) {
+    const scale = options.find((option) => option.market.toLowerCase() === key);
+    if (!scale) continue;
+    const before = changed.includes(key) ? was?.[key] : undefined;
+    const beforeMove = before && toPriceMove(before, scale, 0n);
+    moves[key] = {
+      ...toPriceMove(trades, scale, underlying[key] ?? 0n),
+      ...(beforeMove ? { was: { from: beforeMove.from, to: beforeMove.to } } : {}),
+    };
+  }
+  return moves;
+}
+
+function QuestionRule({ question }: { question: string }) {
+  return (
+    <div className="flex items-center gap-2 pt-1">
+      <span className="text-fs-popup-text-3 max-w-[70%] truncate text-xs leading-4 font-medium" title={question}>
+        {question}
+      </span>
+      <span aria-hidden className="h-px flex-1 bg-(--fs-popup-line)" />
+    </div>
+  );
+}
+
 /**
- * One question's trades as its slice would place them: the session popup's Details, priced against this question's
- * pools at what the slice splits. What it shows is reported through `onShown`, for the run to be held to.
+ * One question's Details, priced at what its slice splits and reported through `onShown` for the run to be held to.
+ * At a moved stop it shows `moved`, which is what a confirm signs.
  */
 export function GroupTradeDetails({
   pick,
+  listed,
   slice,
   credits,
   tradeWallet,
   slippage,
   collateral,
+  moved,
   onShown,
+  onPriced,
 }: {
   pick: GroupPick;
+  /** The estimates listed in place of the pick's, as a stored run froze them. */
+  listed?: ListedEstimate[];
   slice: ShareSlice;
   credits: CreditsQuote;
   tradeWallet: Address | undefined;
   slippage: { tradeBps: number; creditsBps: number };
   collateral: { symbol: string; decimals: number };
+  moved?: MovedShown;
   onShown: (sessionId: string, shown: ShownPricing | undefined) => void;
+  onPriced: (sessionId: string, state: PriceState | undefined) => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const split = sliceSplit(slice, credits.quote);
+  const swap = moved ? (moved.moved.credits ?? moved.held?.credits) : credits.quote;
+  const split = sliceSplit(slice, swap);
   const preview = usePricePreview({
     session: pick.detail,
     selected: pick.selected,
@@ -104,21 +163,16 @@ export function GroupTradeDetails({
     });
     return () => onShown(sessionId, undefined);
   });
+  const priced: PriceState = preview.failed ? "failed" : preview.ready ? "ready" : "pricing";
+  useEffect(() => onPriced(sessionId, priced), [sessionId, priced, onPriced]);
+  useEffect(() => () => onPriced(sessionId, undefined), [sessionId, onPriced]);
 
   return (
     <div>
-      <div className="flex items-center gap-2 pt-1">
-        <span
-          className="text-fs-popup-text-3 max-w-[70%] truncate text-xs leading-4 font-medium"
-          title={pick.detail.question}
-        >
-          {pick.detail.question}
-        </span>
-        <span aria-hidden className="h-px flex-1 bg-(--fs-popup-line)" />
-      </div>
+      <QuestionRule question={pick.detail.question} />
       <PredictSummary
-        selected={pick.selected}
-        preview={preview.moves}
+        selected={listed ?? pick.selected}
+        preview={moved ? movedMoves(preview.moves, preview.held, pick.detail.options, moved) : preview.moves}
         collateral={collateral}
         mint={
           split !== undefined && split > 0n
@@ -129,11 +183,58 @@ export function GroupTradeDetails({
               }
             : undefined
         }
-        creditsSwap={slice.credits > 0n && credits.quote ? { credits: slice.credits, preview: credits.quote } : undefined}
+        creditsSwap={
+          slice.credits > 0n && swap
+            ? {
+                credits: slice.credits,
+                preview: swap,
+                ...(moved?.moved.credits && moved.held?.credits ? { was: moved.held.credits } : {}),
+              }
+            : undefined
+        }
         isOpen={isOpen}
         onToggle={() => setIsOpen((open) => !open)}
-        isPricing={!preview.ready && !preview.failed && !credits.failed}
+        isPricing={!moved && !preview.ready && !preview.failed && !credits.failed}
         slippage={{ tradeBps: slippage.tradeBps, ...(slice.credits > 0n ? { creditsBps: slippage.creditsBps } : {}) }}
+      />
+    </div>
+  );
+}
+
+/** A stored run's question as Resume holds it: its credits swap, which Resume is held to, and the estimates it places. */
+export function GroupResumeDetails({
+  session,
+  listed,
+  slice,
+  credits,
+  slippage,
+  collateral,
+}: {
+  session: SessionDetail;
+  listed: ListedEstimate[];
+  slice: ShareSlice;
+  credits: CreditsQuote;
+  slippage: { tradeBps: number; creditsBps: number };
+  collateral: { symbol: string; decimals: number };
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const split = sliceSplit(slice, credits.quote);
+  return (
+    <div>
+      <QuestionRule question={session.question} />
+      <PredictSummary
+        selected={listed}
+        collateral={collateral}
+        mint={
+          split !== undefined && split > 0n
+            ? { amount: split, noun: optionNounSingular(session.itemName), isEstimated: true }
+            : undefined
+        }
+        creditsSwap={credits.quote ? { credits: slice.credits, preview: credits.quote } : undefined}
+        isOpen={isOpen}
+        onToggle={() => setIsOpen((open) => !open)}
+        isPricing={!credits.quote && !credits.failed}
+        slippage={slippage}
       />
     </div>
   );

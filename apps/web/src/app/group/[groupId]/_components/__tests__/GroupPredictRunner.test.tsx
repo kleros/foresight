@@ -9,10 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import { useAccount } from "wagmi";
 
 import type { GroupPredictDialogProps } from "@/features/predict/components/GroupPredictDialog";
+import { groupRequest, members } from "@/features/predict/flow/__tests__/support/group";
 import { GroupWalletError } from "@/features/predict/flow/group";
+import type { GroupRequest } from "@/features/predict/flow/group";
 import type { CreditsSwapPreview } from "@/features/predict/flow/types";
 import type { GroupPredictRunInput } from "@/features/predict/hooks/useGroupPredictRun";
 import type { GroupHeldTo, GroupPredictDriver, GroupPredictProgress } from "@/features/predict/run/groupDriver";
+import { writeJournal } from "@/features/predict/run/groupJournal";
+import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
 import type { Funding } from "@/features/predict/utils/funding";
 import type { PreviewTrades } from "@/features/predict/utils/plan";
 import { groupTradesKeyPrefix } from "@/features/sessions/api/getGroupTrades";
@@ -23,7 +27,7 @@ import { groupSession } from "@/features/sessions/utils/__tests__/groupFixtures"
 import { usePricePreview } from "@/app/market/[parentMarket]/_components/usePricePreview";
 
 import type { GroupPick } from "../groupPredict";
-import { GroupPredictRunner } from "../GroupPredictRunner";
+import { GroupPredictRunner, type HeldRun } from "../GroupPredictRunner";
 import type { MemberRead } from "../MemberEvents";
 
 vi.mock("@/config/chains", async (importOriginal) => ({
@@ -198,6 +202,7 @@ const picks = [pick(a), pick(b)];
 const marketOf = (session: SessionDetail) => session.options[0]!.market.toLowerCase();
 
 let client: QueryClient;
+let heldRun: { current: HeldRun | undefined };
 function mount(
   reads: Record<string, MemberRead | undefined> = { "6": read(a, "trading"), "7": read(b, "trading") },
   indexerBehind = false,
@@ -212,6 +217,7 @@ function mount(
       picks={picks}
       reads={reads}
       indexerBehind={indexerBehind}
+      heldRun={heldRun}
       onClose={() => {}}
       onPlaced={onPlaced}
     />,
@@ -222,6 +228,7 @@ function mount(
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  heldRun = { current: undefined };
   world.driver = fakeDriver();
   world.progress = { stage: "idle", subRuns: [] } satisfies GroupPredictProgress;
   world.input = null;
@@ -342,6 +349,7 @@ describe("GroupPredictRunner's Predict", () => {
         picks={picks}
         reads={{}}
         indexerBehind={false}
+        heldRun={heldRun}
         onClose={() => {}}
         onPlaced={() => {}}
       />,
@@ -372,6 +380,7 @@ describe("GroupPredictRunner once a group run completes", () => {
         picks={picks}
         reads={{}}
         indexerBehind={false}
+        heldRun={heldRun}
         onClose={() => {}}
         onPlaced={view.onPlaced}
       />,
@@ -384,5 +393,262 @@ describe("GroupPredictRunner once a group run completes", () => {
     await act(async () => windows[1]!());
     await waitFor(() => expect(groupHistory()).toBe(2));
     invalidate.mockRestore();
+  });
+});
+
+/** The stored record a recovered run reads, its members named by the test's sessions. */
+function storeRun(request: GroupRequest) {
+  const [first, second] = members([1, 1]);
+  writeJournal(predictRunStore(), predictGroupFlowId("g", OWNER), {
+    request,
+    members: [
+      { ...first!, sessionId: "6" },
+      { ...second!, sessionId: "7" },
+    ],
+    entries: { "6": { state: "pending" }, "7": { state: "pending" } },
+  });
+}
+
+const sub = (sessionId: string, state: "pending" | "settled" | "halted" | "moved") => ({
+  sessionId,
+  share: 5n * WAD,
+  state,
+  batches: 1,
+  batchesDone: state === "settled" ? 1 : 0,
+});
+
+const creditsFunding = (collateralIn: bigint, creditsToSpend: bigint) => ({
+  deposit: collateralIn - creditsToSpend,
+  depositNative: false,
+  collateralIn: collateralIn - creditsToSpend,
+  collateralBefore: 0n,
+  creditsFromEoa: 0n,
+  creditsToSpend,
+});
+
+describe("GroupPredictRunner's resume and retry", () => {
+  it("resumes a run reopened on the same page held to what its Details showed", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    const first = mount();
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const held = driver().start.mock.calls[0]![0];
+    const request = world.input!.request();
+    first.unmount();
+
+    storeRun(request);
+    world.driver = fakeDriver();
+    world.progress = { stage: "review", subRuns: [sub("6", "settled"), sub("7", "pending")], recovered: request };
+    mount();
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+
+    expect(driver().resume).toHaveBeenCalledWith(held);
+  });
+
+  it("retries a stop held to what its Details showed", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    const view = mount();
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const held = driver().start.mock.calls[0]![0];
+    storeRun(world.input!.request());
+
+    world.progress = {
+      stage: "halted",
+      subRuns: [sub("6", "settled"), sub("7", "halted")],
+      failure: { reason: "rejected", retryable: true },
+      mayRetry: true,
+    };
+    view.rerender(
+      <GroupPredictRunner
+        groupId="g"
+        picks={picks}
+        reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+        indexerBehind={false}
+        heldRun={heldRun}
+        onClose={() => {}}
+        onPlaced={view.onPlaced}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(driver().retry).toHaveBeenCalledWith(held);
+  });
+
+  it("shows a stored run's credits swaps as quoted now, keeps Resume off until they are, and holds the run to them", async () => {
+    const request = groupRequest(creditsFunding(10n * WAD, 6n * WAD), [5n * WAD, 5n * WAD]);
+    storeRun(request);
+    world.progress = { stage: "review", subRuns: [sub("6", "pending"), sub("7", "pending")], recovered: request };
+    const quotes: (() => void)[] = [];
+    vi.mocked(previewCreditsSwap).mockImplementation(
+      (_ctx, amount) => new Promise((resolve) => quotes.push(() => resolve(quoteOf(amount)))),
+    );
+    mount();
+
+    expect(screen.getByRole("button", { name: "Resume" })).toBeDisabled();
+    await waitFor(() => expect(quotes).toHaveLength(2));
+    await act(async () => quotes.forEach((quote) => quote()));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled());
+    expect(screen.getAllByTestId("credits-swap").map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^Credits swap5\scredits/),
+      expect.stringMatching(/^Credits swap1\scredit/),
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+
+    expect(driver().resume).toHaveBeenCalledWith({
+      "6": { credits: quoteOf(5n * WAD) },
+      "7": { credits: quoteOf(WAD) },
+    });
+  });
+
+  it("says a stored run's credits have no price, and keeps Resume off", async () => {
+    const request = groupRequest(creditsFunding(10n * WAD, 6n * WAD), [5n * WAD, 5n * WAD]);
+    storeRun(request);
+    world.progress = { stage: "review", subRuns: [sub("6", "pending"), sub("7", "pending")], recovered: request };
+    vi.mocked(previewCreditsSwap).mockRejectedValue(new Error("no route"));
+    mount();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("Could not get a price for your credits."),
+    );
+    expect(screen.getByRole("button", { name: "Resume" })).toBeDisabled();
+  });
+});
+
+describe("GroupPredictRunner at a moved stop", () => {
+  const movedQuote: CreditsSwapPreview = { ...quoteOf(WAD), quoted: WAD / 2n, floor: WAD / 2n, minted: WAD / 4n };
+
+  async function stopAtMoved() {
+    world.funding = funding(10n * WAD, 6n * WAD);
+    const view = mount();
+    await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD + (4n * WAD) / 5n));
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const held = driver().start.mock.calls[0]![0]!;
+    world.progress = {
+      stage: "moved",
+      subRuns: [
+        sub("6", "settled"),
+        {
+          ...sub("7", "moved"),
+          moved: { markets: [b.options[0]!.market], plans: { [marketOf(b)]: planAt(3n * WAD) }, credits: movedQuote },
+          held: held["7"]!,
+        },
+      ],
+    };
+    const again = (progress: GroupPredictProgress) => {
+      world.progress = progress;
+      view.rerender(
+        <GroupPredictRunner
+          groupId="g"
+          picks={picks}
+          reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+          indexerBehind={false}
+          heldRun={heldRun}
+          onClose={() => {}}
+          onPlaced={view.onPlaced}
+        />,
+      );
+    };
+    again(world.progress);
+    return { view, again };
+  }
+
+  it("shows the moved session's moved plans and credits swap, which Confirm signs, against what it showed", async () => {
+    await stopAtMoved();
+
+    const mints = screen.getAllByTestId("trade-mint").map((row) => row.textContent);
+    expect(mints[1]).toMatch(/≈\s4\.25\ssDAI/);
+    expect(screen.getByTestId("credits-was")).toHaveTextContent(/Before: ≈\s1\sxDAI/);
+    expect(screen.getAllByTestId("credits-swap")[1]).toHaveTextContent(/≈\s0\.5\sxDAI/);
+    expect(screen.getByTestId("market-was")).toBeInTheDocument();
+    expect(screen.getAllByRole("list", { name: /^Trades for/, hidden: true }).at(-1)).toHaveTextContent(
+      /Split3\stokens/,
+    );
+  });
+
+  it("says what the confirmed split placed once the run completes", async () => {
+    const { view, again } = await stopAtMoved();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm new prices" }));
+    expect(driver().confirm).toHaveBeenCalledTimes(1);
+
+    again({ stage: "complete", subRuns: [sub("6", "settled"), sub("7", "settled")] });
+
+    await waitFor(() => expect(view.onPlaced).toHaveBeenCalled());
+    expect(view.onPlaced.mock.calls[0]![0].amount).toBe(4n * WAD + 4n * WAD + WAD / 4n);
+  });
+});
+
+describe("GroupPredictRunner at a recovered run's moved stop", () => {
+  it("shows the moved credits swap against the one Resume held it to", () => {
+    const request = groupRequest(creditsFunding(10n * WAD, 6n * WAD), [5n * WAD, 5n * WAD]);
+    storeRun(request);
+    const movedQuote: CreditsSwapPreview = { ...quoteOf(WAD), quoted: WAD / 2n, floor: WAD / 2n, minted: WAD / 4n };
+    world.progress = {
+      stage: "moved",
+      recovered: request,
+      subRuns: [
+        sub("6", "settled"),
+        {
+          ...sub("7", "moved"),
+          moved: { markets: [], plans: {}, credits: movedQuote },
+          held: { credits: quoteOf(WAD) },
+        },
+      ],
+    };
+    mount();
+
+    expect(screen.getAllByTestId("trade-mint").map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/≈\s4\.25\ssDAI/),
+    ]);
+    expect(screen.getByTestId("credits-was")).toHaveTextContent(/Before: ≈\s1\sxDAI/);
+  });
+});
+
+describe("GroupPredictRunner's retry after a confirm", () => {
+  it("holds the stopped session to the hold its sub-run has now, not the one first shown", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    const view = mount();
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const held = driver().start.mock.calls[0]![0]!;
+    storeRun(world.input!.request());
+    const confirmed = { plans: { [marketOf(b)]: planAt(3n * WAD) } };
+
+    world.progress = {
+      stage: "halted",
+      subRuns: [sub("6", "settled"), { ...sub("7", "halted"), held: confirmed }],
+      failure: { reason: "rejected", retryable: true },
+      mayRetry: true,
+    };
+    view.rerender(
+      <GroupPredictRunner
+        groupId="g"
+        picks={picks}
+        reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+        indexerBehind={false}
+        heldRun={heldRun}
+        onClose={() => {}}
+        onPlaced={view.onPlaced}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(driver().retry).toHaveBeenCalledWith({ "6": held["6"], "7": confirmed });
+  });
+});
+
+describe("GroupPredictRunner's price read", () => {
+  it("says a question's pools could not be read", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    vi.mocked(usePricePreview).mockImplementation(() => ({
+      moves: {},
+      plans: {},
+      held: {},
+      ready: false,
+      failed: true,
+      failedAgain: false,
+      retrying: false,
+      retry: () => {},
+    }));
+    mount();
+
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("Prices could not be read."));
   });
 });

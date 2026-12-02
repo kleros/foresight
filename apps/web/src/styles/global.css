@@ -1177,11 +1177,6 @@ button.predict-cta.predict-cta[data-busy]:has(> .button-text) > .button-text {
     animation: fsFadeOut var(--fs-dur-reduced-fade) linear both;
   }
 }
-@media (max-width: 767px) and (orientation: portrait) {
-  .group-predict-dock[data-stuck] .predict-dock-panel {
-    flex-wrap: nowrap;
-  }
-}
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   .predict-dock[data-entering][data-stuck] {
     animation: fsFadeIn var(--fs-dur-reduced-fade) linear both;

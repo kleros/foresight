@@ -27,6 +27,7 @@ import { usePredictDock } from "@/app/market/[parentMarket]/_components/usePredi
 
 import { groupBlocker, groupPicks, type GroupBlocker, type GroupPlaced } from "./groupPredict";
 import { LAG_UNREAD, placedNote, SYNCING } from "./groupPredictCopy";
+import type { HeldRun } from "./GroupPredictRunner";
 import type { MemberRead } from "./MemberEvents";
 
 const PredictSuccessDialog = dynamic(
@@ -88,6 +89,7 @@ export function GroupPredictCard({
   const [stored, setStored] = useState<{ owner: Address; run: boolean; heldElsewhere: boolean | undefined }>();
   const [refresh, setReads] = useState(0);
   const asked = useRef(0);
+  const heldRun = useRef<HeldRun>(undefined);
   const known = stored && stored.owner === address ? stored : undefined;
 
   useEffect(() => {
@@ -219,6 +221,7 @@ export function GroupPredictCard({
             picks={runPicks}
             reads={readsById}
             indexerBehind={indexerBehind !== false}
+            heldRun={heldRun}
             onClose={() => setIsOpen(false)}
             onPlaced={onPlaced}
           />

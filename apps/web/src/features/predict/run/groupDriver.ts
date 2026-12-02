@@ -50,6 +50,8 @@ export interface SubRunProgress {
   stopped?: SubRunStopReason;
   /** At `moved`: what changed in this session since the run was held to it. */
   moved?: MovedPlans;
+  /** What the running sub-run is held to now, a confirm at moved included. */
+  held?: HeldTo;
   batches: number;
   batchesDone: number;
 }
@@ -223,8 +225,9 @@ export function createGroupPredictRun(args: {
     if (current?.sub.sessionId !== sub.sessionId) return { ...base, state: "pending", batches: 0, batchesDone: 0 };
     const progress = current.driver.getProgress();
     const counts = { batches: progress.batches, batchesDone: progress.batchesDone };
-    if (progress.stage === "moved") return { ...base, state: "moved", moved: progress.moved, ...counts };
-    return { ...base, state: progress.failure ? "halted" : "running", ...counts };
+    const holds = progress.held ? { held: progress.held } : {};
+    if (progress.stage === "moved") return { ...base, state: "moved", moved: progress.moved, ...holds, ...counts };
+    return { ...base, state: progress.failure ? "halted" : "running", ...holds, ...counts };
   }
 
   /** A step a live sub-run is on reads as it stands; one a closed entry stored reads as done once confirmed. */
@@ -655,14 +658,13 @@ export function createGroupPredictRun(args: {
 
     resume(heldTo) {
       if (disposed) return;
+      if (heldTo) held = heldTo;
       if (phase === "review") {
-        held = heldTo;
         advance();
         return;
       }
       if (phase === "running" && current?.driver.getProgress().stage === "review") {
-        held = heldTo;
-        current.driver.resume(heldTo?.[current.sub.sessionId]);
+        current.driver.resume(held?.[current.sub.sessionId]);
       }
     },
 

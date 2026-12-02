@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
@@ -13,8 +13,10 @@ import {
   shareSlices,
   splitShares,
   type GroupRequest,
+  type ShareSlice,
 } from "@/features/predict/flow/group";
 import { useGroupPredictRun, type GroupPredictRunInput } from "@/features/predict/hooks/useGroupPredictRun";
+import type { GroupHeldTo, SubRunProgress } from "@/features/predict/run/groupDriver";
 import { groupHeldTo, sliceSplit, type ShownPricing } from "@/features/predict/run/groupHeld";
 import { readJournal } from "@/features/predict/run/groupJournal";
 import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
@@ -43,10 +45,31 @@ import {
   groupSteps,
   LAG_UNREAD,
   mainAction,
+  PRICES_FAILED,
+  RESUME_CREDITS_UNPRICED,
   SYNCING,
 } from "./groupPredictCopy";
-import { GroupTradeDetails, useCreditsQuotes } from "./GroupTradeDetails";
+import {
+  GroupResumeDetails,
+  GroupTradeDetails,
+  useCreditsQuotes,
+  type CreditsQuote,
+  type PriceState,
+} from "./GroupTradeDetails";
 import type { MemberRead } from "./MemberEvents";
+
+/** What a run started on this page was held to. It outlives the popup, so a run reopened on the page resumes held to it. */
+export interface HeldRun {
+  flowId: string;
+  /** The stored request's, once the run has written it. */
+  startedAt?: number;
+  held: GroupHeldTo;
+}
+
+/** The sub-run has not landed its first batch, which carries its credits swap. */
+const spendsCreditsStill = (sub: SubRunProgress): boolean =>
+  sub.state === "pending" ||
+  ((sub.state === "running" || sub.state === "halted" || sub.state === "moved") && sub.batchesDone === 0);
 
 /**
  * Everything behind the group's Predict, mounted only once it is pressed: the funding, the shares, the group run and
@@ -57,6 +80,7 @@ export function GroupPredictRunner({
   picks,
   reads,
   indexerBehind,
+  heldRun,
   onClose,
   onPlaced,
 }: {
@@ -67,6 +91,7 @@ export function GroupPredictRunner({
   reads: Readonly<Record<string, MemberRead | undefined>>;
   /** The indexer trails the chain or is unread; Predict waits for it. */
   indexerBehind: boolean;
+  heldRun: MutableRefObject<HeldRun | undefined>;
   onClose: () => void;
   onPlaced: (placed: GroupPlaced) => void;
 }) {
@@ -118,6 +143,15 @@ export function GroupPredictRunner({
   }, []);
   /** Each session's split as shown when Predict was pressed, for what the success popup says was placed. */
   const pressedSplits = useRef<Record<string, bigint | undefined>>(undefined);
+  const pressedSlices = useRef<Record<string, ShareSlice>>({});
+  const [priced, setPriced] = useState<Readonly<Record<string, PriceState>>>({});
+  const onPriced = useCallback((sessionId: string, state: PriceState | undefined) => {
+    setPriced((now) => {
+      if (now[sessionId] === state) return now;
+      const { [sessionId]: _, ...rest } = now;
+      return state === undefined ? rest : { ...rest, [sessionId]: state };
+    });
+  }, []);
   const lagUnread = useIndexerLagUnread();
 
   const router = gnosisRouterAddress(DEFAULT_CHAIN_ID);
@@ -150,12 +184,10 @@ export function GroupPredictRunner({
           request: (): GroupRequest => {
             const { funding: shown, shares: split, slippage: settings } = live.current;
             if (!shown || !split) throw new GroupSharesError("There is no amount to share.");
-            return {
-              ...fundingRequest(shown, false),
-              shares: split,
-              slippage: settings,
-              startedAt: Math.floor(Date.now() / 1000),
-            };
+            const startedAt = Math.floor(Date.now() / 1000);
+            const kept = heldRun.current;
+            if (kept && kept.startedAt === undefined) kept.startedAt = startedAt;
+            return { ...fundingRequest(shown, false), shares: split, slippage: settings, startedAt };
           },
           maySend: (sessionId) => Promise.resolve(live.current.reads[sessionId]?.status === "trading"),
         }
@@ -168,6 +200,60 @@ export function GroupPredictRunner({
 
   const stage = progress?.stage ?? "idle";
   const recovered = progress?.recovered;
+  const flowId = owner ? predictGroupFlowId(groupId, owner) : undefined;
+  const journal = flowId ? readJournal(predictRunStore(), flowId) : null;
+  const stored = journal !== null;
+  const kept = heldRun.current;
+  const remembered =
+    kept && kept.flowId === flowId && (!recovered || kept.startedAt === recovered.startedAt) ? kept.held : undefined;
+
+  const recoveredSlices: Record<string, ShareSlice> = {};
+  if (recovered && journal && journal !== "invalid") {
+    for (const [index, slice] of shareSlices(recovered.shares, recovered.creditsToSpend).entries()) {
+      const member = journal.snapshot.members[index];
+      if (member) recoveredSlices[member.sessionId] = slice;
+    }
+  }
+  const reviewed = recovered
+    ? (progress?.subRuns ?? []).filter(
+        (sub) => spendsCreditsStill(sub) && (recoveredSlices[sub.sessionId]?.credits ?? 0n) > 0n,
+      )
+    : [];
+  const reviewQuotes = useCreditsQuotes({
+    slices: remembered ? [] : reviewed.map((sub) => recoveredSlices[sub.sessionId]!),
+    sessionId: first.id,
+    collateral: collateralToken,
+    tradeWallet,
+    creditsBps: recovered?.slippage.creditsBps ?? slippage.creditsBps,
+  });
+  /** What Resume holds each reviewed session's credits swap to: the swap as Details showed it, else as quoted now. */
+  const resumeCredits = (index: number): CreditsQuote => {
+    if (!remembered) return reviewQuotes[index] ?? { failed: false };
+    const shown = remembered[reviewed[index]!.sessionId]?.credits;
+    return shown ? { quote: shown, failed: false } : { failed: true };
+  };
+  const reviewHeld: GroupHeldTo = Object.fromEntries(
+    reviewed.map((sub, index) => {
+      const quote = reviewQuotes[index]?.quote;
+      return [sub.sessionId, quote ? { credits: quote } : {}];
+    }),
+  );
+  const resumePriced = remembered !== undefined || reviewQuotes.every((each) => each.quote !== undefined);
+  const resumeUnpriced = !remembered && reviewQuotes.some((each) => each.failed);
+  /** What a resume or retry holds the run to: what was shown, with each live sub-run's own hold, a confirm included. */
+  const heldNow = (): GroupHeldTo | undefined => {
+    const base = remembered ?? (recovered ? reviewHeld : undefined);
+    const live = Object.fromEntries(
+      (progress?.subRuns ?? []).flatMap((sub) => (sub.held ? [[sub.sessionId, sub.held]] : [])),
+    );
+    return base || Object.keys(live).length > 0 ? { ...base, ...live } : undefined;
+  };
+
+  useEffect(() => {
+    const run = heldRun.current;
+    if (!run || run.flowId !== flowId || !progress) return;
+    for (const sub of progress.subRuns) if (sub.held) run.held = { ...run.held, [sub.sessionId]: sub.held };
+  }, [progress, heldRun, flowId]);
 
   useEffect(() => {
     if (stage === "halted" || stage === "complete") {
@@ -188,21 +274,35 @@ export function GroupPredictRunner({
         ? {}
         : undefined
       : pressedSplits.current;
+    heldRun.current = undefined;
     driver?.reset();
     onPlaced(placedOf(progress, picks, { symbol: collateral.symbol, decimals: collateral.decimals }, splits));
-  }, [stage, progress, picks, driver, owner, groupId, queryClient, onPlaced, collateral.symbol, collateral.decimals]);
+  }, [
+    stage,
+    progress,
+    picks,
+    driver,
+    owner,
+    groupId,
+    queryClient,
+    onPlaced,
+    collateral.symbol,
+    collateral.decimals,
+    heldRun,
+  ]);
 
   const titleOf = (sessionId: string) =>
     picks.find((pick) => pick.detail.id === sessionId)?.detail.question ?? "A question";
   const syncing = indexerBehind;
   const over = funding !== null && amount !== undefined && amount > funding.available;
-  const stored = owner !== undefined && readJournal(predictRunStore(), predictGroupFlowId(groupId, owner)) !== null;
-  const action = mainAction({
+  const pricesFailed = Object.values(priced).includes("failed");
+  const mainButton = mainAction({
     progress,
     ready: input !== null && !over && shares !== undefined,
     stored,
     indexerBehind: syncing,
   });
+  const action = mainButton.kind === "resume" && !resumePriced ? { ...mainButton, isDisabled: true } : mainButton;
   const isRunning = stage === "quoting" || stage === "signing" || stage === "confirming";
   const isLocked = isRunning || Boolean(recovered) || stage === "moved" || (stage === "halted" && stored);
 
@@ -214,17 +314,34 @@ export function GroupPredictRunner({
         slice: slices?.[index] ?? { share: 0n, cash: 0n, credits: 0n },
       }));
       const held = groupHeldTo(sessions, shown.current, slippage);
+      pressedSlices.current = Object.fromEntries(sessions.map(({ sessionId, slice }) => [sessionId, slice]));
       pressedSplits.current = Object.fromEntries(
         sessions.map(({ sessionId, slice }) => [sessionId, sliceSplit(slice, held[sessionId]?.credits)]),
       );
+      if (flowId) heldRun.current = { flowId, held };
       driver.start(held);
-    } else if (action.kind === "confirm") driver.confirm();
-    else if (action.kind === "resume") driver.resume();
-    else if (action.kind === "retry") driver.retry();
+    } else if (action.kind === "confirm") {
+      const stop = progress?.subRuns.find((sub) => sub.state === "moved");
+      const slice = stop && pressedSlices.current[stop.sessionId];
+      // a confirm signs the moved swap's floor, so the split it mints is the moved one
+      if (stop?.moved?.credits && slice && pressedSplits.current) {
+        pressedSplits.current = { ...pressedSplits.current, [stop.sessionId]: sliceSplit(slice, stop.moved.credits) };
+      }
+      driver.confirm();
+    } else if (action.kind === "resume") {
+      const held = heldNow() ?? {};
+      if (recovered && flowId && !remembered) heldRun.current = { flowId, startedAt: recovered.startedAt, held };
+      driver.resume(held);
+    } else if (action.kind === "retry") driver.retry(heldNow());
+  };
+
+  const discard = () => {
+    heldRun.current = undefined;
+    driver?.reset();
   };
 
   const close = () => {
-    if (closeDiscards(stage, stored)) driver?.reset();
+    if (closeDiscards(stage, stored)) discard();
     onClose();
   };
 
@@ -236,12 +353,51 @@ export function GroupPredictRunner({
     }))
     .filter((section) => section.estimates.length > 0);
   const recoveredTotal = recovered ? recovered.collateralIn + recovered.creditsToSpend : undefined;
+  const storedSections = recovered && flowId ? recoveredSections(picks, flowId) : [];
+  const movedStop = progress?.subRuns.find((sub) => sub.state === "moved");
+
+  const detailsOf = (pick: GroupPick) => {
+    const sessionId = pick.detail.id;
+    const index = rows.findIndex((row) => row.sessionId === sessionId);
+    const stop = movedStop?.sessionId === sessionId ? movedStop.moved : undefined;
+    const slice = recovered ? recoveredSlices[sessionId] : stop ? pressedSlices.current[sessionId] : slices?.[index];
+    if (!slice || slice.share === 0n || (recovered && !stop) || (!stop && pick.selected.length === 0)) return null;
+    return (
+      <GroupTradeDetails
+        key={sessionId}
+        pick={pick}
+        {...(recovered ? { listed: storedSections.find((each) => each.sessionId === sessionId)?.estimates ?? [] } : {})}
+        slice={slice}
+        credits={recovered ? { failed: false } : (creditsQuotes[index] ?? { failed: false })}
+        tradeWallet={tradeWallet}
+        slippage={recovered?.slippage ?? slippage}
+        collateral={collateral}
+        {...(stop ? { moved: { moved: stop, held: movedStop?.held } } : {})}
+        onShown={onShown}
+        onPriced={onPriced}
+      />
+    );
+  };
+  const resumeDetails = reviewed.map((sub, index) => {
+    const pick = picks.find((each) => each.detail.id === sub.sessionId);
+    return pick ? (
+      <GroupResumeDetails
+        key={sub.sessionId}
+        session={pick.detail}
+        listed={storedSections.find((each) => each.sessionId === sub.sessionId)?.estimates ?? []}
+        slice={recoveredSlices[sub.sessionId]!}
+        credits={resumeCredits(index)}
+        slippage={recovered!.slippage}
+        collateral={collateral}
+      />
+    ) : null;
+  });
 
   return (
     <GroupPredictDialog
       onClose={close}
       canClose={!isRunning || stage === "confirming"}
-      sections={recovered ? (owner ? recoveredSections(picks, predictGroupFlowId(groupId, owner)) : []) : sections}
+      sections={recovered ? storedSections : sections}
       amount={recoveredTotal ?? amount}
       onAmountChange={setAmount}
       token={token}
@@ -270,24 +426,13 @@ export function GroupPredictRunner({
           : undefined
       }
       details={
-        shares && !recovered && !isRunning
-          ? picks.map((pick) => {
-              const index = rows.findIndex((row) => row.sessionId === pick.detail.id);
-              const slice = slices?.[index];
-              return slice && slice.share > 0n && pick.selected.length > 0 ? (
-                <GroupTradeDetails
-                  key={pick.detail.id}
-                  pick={pick}
-                  slice={slice}
-                  credits={creditsQuotes[index] ?? { failed: false }}
-                  tradeWallet={tradeWallet}
-                  slippage={slippage}
-                  collateral={collateral}
-                  onShown={onShown}
-                />
-              ) : null;
-            })
-          : undefined
+        isRunning
+          ? undefined
+          : recovered && !movedStop
+            ? resumeDetails
+            : recovered || shares
+              ? picks.map(detailsOf)
+              : undefined
       }
       steps={[
         ...groupSetupSteps({
@@ -303,25 +448,31 @@ export function GroupPredictRunner({
         }),
       ]}
       stopped={stage === "halted"}
-      status={groupStatusLine({
-        progress,
-        titleOf,
-        notice: !owner
-          ? "Connect a wallet to predict."
-          : chainId !== DEFAULT_CHAIN_ID
-            ? "Switch to Gnosis to predict."
-            : syncing && action.kind === "start"
-              ? lagUnread
-                ? LAG_UNREAD
-                : SYNCING
-              : creditsFailed && action.kind === "start"
-                ? CREDITS_UNAVAILABLE
-                : undefined,
-      })}
+      status={
+        stage === "review" && resumeUnpriced
+          ? { text: RESUME_CREDITS_UNPRICED, tone: "warning" }
+          : groupStatusLine({
+              progress,
+              titleOf,
+              notice: !owner
+                ? "Connect a wallet to predict."
+                : chainId !== DEFAULT_CHAIN_ID
+                  ? "Switch to Gnosis to predict."
+                  : syncing && action.kind === "start"
+                    ? lagUnread
+                      ? LAG_UNREAD
+                      : SYNCING
+                    : pricesFailed && action.kind === "start"
+                      ? PRICES_FAILED
+                      : creditsFailed && action.kind === "start"
+                        ? CREDITS_UNAVAILABLE
+                        : undefined,
+            })
+      }
       action={{ ...action, onPress: press }}
       secondary={
         action.kind === "resume" || (stage === "halted" && stored)
-          ? { text: "Discard", isDisabled: !progress?.mayDiscard, onPress: () => driver?.reset() }
+          ? { text: "Discard", isDisabled: !progress?.mayDiscard, onPress: discard }
           : undefined
       }
     />

@@ -66,6 +66,11 @@ export const SYNCING = "Waiting for the market data to catch up with the chain."
 /** The indexer-lag read failed, so Predict waits as it does on a lagging indexer. */
 export const LAG_UNREAD = "Could not check that the market data is current. Trying again…";
 
+export const PRICES_FAILED = "Prices could not be read.";
+
+/** A stored run's credits swap has no quote, so Resume has nothing to hold it to. */
+export const RESUME_CREDITS_UNPRICED = "Could not get a price for your credits. Try resuming later.";
+
 const SESSIONS_CHANGED = "A question in this group changed since this prediction started. Discard it to start again.";
 
 /** The group popup has no Settings, so a revert names the button it does have. */
