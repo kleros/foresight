@@ -320,11 +320,12 @@ describe("A3: no group row shows Not trading, whatever its member's status", () 
       fc.property(fc.array(spec, { minLength: 1, maxLength: 3 }), (specs) => {
         cleanup();
         const ids = specs.map((_, index) => String(66 + index));
-        group(specs.map(({ status, rows }, index) => member(ids[index], status, rows)));
+        group(specs.map(({ status, rows }, index) => member(ids[index] ?? "", status, rows)));
         show();
 
         specs.forEach(({ status, rows }, index) => {
           const id = ids[index];
+          if (id === undefined) return;
           expect(events(id)).toHaveLength(rows.length);
           rows.forEach(({ liquidity }, outcomeIndex) => {
             const shown = rowOf(id, outcomeIndex);
