@@ -51,7 +51,23 @@ function renderHeader(members: SessionDetail[]) {
   return screen.getByRole("heading", { level: 1 }).closest("header")!;
 }
 
-const LONG_WORDS = ["across", "every", "talk", "given", "on", "the", "main", "stage", "during", "four", "days", "audience", "votes", "counted", "close"];
+const LONG_WORDS = [
+  "across",
+  "every",
+  "talk",
+  "given",
+  "on",
+  "the",
+  "main",
+  "stage",
+  "during",
+  "four",
+  "days",
+  "audience",
+  "votes",
+  "counted",
+  "close",
+];
 
 /** The lists on the card holding a list item per question, with those items in order. */
 function questionLists(card: HTMLElement, questions: readonly string[]) {
@@ -83,7 +99,8 @@ const marksDecimal = (element: HTMLElement) =>
   /decimal/.test(`${element.style.listStyleType} ${element.style.listStyle}`);
 
 const hidesMarker = (element: HTMLElement) =>
-  tokensAt375(element).includes("list-none") || /\bnone\b/.test(`${element.style.listStyleType} ${element.style.listStyle}`);
+  tokensAt375(element).includes("list-none") ||
+  /\bnone\b/.test(`${element.style.listStyleType} ${element.style.listStyle}`);
 
 /** The number a reader sees on a list item: its leading digits, else its decimal list marker. */
 function numberOf(item: HTMLElement) {
@@ -134,7 +151,10 @@ function noWrapReasons(card: HTMLElement, element: HTMLElement) {
     for (const token of tokensAt375(node)) {
       const fixed = /^(?:min-)?w-\[(\d+)px\]$/.exec(token) ?? /^(?:min-)?w-(\d+)$/.exec(token);
       const px = fixed ? Number(fixed[1]) * (token.includes("[") ? 1 : 4) : 0;
-      if (/^(truncate|whitespace-nowrap|whitespace-pre|text-nowrap|line-clamp-1|w-max|min-w-max)$/.test(token) || px > 375) {
+      if (
+        /^(truncate|whitespace-nowrap|whitespace-pre|text-nowrap|line-clamp-1|w-max|min-w-max)$/.test(token) ||
+        px > 375
+      ) {
         reasons.push(token);
       }
     }
