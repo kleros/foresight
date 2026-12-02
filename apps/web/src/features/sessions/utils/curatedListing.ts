@@ -16,6 +16,14 @@ export const LISTED_PARENT_MARKETS: Address[] = [
   "0x2156d7c5ff280c87f0c9690c0f20a9a8f984a9e9", // Devcon 8 events, Thu 5 – Sat 7 Nov
 ];
 
+/** Indexed sessions first traded on the legacy futarchy-ui, whose trade wallets this app cannot read. */
+const LEGACY_APP_HREFS: Record<string, string> = {
+  "0xf094a219f85fc9880362fe096bd489bccb9b5359": "https://devcon-satisfaction.foresight.kleros.io",
+  "0xd1d81ec6c50cac45c9930f31f837b62eedfaefc4": "https://devcon-attendance.foresight.kleros.io",
+};
+
+export const legacyAppHref = (parentMarket: string): string | undefined => LEGACY_APP_HREFS[parentMarket.toLowerCase()];
+
 const MOVIES_QUESTION = "If watched, what percentile score would Clément give to the movie?";
 
 interface LegacySession extends SessionSummary {

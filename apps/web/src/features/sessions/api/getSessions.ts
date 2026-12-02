@@ -7,7 +7,7 @@ import { graphql } from "@/lib/graphql/generated";
 
 import { IPFS_GATEWAY } from "@/config/ipfs";
 
-import { LISTED_PARENT_MARKETS, legacySessions } from "../utils/curatedListing";
+import { LISTED_PARENT_MARKETS, legacyAppHref, legacySessions } from "../utils/curatedListing";
 import { boundarySeconds, PER_PAGE, sessionWhere, type SessionFilters } from "../utils/listing";
 import { toSessionSummary } from "../utils/toSessionSummary";
 
@@ -49,7 +49,10 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
       const rows = result.Session;
       const hasNextPage = rows.length > PER_PAGE;
       const legacy = legacySessions(filters, boundary);
-      const sessions = rows.slice(0, PER_PAGE).map((row) => toSessionSummary(row, IPFS_GATEWAY));
+      const sessions = rows.slice(0, PER_PAGE).map((row) => ({
+        ...toSessionSummary(row, IPFS_GATEWAY),
+        href: legacyAppHref(row.parentMarket),
+      }));
 
       return {
         sessions: hasNextPage ? sessions : [...sessions, ...legacy],
