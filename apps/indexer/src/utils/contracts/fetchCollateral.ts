@@ -10,7 +10,7 @@ import { getErc20Contract, getSeerMarketFactoryContract, getSessionFactoryContra
 export const fetchCollateral = createEffect(
   {
     name: "fetchCollateral",
-    input: { chainId: S.number, factory: S.string },
+    input: { chainId: S.number, factory: S.string, deployed: S.boolean },
     output: S.schema({
       token: S.union([S.string, null]),
       decimals: S.union([S.number, null]),
@@ -33,7 +33,7 @@ export const fetchCollateral = createEffect(
         functionName: "collateralToken",
       });
     } catch (error) {
-      if (!isContractRefusal(error)) throw error;
+      if (!isContractRefusal(error, { deployed: input.deployed })) throw error;
       context.log.error(`Collateral lookup refused via factory ${input.factory}: ${String(error)}`);
 
       return { token: null, decimals: null, symbol: null };
@@ -45,7 +45,9 @@ export const fetchCollateral = createEffect(
       client.readContract({ ...erc20, functionName: "symbol" }),
     ]);
     for (const settled of [decimals, symbol]) {
-      if (settled.status === "rejected" && !isContractRefusal(settled.reason)) throw settled.reason;
+      if (settled.status === "rejected" && !isContractRefusal(settled.reason, { deployed: input.deployed })) {
+        throw settled.reason;
+      }
     }
 
     return {

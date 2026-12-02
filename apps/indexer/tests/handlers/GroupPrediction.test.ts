@@ -321,22 +321,30 @@ describe("a session that joins its group after its trades", () => {
   ];
   const fromJoin = [deployed(BLOCK + 2000), bought("q2", "0xd1", BLOCK + 2100)];
 
+  type Simulated = (typeof beforeJoin)[number] | (typeof fromJoin)[number];
+
   /** Session 2 pending until its metadata retry at the deploy at BLOCK + 2000, with `batches` processed in turn. */
-  const joinLate = async (batches: ((typeof beforeJoin)[number] | (typeof fromJoin)[number])[][]) => {
+  const index = async (batches: Simulated[][], { late = true } = {}) => {
     const indexer = createTestIndexer();
     await seed(indexer);
-    const pending = await indexer.Session.getOrThrow("2");
-    await indexer.Session.set({
-      ...pending,
-      metadataUri: "ipfs://late",
-      metadataResolved: false,
-      metadataRetryAt: BigInt(BLOCK + 1900),
-      group_id: undefined,
-      groupIndex: undefined,
-      groupStatus: "pending",
-    });
+    if (late) {
+      const pending = await indexer.Session.getOrThrow("2");
+      await indexer.Session.set({
+        ...pending,
+        metadataUri: "ipfs://late",
+        metadataResolved: false,
+        metadataRetryAt: BigInt(BLOCK + 1900),
+        group_id: undefined,
+        groupIndex: undefined,
+        groupStatus: "pending",
+      });
+    }
     for (const simulate of batches) await indexer.process({ chains: { 31337: { simulate } } });
+    return indexer;
+  };
 
+  const joinLate = async (batches: Simulated[][]) => {
+    const indexer = await index(batches);
     const entries = (await indexer.GroupPrediction.getAll()).sort((a, b) => Number(a.timestamp - b.timestamp));
     return {
       group: (await indexer.Session.getOrThrow("2")).group_id,
@@ -345,26 +353,93 @@ describe("a session that joins its group after its trades", () => {
     };
   };
 
-  const joinedLate = [
+  /** Every entry, cursor and row link the indexer holds, with the rows whose entry is gone. */
+  const stored = async (indexer: TestIndexer) => {
+    const entries = await indexer.GroupPrediction.getAll();
+    const ids = new Set(entries.map((entry) => entry.id));
+    const rows = await indexer.Prediction.getAll();
+    const sorted = <T>(list: T[]) => list.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    return {
+      entries: sorted(
+        entries.map((entry) => ({
+          id: entry.id,
+          sessions: entry.sessions,
+          txs: entry.transactionHashes,
+          blocks: [String(entry.blockNumber), String(entry.lastBlock), String(entry.timestamp)],
+        })),
+      ),
+      cursors: sorted((await indexer.GroupPredictionCursor.getAll()).map((cursor) => [cursor.id, cursor.current_id])),
+      rows: sorted(rows.map((row) => [row.id, row.groupPrediction_id])),
+      dangling: rows.filter((row) => row.groupPrediction_id !== undefined && !ids.has(row.groupPrediction_id)),
+    };
+  };
+
+  const inOrder = [
     [["1", "2"], ["0xa1", "0xa2"], BigInt(BLOCK + 20)],
-    [["2"], ["0xb1"], BigInt(BLOCK + 1500)],
-    [["1", "2"], ["0xc1", "0xd1"], BigInt(BLOCK + 2100)],
+    [["2", "1"], ["0xb1", "0xc1", "0xd1"], BigInt(BLOCK + 2100)],
   ];
 
-  it("joins its earlier rows into the wallet's entries by the same rule, oldest first", async (t) => {
+  it("a session that joins its group late gives the same entries as one that was a member from the start", async (t) => {
+    const member = await stored(await index([[...beforeJoin, ...fromJoin]], { late: false }));
+    t.expect(member.dangling).toEqual([]);
+    t.expect(await stored(await index([beforeJoin, fromJoin]))).toEqual(member);
+    t.expect(await stored(await index([[...beforeJoin, ...fromJoin]]))).toEqual(member);
+  });
+
+  it("re-cuts an entry a late row starts before, as a member from the start would", async (t) => {
+    const before = [
+      executorDeployed(OWNER, EXECUTOR),
+      bought("q2", "0x01", BLOCK + 1000),
+      bought("q1", "0x02", BLOCK + 1500),
+      bought("q1", "0x03", BLOCK + 2300),
+    ];
+    const after = [deployed(BLOCK + 2400), bought("q1", "0x04", BLOCK + 2500)];
+
+    const member = await stored(await index([[...before, ...after]], { late: false }));
+    t.expect(member.entries.map((entry) => entry.txs)).toEqual([
+      ["0x01", "0x02"],
+      ["0x03", "0x04"],
+    ]);
+    t.expect(await stored(await index([before, after]))).toEqual(member);
+  });
+
+  it("re-cuts every trade wallet's entries in one late join, as membership from the start would", async (t) => {
+    const before = [
+      executorDeployed(OWNER, EXECUTOR),
+      executorDeployed(OTHER_OWNER, SECOND_EXECUTOR),
+      bought("q2", "0x11", BLOCK + 1000),
+      bought("q1", "0x12", BLOCK + 1500),
+      bought("q1", "0x13", BLOCK + 2300),
+      bought("q2", "0x21", BLOCK + 1100, SECOND_EXECUTOR),
+      bought("q1", "0x22", BLOCK + 1200, SECOND_EXECUTOR),
+      bought("q2", "0x23", BLOCK + 2200, SECOND_EXECUTOR),
+    ];
+    const after = [deployed(BLOCK + 2400), bought("q1", "0x24", BLOCK + 2500, SECOND_EXECUTOR)];
+
+    const member = await stored(await index([[...before, ...after]], { late: false }));
+    t.expect(member.entries.map((entry) => entry.txs)).toEqual([
+      ["0x11", "0x12"],
+      ["0x13"],
+      ["0x21", "0x22"],
+      ["0x23", "0x24"],
+    ]);
+    t.expect(await stored(await index([before, after]))).toEqual(member);
+  });
+
+  it("joins its earlier rows into the wallet's entries as live indexing would have, oldest first", async (t) => {
     const beforeOnly = await joinLate([beforeJoin]);
     t.expect(beforeOnly.entries.map(([, txs]) => txs)).toEqual([["0xa1"], ["0xc1"]]);
 
     const { group, entries, unjoined } = await joinLate([beforeJoin, fromJoin]);
     t.expect(group).toBe(GROUP);
-    t.expect(entries).toEqual(joinedLate);
+    t.expect(entries).toEqual(inOrder);
     t.expect(unjoined).toEqual([]);
   });
 
   it("joins them alike when the trades and the join come in one batch", async (t) => {
     const { group, entries, unjoined } = await joinLate([[...beforeJoin, ...fromJoin]]);
     t.expect(group).toBe(GROUP);
-    t.expect(entries).toEqual(joinedLate);
+    t.expect(entries).toEqual(inOrder);
     t.expect(unjoined).toEqual([]);
   });
 });

@@ -45,14 +45,14 @@ indexer.onEvent({ contract: "SessionFactory", event: "ParentMarketDeployed" }, a
       attempt: 0,
     }),
     context.effect(fetchOpeningTime, { chainId: event.chainId, address: event.params.parentMarket, deployed: true }),
-    context.effect(fetchCollateral, { chainId: event.chainId, factory: event.srcAddress }),
+    context.effect(fetchCollateral, { chainId: event.chainId, factory: event.srcAddress, deployed: true }),
   ]);
 
   // The parent owns its outcome tokens. Seer hands the same tokens to any parent asking the same
   // question; writing the same row again changes nothing.
   const outcomeTokens = market.outcomeTokens.filter(isAvailable);
   const metas = await Promise.all(
-    outcomeTokens.map((address) => context.effect(fetchToken, { chainId: event.chainId, address })),
+    outcomeTokens.map((address) => context.effect(fetchToken, { chainId: event.chainId, address, deployed: true })),
   );
   outcomeTokens.forEach((address, index) => {
     context.Token.set({
@@ -152,7 +152,9 @@ indexer.onEvent({ contract: "SessionFactory", event: "ChildMarketDeployed" }, as
   ).filter(([address]) => isAvailable(address));
   const [owners, metas] = await Promise.all([
     Promise.all(sides.map(([address]) => context.Token.get(address))),
-    Promise.all(sides.map(([address]) => context.effect(fetchToken, { chainId: event.chainId, address }))),
+    Promise.all(
+      sides.map(([address]) => context.effect(fetchToken, { chainId: event.chainId, address, deployed: true })),
+    ),
   ]);
   sides.forEach(([address, side], index) => {
     const owner = owners[index]?.childMarket_id;

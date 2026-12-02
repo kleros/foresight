@@ -3,9 +3,15 @@ import { ContractFunctionRevertedError, ContractFunctionZeroDataError } from "vi
 /** EIP-1474 "execution reverted". viem also reads -32603 as a revert, which nodes return for their own failures. */
 const EXECUTION_REVERTED = 3;
 
+/** Revert data carrying at least a 4-byte error selector. viem copies a -32603's `data` into `raw` unchecked. */
+const REVERT_DATA = /^0x(?:[0-9a-f]{2}){4,}$/i;
+
+/** Hardhat's -32603 for a revert without revert data, which it sends with data `0x`. */
+const HARDHAT_REVERT = /^(?:Error: )?Transaction reverted\b/;
+
 /**
- * True when the contract itself refused, a permanent fact safe to cache: a revert with revert data, code 3 or a
- * revert message, or no code behind the call. `deployed` marks an address seen deployed, where no code is a lagging node.
+ * True when the contract itself refused, a permanent fact safe to cache: code 3, revert data with a selector, hardhat's
+ * empty revert, or no code behind the call. `deployed` marks an address seen deployed, where no code is a lagging node.
  */
 export function isContractRefusal(error: unknown, { deployed = false } = {}): boolean {
   let reverted: ContractFunctionRevertedError | undefined;
@@ -16,6 +22,8 @@ export function isContractRefusal(error: unknown, { deployed = false } = {}): bo
     if ("code" in cause && cause.code === EXECUTION_REVERTED) revertCode = true;
   }
   if (reverted === undefined) return false;
+  if (revertCode || reverted.data !== undefined) return true;
+  if (reverted.raw === undefined) return false;
 
-  return revertCode || (reverted.raw !== undefined && reverted.raw !== "0x") || /revert/i.test(reverted.reason ?? "");
+  return REVERT_DATA.test(reverted.raw) || (reverted.raw === "0x" && HARDHAT_REVERT.test(reverted.reason ?? ""));
 }
