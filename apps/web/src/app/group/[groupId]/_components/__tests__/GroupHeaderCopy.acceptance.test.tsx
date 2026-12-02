@@ -294,8 +294,19 @@ describe("group header copy acceptance", () => {
     const shared = within(card).getAllByText("Every Devcon event.");
     expect(shared).toHaveLength(1);
     expect(card.textContent!.split("Every Devcon event.")).toHaveLength(2);
-    const q13 = within(card).getByRole("heading", { level: 2, name: questionOf("13") });
-    const q14 = within(card).getByRole("heading", { level: 2, name: questionOf("14") });
+    for (const question of [questionOf("13"), questionOf("14")]) {
+      const h2s = within(card).queryAllByRole("heading", { level: 2 });
+      expect(h2s.filter((heading) => heading.textContent!.includes(question))).toEqual([]);
+    }
+    const item = (question: string) =>
+      within(card)
+        .getAllByRole("listitem")
+        .find((each) => each.textContent!.includes(question));
+    const q13 = item(questionOf("13"))!;
+    const q14 = item(questionOf("14"))!;
+    expect(q13).toBeDefined();
+    expect(q14).toBeDefined();
+    expect(q13.parentElement).toBe(q14.parentElement);
     const own13 = within(card).getByText("This session covers Sun 1 Nov.");
     const own14 = within(card).getByText("This session covers Wed 4 Nov.");
     expect(follows(shared[0]!, q13)).toBe(true);
