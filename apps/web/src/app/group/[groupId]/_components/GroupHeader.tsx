@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import clsx from "clsx";
 
@@ -52,6 +52,7 @@ export function GroupHeader({
   /** The group's Redeem control, which renders nothing until a member resolves. */
   redeem?: ReactNode;
 }) {
+  const questionId = useId();
   const heroUri = members.find((member) => member.heroUri)?.heroUri ?? null;
   const closes = members.flatMap((member) => (member.closesAt ? [member.closesAt.getTime()] : []));
   const closesAt = closes.length > 0 ? new Date(Math.max(...closes)) : null;
@@ -141,11 +142,14 @@ export function GroupHeader({
                     {index + 1}
                   </span>
                   <div className="flex min-w-0 flex-col gap-1">
-                    <p className="text-fs-text-primary text-lg font-semibold text-pretty wrap-break-word">{question}</p>
+                    <p
+                      id={`${questionId}-${index}`}
+                      className="text-fs-text-primary text-lg font-semibold text-pretty wrap-break-word"
+                    >
+                      {question}
+                    </p>
                     {own ? <p className="text-fs-text-secondary text-sm leading-relaxed">{own}</p> : null}
-                    {answers.map(({ id, read }) => (
-                      <Answers key={id} results={read} colors={colors} />
-                    ))}
+                    <Answers reads={answers} colors={colors} labelledBy={`${questionId}-${index}`} />
                   </div>
                 </li>
               ))}
@@ -161,32 +165,44 @@ export function GroupHeader({
   );
 }
 
-/** A member's results under its question: each winner's answer chip, or the Invalid pill and its payouts. */
+/** The results under a question, from each member that asks it: each winner's answer chip, or the Invalid pill and its payouts. */
 function Answers({
-  results,
+  reads,
   colors,
+  labelledBy,
 }: {
-  results: SessionResults<SessionOption>;
+  reads: readonly { id: string; read: SessionResults<SessionOption> }[];
   colors: Readonly<Record<string, string>>;
+  labelledBy: string;
 }) {
-  const items = results.winners.flatMap((option) => {
-    const answer = answerText(results.options[option.market.toLowerCase()]);
-    return answer ? [{ option, answer }] : [];
-  });
-  if (results.invalidPayouts === null && items.length === 0) return null;
+  const members = reads.map(({ id, read }) => ({
+    id,
+    invalidPayouts: read.invalidPayouts,
+    items: read.winners.flatMap((option) => {
+      const answer = answerText(read.options[option.market.toLowerCase()]);
+      return answer ? [{ option, answer }] : [];
+    }),
+  }));
+  if (members.every(({ invalidPayouts, items }) => invalidPayouts === null && items.length === 0)) return null;
   return (
-    <ul aria-label="Results" className="flex flex-wrap items-center gap-1.5 pt-1">
-      {results.invalidPayouts !== null ? (
-        <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <StatusChip tone="attention" label="Invalid" />
-          <span className="type-caption text-fs-text-secondary">{results.invalidPayouts}</span>
-        </li>
-      ) : null}
-      {items.map(({ option, answer }) => (
-        <li key={option.market} className="flex min-w-0">
-          <AnswerChip name={option.name} answer={answer} color={colors[option.market.toLowerCase()] ?? option.color} />
-        </li>
-      ))}
+    <ul aria-labelledby={labelledBy} className="flex flex-wrap items-center gap-1.5 pt-1">
+      {members.map(({ id, invalidPayouts, items }) => [
+        invalidPayouts !== null ? (
+          <li key={`${id}-invalid`} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <StatusChip tone="attention" label="Invalid" />
+            <span className="type-caption text-fs-text-secondary">{invalidPayouts}</span>
+          </li>
+        ) : null,
+        ...items.map(({ option, answer }) => (
+          <li key={`${id}-${option.market}`} className="flex max-w-full min-w-0">
+            <AnswerChip
+              name={option.name}
+              answer={answer}
+              color={colors[option.market.toLowerCase()] ?? option.color}
+            />
+          </li>
+        )),
+      ])}
     </ul>
   );
 }

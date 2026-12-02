@@ -22,7 +22,8 @@ export function AnswerChip({ name, answer, color }: { name: string; answer: stri
   const text = getReadableTextColor(color);
   return (
     <span
-      className="rounded-base inline-flex max-w-full min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-xs"
+      title={`${name} | ${answer}`}
+      className="rounded-base inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 px-1.5 py-0.5 text-xs"
       style={{ backgroundColor: color, color: text }}
     >
       <span
@@ -30,9 +31,9 @@ export function AnswerChip({ name, answer, color }: { name: string; answer: stri
         className="size-2 flex-none rounded-full border"
         style={{ backgroundColor: color, borderColor: text }}
       />
-      <span className="min-w-0 wrap-break-word">{name}</span>
+      <span className="min-w-0 max-w-max grow basis-0 truncate">{name}</span>
       <span>|</span>
-      <span className="font-semibold whitespace-nowrap tabular-nums">{answer}</span>
+      <span className="min-w-0 font-semibold wrap-anywhere tabular-nums">{answer}</span>
     </span>
   );
 }

@@ -179,4 +179,38 @@ describe("group card answers", () => {
     probe.style.backgroundColor = recolored;
     expect(chip.style.backgroundColor).toBe(probe.style.backgroundColor);
   });
+
+  it("names each question's results list by that question, one list for members that share it", () => {
+    const one = detailOf("1", 2);
+    const two = { ...detailOf("2", 2), question: questionOf("1") };
+    const three = detailOf("3", 2);
+    setGroup([
+      { detail: one, parent: resolvedTo(2, [0]), children: { 0: childAt(one, 0, 40) } },
+      { detail: two, parent: resolvedTo(2, [1]), children: { 1: childAt(two, 1, 60) } },
+      { detail: three, parent: resolvedTo(2, [0]), children: { 0: childAt(three, 0, 20) } },
+    ]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const shared = screen.getByRole("list", { name: questionOf("1") });
+    expect(shared.textContent).toMatch(/Event 1\.0\s*\|\s*40(?!\d)/);
+    expect(shared.textContent).toMatch(/Event 2\.1\s*\|\s*60(?!\d)/);
+    expect(screen.getByRole("list", { name: questionOf("3") }).textContent).toMatch(/Event 3\.0\s*\|\s*20(?!\d)/);
+  });
+
+  it("keeps a chip's answer whole, cuts only its name, and states both in full on hover", () => {
+    const one = detailOf("1", 2);
+    const two = detailOf("2", 2);
+    setGroup([
+      { detail: one, parent: resolvedTo(2, [0]), children: { 0: childAt(one, 0, 40) } },
+      { detail: two, parent: { resolved: false }, children: {} },
+    ]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+
+    const name = within(itemOf(questionOf("1"))).getByText("Event 1.0");
+    const chip = name.parentElement!;
+    const answer = within(chip).getByText("40");
+    expect(chip).toHaveAttribute("title", "Event 1.0 | 40");
+    expect(name).toHaveClass("truncate");
+    expect(answer).not.toHaveClass("truncate");
+  });
 });
