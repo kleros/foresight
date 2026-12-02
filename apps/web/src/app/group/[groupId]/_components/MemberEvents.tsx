@@ -179,7 +179,6 @@ export function MemberEvents({
     if (ea === undefined || eb === undefined) return ea === eb ? 0 : ea === undefined ? 1 : -1;
     return eb - ea;
   });
-  const closed = status === "closed" || status === "resolved";
   const answers =
     results?.winners.flatMap((option) => {
       const answer = answerText(results.options[option.market.toLowerCase()]);
@@ -238,13 +237,11 @@ export function MemberEvents({
               result={results?.options[option.market.toLowerCase()]}
               pnl={settledPnl(settlementPnl?.options[option.outcomeIndex])}
               aside={
-                <Flags
-                  illiquid={
-                    !pricesFailed &&
-                    prices.data?.find((price) => price.outcomeIndex === option.outcomeIndex)?.liquidity === 0n
-                  }
-                  closed={closed}
-                />
+                status !== "resolved" &&
+                !pricesFailed &&
+                prices.data?.find((price) => price.outcomeIndex === option.outcomeIndex)?.liquidity === 0n ? (
+                  <Flag>No liquidity</Flag>
+                ) : null
               }
               details={
                 <DecisionPrice
@@ -258,15 +255,6 @@ export function MemberEvents({
         ))}
       </ol>
     </section>
-  );
-}
-
-function Flags({ illiquid, closed }: { illiquid: boolean; closed: boolean }) {
-  return (
-    <>
-      {illiquid ? <Flag>No liquidity</Flag> : null}
-      {closed ? <Flag>Not trading</Flag> : null}
-    </>
   );
 }
 

@@ -304,7 +304,7 @@ describe("the group page lists each member's events within that member, by marke
       expect(row.textContent).not.toContain("Not trading");
     }
     for (const row of events("15")) {
-      expect(row.textContent).toContain("Not trading");
+      expect(row.textContent).not.toContain("Not trading");
       expect(row.textContent).not.toContain("No liquidity");
     }
   });
@@ -344,13 +344,13 @@ describe("the group page lists each member's events within that member, by marke
 
     for (const row of events("40")) {
       expect(within(row).getByText("No price")).toBeTruthy();
-      expect(within(row).getByText("Not trading")).toBeTruthy();
+      expect(within(row).queryByText("Not trading")).toBeNull();
       expect(within(row).getByText("No liquidity")).toBeTruthy();
       expect(within(row).queryByText("Leads this question")).toBeNull();
     }
   });
 
-  it("flags every row of a resolved member as not trading, priced or not", () => {
+  it("flags no row of a resolved member, priced or not", () => {
     const resolved = member("48", 2, {
       parent: {
         resolved: true,
@@ -371,7 +371,7 @@ describe("the group page lists each member's events within that member, by marke
     const rows = events("48");
     expect(within(rows[0]!).getByTestId("decision-price").textContent).toBe("0.8000 sDAI");
     expect(within(rows[1]!).getByText("No price")).toBeTruthy();
-    for (const row of rows) expect(within(row).getByText("Not trading")).toBeTruthy();
+    for (const row of rows) expect(within(row).queryByText("Not trading")).toBeNull();
   });
 
   it("marks no leader in a resolved member or an open one", () => {
