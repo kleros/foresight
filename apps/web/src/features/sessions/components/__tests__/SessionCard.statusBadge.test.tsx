@@ -63,7 +63,6 @@ function withFields(session: SessionSummary, fields: object): SessionSummary {
 
 const fixtures: Record<Badge, () => SessionSummary> = {
   Trading: () => ({ ...base(FUTURE), resolved: false }),
-  // the date has passed and the pools hold no liquidity, which is Closed by either reading of it
   Closed: () => withFields({ ...base(PAST), resolved: false }, { hasLiquidity: false }),
   Resolved: () => ({ ...base(PAST), resolved: true, winningOptionNames: WINNERS }),
 };
