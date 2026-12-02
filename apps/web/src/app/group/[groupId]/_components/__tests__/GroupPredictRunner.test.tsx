@@ -936,6 +936,42 @@ describe("GroupPredictRunner's retry after a stored halt", () => {
   });
 });
 
+describe("GroupPredictRunner after a halt with no stored record", () => {
+  it("prices and holds a new Predict at the amount entered since", async () => {
+    world.funding = funding(10n * WAD, 0n);
+    const view = mount();
+    await waitFor(() => expect(pricedAt("7")).toBe(5n * WAD));
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    const again = () =>
+      view.rerender(
+        <GroupPredictRunner
+          groupId="g"
+          picks={picks}
+          reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+          indexerBehind={false}
+          heldRun={heldRun}
+          onClose={() => {}}
+          onPlaced={view.onPlaced}
+        />,
+      );
+
+    world.progress = {
+      stage: "halted",
+      subRuns: [sub("6", "pending"), sub("7", "pending")],
+      failure: { reason: "rejected", retryable: true },
+    };
+    again();
+    world.funding = funding(8n * WAD, 0n);
+    again();
+    await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD));
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    again();
+
+    expect(shareSplits()).toEqual([String(4n * WAD), String(4n * WAD)]);
+    expect(driver().start.mock.calls[1]![0]!["7"]!.plans).toEqual({ [marketOf(b)]: planAt(4n * WAD) });
+  });
+});
+
 describe("GroupPredictRunner's price read", () => {
   it("says a question's pools could not be read", async () => {
     world.funding = funding(10n * WAD, 0n);
