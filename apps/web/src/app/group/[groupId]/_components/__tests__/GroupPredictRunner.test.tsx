@@ -890,6 +890,52 @@ describe("GroupPredictRunner at a halted stop", () => {
   });
 });
 
+describe("GroupPredictRunner's retry after a stored halt", () => {
+  it("keeps every row at the slices shown at Predict while the retry signs and confirms", async () => {
+    world.funding = funding(10n * WAD, 6n * WAD);
+    const view = mount();
+    await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD + (4n * WAD) / 5n));
+    await userEvent.click(screen.getByRole("button", { name: "Predict" }));
+    storeRun(world.input!.request());
+    const before = shareSplits();
+    const again = (progress: GroupPredictProgress) => {
+      world.progress = progress;
+      view.rerender(
+        <GroupPredictRunner
+          groupId="g"
+          picks={picks}
+          reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+          indexerBehind={false}
+          heldRun={heldRun}
+          onClose={() => {}}
+          onPlaced={view.onPlaced}
+        />,
+      );
+    };
+    const running = (stage: "signing" | "confirming") => ({
+      stage,
+      subRuns: [sub("6", "settled"), { ...sub("7", "pending"), state: "running" as const }],
+    });
+
+    again({
+      stage: "halted",
+      subRuns: [sub("6", "settled"), sub("7", "halted")],
+      failure: { reason: "rejected", retryable: true },
+      mayRetry: true,
+    });
+    world.funding = funding(10n * WAD, WAD);
+    again(world.progress!);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    again(running("signing"));
+    await act(async () => {});
+    const signing = shareSplits();
+    again(running("confirming"));
+    await act(async () => {});
+
+    expect({ signing, confirming: shareSplits() }).toEqual({ signing: before, confirming: before });
+  });
+});
+
 describe("GroupPredictRunner's price read", () => {
   it("says a question's pools could not be read", async () => {
     world.funding = funding(10n * WAD, 0n);

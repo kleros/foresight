@@ -195,7 +195,8 @@ export function GroupPredictRunner({
   const flowId = owner ? predictGroupFlowId(groupId, owner) : undefined;
   const journal = flowId ? readJournal(predictRunStore(), flowId) : null;
   const stored = journal !== null;
-  const heldAtPress = !recovered && (stage === "moved" || (stage === "halted" && stored));
+  const isRunning = stage === "quoting" || stage === "signing" || stage === "confirming";
+  const heldAtPress = !recovered && (isRunning || stage === "moved" || (stage === "halted" && stored));
   const slices = heldAtPress
     ? liveSlices?.map((slice, index) => pressedSlices.current[rows[index]!.sessionId] ?? slice)
     : liveSlices;
@@ -309,7 +310,6 @@ export function GroupPredictRunner({
     indexerBehind: syncing,
   });
   const action = mainButton.kind === "resume" && !resumePriced ? { ...mainButton, isDisabled: true } : mainButton;
-  const isRunning = stage === "quoting" || stage === "signing" || stage === "confirming";
   const isLocked = isRunning || Boolean(recovered) || stage === "moved" || (stage === "halted" && stored);
 
   const press = () => {
