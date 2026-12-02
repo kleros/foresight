@@ -40,7 +40,8 @@ const input = (owner: `0x${string}`): GroupPredictRunInput => ({
 });
 
 const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
-const recordOf = (driver: GroupPredictDriver | null) => (driver as unknown as { record: (typeof built)[number] }).record;
+const recordOf = (driver: GroupPredictDriver | null) =>
+  (driver as unknown as { record: (typeof built)[number] }).record;
 
 describe("useGroupPredictRun", () => {
   it("hands back a driver that a strict-mode remount has not disposed", () => {
@@ -70,9 +71,12 @@ describe("useGroupPredictRun", () => {
 
   it("keeps the run through a wallet leaving the chain", () => {
     built.length = 0;
-    const { result, rerender } = renderHook(({ on }) => useGroupPredictRun(on ? input("0x00000000000000000000000000000000000000a1") : null), {
-      initialProps: { on: true },
-    });
+    const { result, rerender } = renderHook(
+      ({ on }) => useGroupPredictRun(on ? input("0x00000000000000000000000000000000000000a1") : null),
+      {
+        initialProps: { on: true },
+      },
+    );
     const driver = result.current.driver;
     rerender({ on: false });
     expect(result.current.driver).toBe(driver);

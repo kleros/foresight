@@ -30,7 +30,11 @@ describe("seeded group member descriptions (acceptance)", function () {
   it("A1 gives every member a description that opens with shared text and ends with a line naming that member", function () {
     const { buildGroupDocuments, memberQuestion } = loadSeed();
 
-    for (const sizes of [[3, 2], [5, 10, 4], [2, 2, 2, 2]]) {
+    for (const sizes of [
+      [3, 2],
+      [5, 10, 4],
+      [2, 2, 2, 2],
+    ]) {
       const label = sizes.join(",");
       const documents = buildGroupDocuments(sizes, "group-acceptance");
       expect(documents, label).to.have.length(sizes.length);

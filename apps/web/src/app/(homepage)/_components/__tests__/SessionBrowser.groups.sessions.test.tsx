@@ -14,7 +14,6 @@ import { shortenAddress } from "@/utils/address";
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
-
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));

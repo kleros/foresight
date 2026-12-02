@@ -7,3 +7,4 @@ test-results/
 .turbo/
 src/lib/graphql/generated/
 src/features/*/oracle/*.md
+src/features/sessions/__fixtures__/

@@ -285,9 +285,13 @@ describe("createGroupPredictRun's live reads after the freeze (A3, A8, T5)", () 
       h.readMembers(() =>
         (reads += 1) === 1
           ? h.live()
-          : h.live().map((member, index) =>
-              index === 1 ? { ...member, ctx: { ...member.ctx, parentMarket: ATTACKER, router: addresses.owner } } : member,
-            ),
+          : h
+              .live()
+              .map((member, index) =>
+                index === 1
+                  ? { ...member, ctx: { ...member.ctx, parentMarket: ATTACKER, router: addresses.owner } }
+                  : member,
+              ),
       );
     });
     const driver = h.open();

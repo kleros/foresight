@@ -79,7 +79,9 @@ describe("simulate-session --sizes: metadata it writes", function () {
     const documents = loadSeed().buildGroupDocuments([5, 10, 4]);
     const keys = new Set(documents.map((document) => document.group.key));
     expect(keys.size).to.equal(1);
-    expect([...keys][0]).to.be.a("string").and.not.equal("");
+    expect([...keys][0])
+      .to.be.a("string")
+      .and.not.equal("");
     expect(documents.map((document) => document.group.index)).to.deep.equal([0, 1, 2]);
   });
 

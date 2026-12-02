@@ -121,4 +121,3 @@ describe("groupColors", () => {
     expect(new Set(Object.values(colors)).size).toBe(4);
   });
 });
-

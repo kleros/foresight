@@ -189,7 +189,12 @@ describe("subRunStore loads (contract c, g)", () => {
     h.view(A).save(subRun(A, [step(ids.deposit, pending)]));
     h.view(B).save(subRun(B, [step(ids.deposit, pending)]));
 
-    expect(h.view(A).list().map((run) => run.flowId)).toEqual([`${GROUP}/${A}`]);
+    expect(
+      h
+        .view(A)
+        .list()
+        .map((run) => run.flowId),
+    ).toEqual([`${GROUP}/${A}`]);
     h.view(A).clear(`${GROUP}/${A}`);
     expect(h.view(A).list()).toEqual([]);
   });
@@ -208,9 +213,19 @@ describe("subRunStore clears (contract d, f)", () => {
   });
 
   it.each<[string, StepSummary[], string, boolean]>([
-    ["a batch settled", [step(ids.deposit, confirmed), step(ids.predict(1), confirmed), step(ids.predict(2), pending)], "partial", true],
+    [
+      "a batch settled",
+      [step(ids.deposit, confirmed), step(ids.predict(1), confirmed), step(ids.predict(2), pending)],
+      "partial",
+      true,
+    ],
     ["only the deposit landed", [step(ids.deposit, confirmed), step(ids.predict(1), pending)], "idle", true],
-    ["a skipped credits transfer", [step(ids.addCredits, { status: "skipped" }), step(ids.predict(1), pending)], "idle", true],
+    [
+      "a skipped credits transfer",
+      [step(ids.addCredits, { status: "skipped" }), step(ids.predict(1), pending)],
+      "idle",
+      true,
+    ],
     ["nothing landed", [step(ids.deposit, pending), step(ids.predict(1), pending)], "idle", false],
   ])("refines a trash clear's tombstone from its steps when %s", (_, steps, state, wasFunded) => {
     const h = harness();

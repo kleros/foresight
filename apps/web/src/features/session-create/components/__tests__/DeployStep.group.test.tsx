@@ -134,7 +134,9 @@ describe("Deploying a multi-select draft over the cap, with the inline notice", 
     expect(screen.getByText(/Split confirmed/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Deploy" })).toBeEnabled();
     expect(
-      draftStep.getByText(`Part 1: ${MAX_SESSION_OUTCOMES} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 1}`),
+      draftStep.getByText(
+        `Part 1: ${MAX_SESSION_OUTCOMES} outcomes, Director 0 to Director ${MAX_SESSION_OUTCOMES - 1}`,
+      ),
     ).toBeInTheDocument();
 
     await userEvent.click(screen.getAllByRole("button", { name: "Remove outcome" })[count - 9]!);

@@ -58,9 +58,11 @@ const ACTIONS: Record<string, Action> = {
   "members permuted": ({ h }) => void h.readMembers(() => [...h.live()].reverse()),
   "members altered": ({ h }) =>
     void h.readMembers(() =>
-      h.live().map((member, index) =>
-        index === 2 ? { ...member, ctx: { ...member.ctx, parentMarket: h.group[0]!.ctx.parentMarket } } : member,
-      ),
+      h
+        .live()
+        .map((member, index) =>
+          index === 2 ? { ...member, ctx: { ...member.ctx, parentMarket: h.group[0]!.ctx.parentMarket } } : member,
+        ),
     ),
   "inputs mutated": ({ h }) => {
     (h.request().shares as bigint[]).reverse();
@@ -124,7 +126,6 @@ export const FUNDINGS: Record<string, HarnessOptions> = {
     },
   },
 };
-
 
 const harnesses: GroupHarness[] = [];
 /** Disposes every harness `play` opened; a test file calls it after each case. */

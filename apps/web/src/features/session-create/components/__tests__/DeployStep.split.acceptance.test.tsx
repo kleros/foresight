@@ -86,7 +86,8 @@ function renderStep() {
 }
 
 const deployButton = () => screen.getByRole("button", { name: "Deploy" });
-const confirmNow = () => useSplitStore.getState().confirm(partQuestions(partsOf(COUNT)), useDraftStore.getState().draft);
+const confirmNow = () =>
+  useSplitStore.getState().confirm(partQuestions(partsOf(COUNT)), useDraftStore.getState().draft);
 
 beforeEach(() => {
   switchState.variant = "inline";

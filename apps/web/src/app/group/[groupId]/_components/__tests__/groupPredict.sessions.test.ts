@@ -411,9 +411,9 @@ describe("the plans each session's sub-run is held to (F16, F33)", () => {
 
     expect(one({})).toEqual({ "7": { plans: {} } });
     expect(one({ "7": { slice, ...slippage } })).toEqual({ "7": { plans: {} } });
-    expect(one({ "7": { slice: { ...slice, share: 2n * WAD, cash: 2n * WAD }, ...slippage, plans: { m7: plan } } })).toEqual(
-      { "7": { plans: {} } },
-    );
+    expect(
+      one({ "7": { slice: { ...slice, share: 2n * WAD, cash: 2n * WAD }, ...slippage, plans: { m7: plan } } }),
+    ).toEqual({ "7": { plans: {} } });
     expect(one({ "7": { slice, ...slippage, tradeBps: 300, plans: { m7: plan } } })).toEqual({ "7": { plans: {} } });
   });
 });

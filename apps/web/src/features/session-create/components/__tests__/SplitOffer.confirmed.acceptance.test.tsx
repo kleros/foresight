@@ -16,9 +16,7 @@ describe("The inline split offer for confirmed questions", () => {
     if (verdict.kind !== "split") throw new Error("expected a split");
     const questions = partQuestions(verdict.parts);
 
-    render(
-      <SplitOffer variant="inline" draft={draft} onConfirm={vi.fn()} initial={questions} confirmed={questions} />,
-    );
+    render(<SplitOffer variant="inline" draft={draft} onConfirm={vi.fn()} initial={questions} confirmed={questions} />);
 
     const fields = screen.getAllByRole("textbox", { name: PART_FIELD });
     expect(fields.map((f) => (f as HTMLInputElement).value)).toEqual(questions);

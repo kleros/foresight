@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { GroupShareReview } from "../GroupShareReview";
 
 const WAD = 10n ** 18n;
-const LONG = "Which of the films screening in the main competition at this year's festival will the audience rate highest once every vote is counted?";
+const LONG =
+  "Which of the films screening in the main competition at this year's festival will the audience rate highest once every vote is counted?";
 
 describe("GroupShareReview acceptance", () => {
   it("A7 a share review row's question title may wrap to three lines, not cut to one", () => {

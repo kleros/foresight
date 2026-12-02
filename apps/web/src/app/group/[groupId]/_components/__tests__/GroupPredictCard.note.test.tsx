@@ -162,7 +162,9 @@ describe("the group card while the indexer lag is unread (F14)", () => {
     await client.prefetchQuery({ queryKey: indexerBehindKey, queryFn: () => Promise.reject(new Error("503")) });
     mount(client);
 
-    expect(await screen.findByText("Could not check that the market data is current. Trying again…")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Could not check that the market data is current. Trying again…"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Waiting for the market data to catch up with the chain.")).toBeNull();
     expect(screen.getByRole("button", { name: "Predict 2 estimates" })).toBeDisabled();
   });

@@ -116,7 +116,10 @@ export function createIndexerSessionLookup(fetch: GraphqlFetch, chainHead: () =>
       // An absence counts only once the indexer has passed every head anyone reported; the page's RPC can lag.
       const known = BigInt(result.chain_metadata[0]?.block_height ?? 0);
       const head = await chainHead();
-      assertReached(result.chain_metadata, [through, known, head].reduce((a, b) => (a > b ? a : b)));
+      assertReached(
+        result.chain_metadata,
+        [through, known, head].reduce((a, b) => (a > b ? a : b)),
+      );
     }
     return null;
   };

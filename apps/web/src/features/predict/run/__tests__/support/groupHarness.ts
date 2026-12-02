@@ -3,7 +3,15 @@ import { decodeFunctionData, isAddressEqual, parseAbi } from "viem";
 
 import type { SwapQuoter, SwapQuoteRequest } from "@/lib/swap/types";
 
-import { creditsBurned, groupChain, isBatch, isCreditsTransfer, isDeposit, parentSplits, sessionsOf } from "./groupChain";
+import {
+  creditsBurned,
+  groupChain,
+  isBatch,
+  isCreditsTransfer,
+  isDeposit,
+  parentSplits,
+  sessionsOf,
+} from "./groupChain";
 import { fakeCreditsQuoter, fakeQuoter, WAD } from "../../../flow/__tests__/support/fakes";
 import { cash, groupRequest, members } from "../../../flow/__tests__/support/group";
 import { planGroup, type GroupFunding, type GroupMember, type GroupRequest } from "../../../flow/group";
@@ -243,14 +251,17 @@ export async function toRest(driver: GroupPredictDriver, { quietMs = 5, timeoutM
     const before = driver.getProgress();
     await new Promise((resolve) => setTimeout(resolve, quietMs));
     if (driver.getProgress() === before && RESTING.includes(before.stage)) return before;
-    if (Date.now() > deadline) throw new Error(`no rest: ${JSON.stringify(before, (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
+    if (Date.now() > deadline)
+      throw new Error(`no rest: ${JSON.stringify(before, (_, v) => (typeof v === "bigint" ? String(v) : v))}`);
   }
 }
 
 /** The sends that split at `sessionId`'s parent. */
 export const splitsAt = (h: GroupHarness, sessionId: string) => {
   const parent = h.group.find((member) => member.sessionId === sessionId)!.ctx.parentMarket;
-  return h.chain.sent.flatMap((tx) => parentSplits(tx, h.group)).filter((split) => isAddressEqual(split.market, parent));
+  return h.chain.sent
+    .flatMap((tx) => parentSplits(tx, h.group))
+    .filter((split) => isAddressEqual(split.market, parent));
 };
 
 /** A batch of `sessionId`'s, counted from 1 within that session. */
