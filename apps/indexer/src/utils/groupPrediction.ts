@@ -116,7 +116,6 @@ export async function backfillGroupPredictions(
       .map((market) => [market.id, market.session_id]),
   );
 
-  // Prediction has no log index: a transaction's place among same-block ones follows the entries already cut.
   const heldOrder = new Map(
     held
       .slice()

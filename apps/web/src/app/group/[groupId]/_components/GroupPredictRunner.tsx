@@ -323,7 +323,6 @@ export function GroupPredictRunner({
     } else if (action.kind === "confirm") {
       const stop = progress?.subRuns.find((sub) => sub.state === "moved");
       const slice = stop && pressedSlices.current[stop.sessionId];
-      // a confirm signs the moved swap's floor, so the split it mints is the moved one
       if (stop?.moved?.credits && slice && pressedSplits.current) {
         pressedSplits.current = { ...pressedSplits.current, [stop.sessionId]: sliceSplit(slice, stop.moved.credits) };
       }

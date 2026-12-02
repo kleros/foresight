@@ -74,7 +74,6 @@ describe("createGroupPredictRun's resume with no hold given", () => {
     first.dispose();
 
     const second = open();
-    // a stored record is taken up for review, keeping the hold `start` was given
     second.start(held);
     await vi.waitFor(() => expect(second.getProgress().stage).toBe("review"));
     second.resume();
