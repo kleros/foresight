@@ -62,7 +62,7 @@ export const groupOfKey = (parentMarket?: string) => ["session-group-of", parent
 /** Null where the indexer links the session to no group. */
 export async function fetchGroupOf(parentMarket: string): Promise<GroupOf | null> {
   const where = { parentMarket: { _eq: parentMarket.toLowerCase() } };
-  const [row] = (await fetchGraphql(SESSION_GROUPS, { where })).SessionGroup;
+  const [row] = (await fetchGraphql(SESSION_GROUPS, { where }, { alone: true })).SessionGroup;
   if (!row) return null;
   const members = row.sessions.map((session) => ({
     outcomeCount: Number(session.outcomeCount),

@@ -69,7 +69,7 @@ export async function sendGroupRedeem(args: {
     set(id, { state: stage });
     try {
       const fresh = await args.read();
-      if (fresh.failed.includes(id)) throw new Error(`Could not read member ${id}.`);
+      if (fresh.failed.includes(id)) throw new Error(`Could not read member ${id}.`, { cause: fresh.reasons?.[id] });
       const now = fresh.plan.members.find((member) => member.sessionId === id);
       if (!sameMemberPlan(shown, now)) throw new RedeemPlanChangedError();
       assertRedeemBatchAllowed({ tx: now!.tx!, chainId: args.chainId, account: args.owner, scope: fresh.scopes[id]! });
@@ -79,6 +79,8 @@ export async function sendGroupRedeem(args: {
       });
       set(id, { state: "done" });
     } catch (error) {
+      if (stage === "checking" && !(error instanceof RedeemPlanChangedError))
+        console.error(`Group redeem could not check member ${id}:`, error);
       set(id, { state: "failed", failure: tradeRedeemFailure(error, stage) });
       if (stage === "signing" && classifyTxError(error) === "rejected") {
         for (const later of queue.slice(position + 1)) set(later.sessionId, { state: "skipped" });

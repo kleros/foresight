@@ -138,6 +138,41 @@ export interface CsvQuestion {
   scales: OptionScale[];
 }
 
+const questionKey = (text: string) => text.trim().toLowerCase();
+
+/**
+ * Each question's CSV cell, in member order: its text, or where several questions share that text, the text and
+ * " (n)", n counting those questions and skipping a label another question's text already reads.
+ */
+export function csvQuestionLabels(questions: readonly { question: string }[]): string[] {
+  const counts = new Map<string, number>();
+  for (const { question } of questions) counts.set(questionKey(question), (counts.get(questionKey(question)) ?? 0) + 1);
+  const taken = new Set(counts.keys());
+  const numbered = new Map<string, number>();
+  return questions.map(({ question }) => {
+    const key = questionKey(question);
+    if (counts.get(key) === 1) return question;
+    let n = numbered.get(key) ?? 0;
+    let label: string;
+    do {
+      n += 1;
+      label = `${question.trim()} (${n})`;
+    } while (taken.has(questionKey(label)));
+    numbered.set(key, n);
+    taken.add(questionKey(label));
+    return label;
+  });
+}
+
+/** Each question's rows under the question cell `parseGroupEstimateCsv` reads back to that question. */
+export function groupCsvRows<Q extends { question: string }>(
+  questions: readonly Q[],
+  rowsOf: (question: Q) => { name: string; estimate: number | null }[],
+): { question: string; name: string; estimate: number | null }[] {
+  const labels = csvQuestionLabels(questions);
+  return questions.flatMap((question, index) => rowsOf(question).map((row) => ({ question: labels[index]!, ...row })));
+}
+
 export function serializeGroupEstimateCsv(rows: { question: string; name: string; estimate: number | null }[]): string {
   return (
     UTF8_BOM +
@@ -148,7 +183,7 @@ export function serializeGroupEstimateCsv(rows: { question: string; name: string
   );
 }
 
-/** As `parseEstimateCsv`, each row matched first to a question by its text, then to that question's option by name. */
+/** As `parseEstimateCsv`, each row matched first to a question by its CSV cell, then to that question's option by name. */
 export function parseGroupEstimateCsv(
   text: string,
   questions: CsvQuestion[],
@@ -163,7 +198,15 @@ export function parseGroupEstimateCsv(
   }
   if (rows.length === 0) throw new Error("No rows under the header.");
 
-  const byQuestion = new Map(questions.map((each) => [each.question.trim().toLowerCase(), each]));
+  const labels = csvQuestionLabels(questions);
+  const byQuestion = new Map<string, { question: CsvQuestion; label: string }[]>();
+  const add = (key: string, entry: { question: CsvQuestion; label: string }) =>
+    byQuestion.set(key, [...(byQuestion.get(key) ?? []), entry]);
+  questions.forEach((question, index) => {
+    const label = labels[index]!;
+    add(questionKey(label), { question, label });
+    if (label !== question.question) add(questionKey(question.question), { question, label });
+  });
   const parsed = new Map<string, ParsedEstimate & { parentMarket: string }>();
 
   rows.forEach((cells, index) => {
@@ -178,10 +221,15 @@ export function parseGroupEstimateCsv(
     if (!questionText) throw new Error(`Row ${line}: the question is missing.`);
     if (!name) throw new Error(`Row ${line}: the name is missing.`);
 
-    const question = cellKey(questionText)
+    const matches = cellKey(questionText)
       .map((key) => byQuestion.get(key))
       .find(Boolean);
-    if (!question) throw new Error(`Row ${line}: there is no question "${questionText}".`);
+    if (!matches) throw new Error(`Row ${line}: there is no question "${questionText}".`);
+    if (matches.length > 1) {
+      const named = matches.map(({ label }) => `"${label}"`).join(" or ");
+      throw new Error(`Row ${line}: ${matches.length} questions read "${questionText}"; write it as ${named}.`);
+    }
+    const { question } = matches[0]!;
     const byName = new Map(question.scales.map((scale) => [scale.name.trim().toLowerCase(), scale]));
     const scale = cellKey(name)
       .map((key) => byName.get(key))

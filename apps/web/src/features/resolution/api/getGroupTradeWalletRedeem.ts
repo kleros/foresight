@@ -24,6 +24,8 @@ export interface GroupRedeemRead {
   scopes: Readonly<Record<string, RedeemScope>>;
   /** Members whose session, resolution or balances could not be read (R1). */
   failed: string[];
+  /** Why each failed member's read was rejected, by member id. */
+  reasons?: Readonly<Record<string, unknown>>;
 }
 
 /** Each member's resolution, tokens and the trade wallet's balances, read on-chain, then planned as one group. */
@@ -41,10 +43,12 @@ export async function readGroupTradeWalletRedeem(
   const planned: GroupRedeemMember[] = [];
   const scopes: Record<string, RedeemScope> = {};
   const failed: string[] = [];
+  const reasons: Record<string, unknown> = {};
   reads.forEach((read, position) => {
     const { id } = members[position]!;
     if (read.status === "rejected") {
       failed.push(id);
+      reasons[id] = read.reason;
       return;
     }
     const { chainId: _chainId, owner: _owner, ...input } = read.value.input;
@@ -52,5 +56,5 @@ export async function readGroupTradeWalletRedeem(
     scopes[id] = read.value.scope;
   });
 
-  return { plan: planGroupTradeWalletRedeem({ chainId, owner, members: planned }), scopes, failed };
+  return { plan: planGroupTradeWalletRedeem({ chainId, owner, members: planned }), scopes, failed, reasons };
 }

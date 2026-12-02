@@ -17,6 +17,7 @@ import { LINK } from "./EstimateActions";
 import { useEstimateStore } from "../stores/estimateStore";
 import {
   GROUP_CSV_COLUMNS,
+  groupCsvRows,
   parseGroupEstimateCsv,
   serializeGroupEstimateCsv,
   type CsvQuestion,
@@ -46,14 +47,13 @@ export function GroupEstimateCsv({ questions, noun, isDisabled }: GroupEstimateC
   const resetEstimates = useEstimateStore((state) => state.resetEstimates);
 
   const estimatesOf = (parentMarket: string) => stored[parentMarket.toLowerCase()] ?? {};
-  const selected = questions.flatMap((question) =>
+  const selected = groupCsvRows(questions, (question) =>
     selectedEstimates(question.scales, estimatesOf(question.parentMarket), question.marketEstimates).map(
-      ({ scale, value }) => ({ question: question.question, name: scale.name, estimate: value }),
+      ({ scale, value }) => ({ name: scale.name, estimate: value }),
     ),
   );
-  const templateRows = questions.flatMap((question) =>
+  const templateRows = groupCsvRows(questions, (question) =>
     question.scales.map((scale) => ({
-      question: question.question,
       name: scale.name,
       estimate: estimatesOf(question.parentMarket)[scale.market.toLowerCase()] ?? null,
     })),
