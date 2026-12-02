@@ -112,52 +112,57 @@ export function OptionCard({
         />
       }
     >
-      <div className="flex w-full flex-col gap-4">
-        {result?.kind === "invalid" && result.payouts ? (
-          <p className="type-caption text-fs-text-secondary">{result.payouts}</p>
-        ) : null}
-        {option.upperBound > option.lowerBound ? (
-          <EstimateSlider
-            scale={option}
-            marketEstimate={marketEstimate}
-            isMarketPending={isMarketPending}
-            value={value}
-            onCommit={(next) => setEstimate(parentMarket, option.market, next)}
-            onClear={() => clearEstimate(parentMarket, option.market)}
-            lockedReason={
-              LOCKED[status] ?? (isMarketUnavailable ? "Could not load the market. Reload in a moment." : undefined)
-            }
-            finalValue={result?.kind === "final" ? result : undefined}
-          />
-        ) : (
-          <p className="type-caption text-fs-text-secondary">{"This option's range could not be read."}</p>
-        )}
-        {details}
-        {position ? (
-          <PositionRow
-            scale={option}
-            position={position}
-            marketEstimate={marketEstimate}
-            decimals={collateralDecimals}
-            estimate={direction !== null && value !== undefined ? { value, direction } : undefined}
-          />
-        ) : null}
-        <Disclosure
-          className="w-full"
-          buttonClassName={clsx(
-            "rounded-none border-0 py-3 border-t border-t-(--fs-popup-line) bg-transparent px-0 md:px-0",
-            "hover:bg-transparent [&:hover>span]:text-fs-text-secondary",
+      {(isOpen) => (
+        <div className="flex w-full flex-col gap-4">
+          {isOpen ? (
+            <p className="type-caption text-fs-text-primary font-semibold wrap-break-word">{option.name}</p>
+          ) : null}
+          {result?.kind === "invalid" && result.payouts ? (
+            <p className="type-caption text-fs-text-secondary">{result.payouts}</p>
+          ) : null}
+          {option.upperBound > option.lowerBound ? (
+            <EstimateSlider
+              scale={option}
+              marketEstimate={marketEstimate}
+              isMarketPending={isMarketPending}
+              value={value}
+              onCommit={(next) => setEstimate(parentMarket, option.market, next)}
+              onClear={() => clearEstimate(parentMarket, option.market)}
+              lockedReason={
+                LOCKED[status] ?? (isMarketUnavailable ? "Could not load the market. Reload in a moment." : undefined)
+              }
+              finalValue={result?.kind === "final" ? result : undefined}
+            />
+          ) : (
+            <p className="type-caption text-fs-text-secondary">{"This option's range could not be read."}</p>
           )}
-          bodyClassName="px-0 pt-2 pb-0 md:px-0 md:pt-2 md:pb-0"
-          glyph="chevron"
-          title={<span className="text-fs-text-primary fs-echo text-sm font-medium">Details</span>}
-        >
-          <div className="flex w-full min-w-0 flex-col gap-3">
-            <p className="type-caption text-fs-text-secondary text-pretty">{option.question}</p>
-            <DisplayBlocks blocks={option.blocks} />
-          </div>
-        </Disclosure>
-      </div>
+          {details}
+          {position ? (
+            <PositionRow
+              scale={option}
+              position={position}
+              marketEstimate={marketEstimate}
+              decimals={collateralDecimals}
+              estimate={direction !== null && value !== undefined ? { value, direction } : undefined}
+            />
+          ) : null}
+          <Disclosure
+            className="w-full"
+            buttonClassName={clsx(
+              "rounded-none border-0 py-3 border-t border-t-(--fs-popup-line) bg-transparent px-0 md:px-0",
+              "hover:bg-transparent [&:hover>span]:text-fs-text-secondary",
+            )}
+            bodyClassName="px-0 pt-2 pb-0 md:px-0 md:pt-2 md:pb-0"
+            glyph="chevron"
+            title={<span className="text-fs-text-primary fs-echo text-sm font-medium">Details</span>}
+          >
+            <div className="flex w-full min-w-0 flex-col gap-3">
+              <p className="type-caption text-fs-text-secondary text-pretty">{option.question}</p>
+              <DisplayBlocks blocks={option.blocks} />
+            </div>
+          </Disclosure>
+        </div>
+      )}
     </Disclosure>
   );
 }
@@ -184,7 +189,7 @@ function TitleRow({
       <div className="flex min-w-0 grow basis-40 flex-wrap items-center gap-x-3 gap-y-0.5">
         <h3
           className={clsx(
-            "flex min-w-0 items-center gap-2 text-left font-semibold wrap-break-word",
+            "flex min-w-0 items-center gap-2 text-left font-semibold",
             isMuted ? "text-fs-text-secondary" : "text-fs-text-primary",
           )}
         >
@@ -193,7 +198,9 @@ function TitleRow({
             style={{ backgroundColor: option.color }}
             aria-hidden
           />
-          <span className="min-w-0">{option.name}</span>
+          <span className="truncate" title={option.name}>
+            {option.name}
+          </span>
         </h3>
         {label ? <span className={clsx("text-sm", label.className)}>{label.text}</span> : null}
       </div>
