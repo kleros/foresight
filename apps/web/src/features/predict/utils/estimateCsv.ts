@@ -143,13 +143,21 @@ const questionKey = (text: string) => text.trim().toLowerCase();
 /** The parent market a question cell names after its text, as `parseGroupEstimateCsv` reads a lowercased cell. */
 const MARKET_SUFFIX = /\s\((0x\w+)\)$/;
 
-/** Each question's CSV cell: its text, or where several questions share that text, the text and its parent market. */
+/**
+ * Each question's CSV cell: its text, or where several questions share that text, the text and its parent market,
+ * repeated until no question's text or other cell reads the same.
+ */
 export function csvQuestionLabels(questions: readonly { question: string; parentMarket: string }[]): string[] {
   const counts = new Map<string, number>();
   for (const { question } of questions) counts.set(questionKey(question), (counts.get(questionKey(question)) ?? 0) + 1);
-  return questions.map(({ question, parentMarket }) =>
-    counts.get(questionKey(question)) === 1 ? question : `${question.trim()} (${parentMarket})`,
-  );
+  const taken = new Set(counts.keys());
+  return questions.map(({ question, parentMarket }) => {
+    if (counts.get(questionKey(question)) === 1) return question;
+    let label = `${question.trim()} (${parentMarket})`;
+    while (taken.has(questionKey(label))) label = `${label} (${parentMarket})`;
+    taken.add(questionKey(label));
+    return label;
+  });
 }
 
 /** Each question's rows under the question cell `parseGroupEstimateCsv` reads back to that question. */

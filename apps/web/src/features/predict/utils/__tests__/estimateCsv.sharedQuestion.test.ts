@@ -56,7 +56,7 @@ describe("the group estimate CSV where two questions share their text", () => {
       { parentMarket: "0xp3", question: "Who wins? (0xp1)", scales: [scale("0xc1", "Carol")] },
     ];
 
-    expect(csvQuestionLabels(questions)).toEqual(["Who wins? (0xp1)", "who wins? (0xp2)", "Who wins? (0xp1)"]);
+    expect(csvQuestionLabels(questions)).toEqual(["Who wins? (0xp1) (0xp1)", "who wins? (0xp2)", "Who wins? (0xp1)"]);
     expect(
       routed(
         parseGroupEstimateCsv("question,name,estimate\nWho wins? (0xP2),Alice,6\nWHO WINS? (0xp1),Carol,5", questions),
@@ -77,5 +77,40 @@ describe("the group estimate CSV where two questions share their text", () => {
         { question: "Who loses?", parentMarket: "0xp2" },
       ]),
     ).toEqual([" Who wins? ", "Who loses?"]);
+  });
+});
+
+describe("the group estimate CSV where a generated cell reads as another question's text", () => {
+  const A = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const B = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  const C = "0xcccccccccccccccccccccccccccccccccccccccc";
+  const questionsNaming = (names: [string, string, string]): CsvQuestion[] => [
+    { parentMarket: A, question: "Q", scales: [scale("0xa1", names[0])] },
+    { parentMarket: B, question: "Q", scales: [scale("0xb1", names[1])] },
+    { parentMarket: C, question: `Q (${A})`, scales: [scale("0xc1", names[2])] },
+  ];
+  const roundTrip = (questions: CsvQuestion[]) => {
+    const estimates: Record<string, number> = { "0xa1": 10, "0xb1": 20, "0xc1": 30 };
+    const csv = serializeGroupEstimateCsv(
+      groupCsvRows(questions, (question) =>
+        question.scales.map((each) => ({ name: each.name, estimate: estimates[each.market]! })),
+      ),
+    );
+    return routed(parseGroupEstimateCsv(csv, questions));
+  };
+
+  it.each<[string, [string, string, string]]>([
+    ["the same option names", ["Alice", "Alice", "Alice"]],
+    ["different option names", ["Alice", "Bob", "Carol"]],
+  ])("imports every exported row back to its own question, with %s", (_, names) => {
+    expect(roundTrip(questionsNaming(names))).toEqual([
+      [A, "0xa1", 10],
+      [B, "0xb1", 20],
+      [C, "0xc1", 30],
+    ]);
+  });
+
+  it("keeps the plain text of the question whose text is unique", () => {
+    expect(csvQuestionLabels(questionsNaming(["Alice", "Alice", "Alice"]))[2]).toBe(`Q (${A})`);
   });
 });
