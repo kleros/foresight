@@ -18,6 +18,7 @@ import { optionNoun } from "@/features/sessions/utils/optionNoun";
 import { statusChip } from "@/features/sessions/utils/statusChip";
 import { resolutionOpened } from "@/features/sessions/utils/toSessionDetail";
 
+import { ScrollFade } from "@/components/ui/ScrollFade";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusChip } from "@/components/ui/StatusChip";
 
@@ -71,6 +72,7 @@ export function GroupHeader({
   const events = members.reduce((sum, member) => sum + member.outcomeCount, 0);
   const noun = optionNoun(members[0]?.itemNamePlural ?? null);
   const { market, symbol } = totals;
+  if (openMetric !== null && market.state !== "read") setOpenMetric(null);
   const description = splitDescriptions(allRead ? members.map((member) => member.description) : []);
   const asked = allRead
     ? members.flatMap((member, index) =>
@@ -192,7 +194,7 @@ type GroupMetric = Extract<MetricKind, "volume" | "notional">;
 
 const GROUP_METRICS: readonly GroupMetric[] = ["volume", "notional"];
 
-/** The group's total for one volume, then each member's question with its own. */
+/** The group's total for one volume, then each question with its own, summed over the members that ask it. */
 function MetricBreakdown({
   kind,
   market,
@@ -204,24 +206,34 @@ function MetricBreakdown({
   members: readonly SessionDetail[];
   symbol: string | null;
 }) {
+  const rows = new Map<string, number>();
+  for (const { session, amounts } of market.members) {
+    const question = members.find((member) => member.id === session.id)?.question ?? session.name;
+    rows.set(question, (rows.get(question) ?? 0) + amounts[kind]);
+  }
   return (
     <>
       <p className="text-fs-popup-text pb-3 text-2xl font-semibold tabular-nums">
         {approxCollateral(market.amounts[kind], symbol)}
       </p>
-      <ul className="rounded-fs-panel bg-fs-popup-panel mb-4 divide-y divide-(--fs-popup-line) px-4 text-sm">
-        {market.members.map(({ session, amounts }) => (
-          <li key={session.id} className="flex justify-between gap-3 py-2.5">
-            {" "}
-            <span className="text-fs-popup-text-2 min-w-0 wrap-anywhere">
-              {members.find((member) => member.id === session.id)?.question ?? session.name}
-            </span>{" "}
-            <span className="text-fs-popup-text shrink-0 font-semibold tabular-nums">
-              {approxCollateral(amounts[kind], symbol)}
-            </span>{" "}
-          </li>
-        ))}
-      </ul>
+      <ScrollFade
+        className="landscape-phone:min-h-0 landscape-phone:flex-none w-full"
+        cue="More below"
+        cueTone="border-(--fs-popup-line) text-fs-popup-text-2"
+        minOverflow={1}
+        fadeSize={40}
+      >
+        <ul className="rounded-fs-panel bg-fs-popup-panel mb-4 divide-y divide-(--fs-popup-line) px-4 text-sm">
+          {[...rows].map(([question, amount]) => (
+            <li key={question} className="flex justify-between gap-3 py-2.5">
+              <span className="text-fs-popup-text-2 min-w-0 wrap-anywhere">{question}</span>
+              <span className="text-fs-popup-text shrink-0 font-semibold tabular-nums">
+                {approxCollateral(amount, symbol)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </ScrollFade>
     </>
   );
 }
