@@ -87,7 +87,6 @@ const RESOLVED: ParentResolution = {
 
 const world: { group: SessionGroup; members: Member[] } = { group: { id: "g", title: "", members: [] }, members: [] };
 
-/** A member in `status`, whose rows hold the given liquidity and decision prices, by outcome index. */
 function member(
   id: string,
   status: Status,
