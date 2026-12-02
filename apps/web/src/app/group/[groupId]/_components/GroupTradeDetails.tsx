@@ -75,7 +75,13 @@ export interface MovedShown {
   held: HeldTo | undefined;
   /** Batches of this session that settled before the stop; only the first mints and swaps credits. */
   batchesDone: number;
+  /** The child markets, lowercased, of the batches still to land. */
+  unsettled?: readonly string[];
 }
+
+/** True when a confirm at `moved` trades `market`: in the stopped batch or a batch still to land. */
+const confirms = ({ moved, unsettled }: MovedShown, market: string) =>
+  market in moved.plans || (unsettled?.includes(market) ?? false);
 
 const quotedPlans = (plans: ShownPlans, quotes: ShownQuotes | undefined): ShownPlans =>
   Object.fromEntries(
@@ -199,7 +205,7 @@ export function GroupTradeDetails({
       <PredictSummary
         selected={
           moved && laterBatch
-            ? (listed ?? pick.selected).filter((estimate) => estimate.scale.market.toLowerCase() in moved.moved.plans)
+            ? (listed ?? pick.selected).filter((estimate) => confirms(moved, estimate.scale.market.toLowerCase()))
             : (listed ?? pick.selected)
         }
         preview={moved ? movedMoves(preview.moves, preview.held, pick.detail.options, moved) : preview.moves}

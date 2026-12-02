@@ -195,6 +195,17 @@ function batched<T>(items: T[], size: number): T[][] {
   return batches;
 }
 
+/** The child markets, lowercased, of every batch of `snapshot` that `settled` does not name. */
+export function unsettledMarkets(
+  snapshot: Pick<PredictSnapshot, "options" | "optionsPerBatch">,
+  settled: ReadonlySet<string>,
+  ids: StepIds = STEP_ID,
+): string[] {
+  return batched(snapshot.options, snapshot.optionsPerBatch).flatMap((options, index) =>
+    settled.has(ids.predict(index + 1)) ? [] : options.map((option) => option.childMarket.toLowerCase()),
+  );
+}
+
 /**
  * One option's trades. The sells are quoted before the buys are sized, because what a sell pays
  * is what the buys have to spend, less what the slippage setting lets a sell fall short by.

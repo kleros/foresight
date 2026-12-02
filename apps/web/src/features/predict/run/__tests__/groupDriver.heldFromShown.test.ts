@@ -6,7 +6,7 @@ import { chainState, fakeCreditsQuoter, poolQuoter, WAD } from "../../flow/__tes
 import { groupRequest, members } from "../../flow/__tests__/support/group";
 import { shareSlices, type GroupMember, type GroupRequest } from "../../flow/group";
 import { previewCreditsSwap } from "../../flow/plan";
-import type { OptionChainState, PredictReader } from "../../flow/types";
+import type { OptionChainState, PredictOption, PredictReader } from "../../flow/types";
 import { previewTrades } from "../../utils/plan";
 import { createGroupPredictRun, type GroupPredictDriver } from "../groupDriver";
 import { groupHeldTo, sliceSplit, type ShownPricing } from "../groupHeld";
@@ -28,7 +28,7 @@ function run(
   chain: ReturnType<typeof groupChain>,
   group: readonly GroupMember[],
   request: GroupRequest,
-  state: () => OptionChainState = () => AS_SHOWN,
+  state: (option: PredictOption) => OptionChainState = () => AS_SHOWN,
 ) {
   const driver = createGroupPredictRun({
     gateway: chain.gateway,
@@ -193,5 +193,44 @@ describe("a group run held to what each question's Details showed (F16, F33)", (
     expect(driver.getProgress().subRuns.map((sub) => sub.state)).toEqual(["moved", "pending"]);
     expect(chain.sent.filter(isDeposit)).toEqual([]);
     expect(chain.sent).toEqual([]);
+  });
+
+  it("names the options still to land when a later batch stops at moved", async () => {
+    const DEEPER = chainState({ pools: { ...AS_SHOWN.pools, up: { ...AS_SHOWN.pools.up, liquidity: 2n * WAD } } });
+    const group = members([3]);
+    const second = group[0]!.options[1]!.childMarket;
+    let landed = false;
+    const state = (option: PredictOption) => (landed && option.childMarket === second ? DEEPER : AS_SHOWN);
+    const chain = groupChain(group, {
+      state,
+      blockGasLimit: 1n,
+      onSend: (tx) => {
+        if (isBatch(tx)) landed = true;
+      },
+    });
+    const request = groupRequest(
+      {
+        deposit: WAD,
+        depositNative: false,
+        collateralIn: WAD,
+        collateralBefore: 0n,
+        creditsFromEoa: 0n,
+        creditsToSpend: 0n,
+      },
+      [WAD],
+    );
+    const { sessions, shown } = await shownNow(group, request, chain.reader);
+    const markets = group[0]!.options.map((option) => option.childMarket.toLowerCase());
+    const driver = run(chain, group, request, state);
+
+    driver.start(groupHeldTo(sessions, shown, request.slippage));
+    await vi.waitFor(() => expect(driver.getProgress().stage).toBe("moved"));
+
+    expect(driver.getProgress().subRuns[0]).toMatchObject({
+      state: "moved",
+      batches: 3,
+      batchesDone: 1,
+      unsettled: markets.slice(1),
+    });
   });
 });

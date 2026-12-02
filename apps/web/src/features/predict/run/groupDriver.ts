@@ -35,6 +35,7 @@ import {
   type GroupRequest,
   type SubRun,
 } from "../flow/group";
+import { unsettledMarkets } from "../flow/plan";
 import type { HeldTo, MovedPlans, PredictCtx, PredictReader } from "../flow/types";
 
 /** What became of one session's sub-run. `idle`: it ended with its share unspent, for `idle`'s reason. */
@@ -50,6 +51,8 @@ export interface SubRunProgress {
   stopped?: SubRunStopReason;
   /** At `moved`: what changed in this session since the run was held to it. */
   moved?: MovedPlans;
+  /** At `moved`: the child markets, lowercased, of every batch still to land, which a confirm trades. */
+  unsettled?: string[];
   /** What the running sub-run is held to now, a confirm at moved included. */
   held?: HeldTo;
   batches: number;
@@ -228,7 +231,12 @@ export function createGroupPredictRun(args: {
     const progress = current.driver.getProgress();
     const counts = { batches: progress.batches, batchesDone: progress.batchesDone };
     const holds = progress.held ? { held: progress.held } : {};
-    if (progress.stage === "moved") return { ...base, state: "moved", moved: progress.moved, ...holds, ...counts };
+    if (progress.stage === "moved") {
+      const run = entry?.state === "open" ? entry.run : undefined;
+      const landed = new Set(run?.steps.filter((step) => done(step.outcome)).map((step) => step.stepId));
+      const unsettled = run ? { unsettled: unsettledMarkets(run.snapshot, landed, subRunStepIds(sub)) } : {};
+      return { ...base, state: "moved", moved: progress.moved, ...unsettled, ...holds, ...counts };
+    }
     return { ...base, state: progress.failure ? "halted" : "running", ...holds, ...counts };
   }
 

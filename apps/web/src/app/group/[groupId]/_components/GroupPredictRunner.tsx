@@ -378,7 +378,14 @@ export function GroupPredictRunner({
         slippage={recovered?.slippage ?? slippage}
         collateral={collateral}
         {...(stop && movedStop
-          ? { moved: { moved: stop, held: movedStop.held, batchesDone: movedStop.batchesDone } }
+          ? {
+              moved: {
+                moved: stop,
+                held: movedStop.held,
+                batchesDone: movedStop.batchesDone,
+                ...(movedStop.unsettled ? { unsettled: movedStop.unsettled } : {}),
+              },
+            }
           : {})}
         onShown={onShown}
         onPriced={onPriced}

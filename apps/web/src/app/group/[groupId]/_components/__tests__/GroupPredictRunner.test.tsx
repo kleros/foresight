@@ -582,7 +582,15 @@ describe("GroupPredictRunner at a moved stop", () => {
     movedCredits = true,
     shown = picks,
     batchesDone = 0,
-  }: { movedCredits?: boolean; shown?: GroupPick[]; batchesDone?: number } = {}) {
+    batches = batchesDone + 1,
+    unsettled,
+  }: {
+    movedCredits?: boolean;
+    shown?: GroupPick[];
+    batchesDone?: number;
+    batches?: number;
+    unsettled?: string[];
+  } = {}) {
     world.funding = funding(10n * WAD, 6n * WAD);
     const view = mount(undefined, false, shown);
     await waitFor(() => expect(pricedAt("7")).toBe(4n * WAD + (4n * WAD) / 5n));
@@ -594,8 +602,9 @@ describe("GroupPredictRunner at a moved stop", () => {
         sub("6", "settled"),
         {
           ...sub("7", "moved"),
-          batches: batchesDone + 1,
+          batches,
           batchesDone,
+          ...(unsettled ? { unsettled } : {}),
           moved: {
             markets: [b.options[0]!.market],
             plans: { [marketOf(b)]: planAt(3n * WAD) },
@@ -704,6 +713,31 @@ describe("GroupPredictRunner at a moved stop", () => {
     expect(within(moved).queryByTestId("trade-mint")).toBeNull();
     expect(within(moved).queryByTestId("credits-swap")).toBeNull();
     expect(screen.getAllByTestId("trade-mint")).toHaveLength(1);
+  });
+
+  it("also shows the batches Confirm sends after a middle batch's moved stop", async () => {
+    const threeOptions: GroupPick = {
+      ...pick(b),
+      selected: [
+        ...pick(b).selected,
+        { scale: b.options[1]!, value: 60, marketEstimate: 50, direction: "higher" },
+        { scale: b.options[2]!, value: 40, marketEstimate: 50, direction: "lower" },
+      ],
+    };
+    await stopAtMoved({
+      shown: [pick(a), threeOptions],
+      batchesDone: 1,
+      batches: 3,
+      unsettled: [b.options[0]!.market.toLowerCase(), b.options[1]!.market.toLowerCase()],
+    });
+
+    const moved = within(screen.getAllByTestId("predict-summary")[1]!);
+    const markets = moved.getByRole("list", { name: "Markets", hidden: true });
+    expect(markets).toHaveTextContent(b.options[0]!.name);
+    expect(markets).toHaveTextContent(b.options[1]!.name);
+    expect(markets).not.toHaveTextContent(b.options[2]!.name);
+    expect(moved.queryByTestId("trade-mint")).toBeNull();
+    expect(moved.queryByTestId("credits-swap")).toBeNull();
   });
 
   it("keeps the changed figures it scrolls to clear of the popup's 40px bottom fade", async () => {
