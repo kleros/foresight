@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import type { SessionDetail } from "@/features/sessions/types";
 
 import { ExternalLink } from "@/components/ui/ExternalLink";
@@ -18,15 +20,14 @@ export function GroupAdvanced({
   if (links.length === 0) return null;
 
   return (
-    <div className="type-label text-fs-text-secondary mt-2 mb-16 flex flex-col gap-1">
-      <span>Advanced: trade or add liquidity for the outcome tokens on Seer</span>
-      <ul className="flex flex-col gap-1">
-        {links.map((link) => (
-          <li key={link.id}>
-            <ExternalLink href={link.url}>{link.question}</ExternalLink>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <p className="type-label text-fs-text-secondary mt-2 mb-16">
+      Advanced: trade or add liquidity for the outcome tokens on Seer
+      {links.map((link) => (
+        <Fragment key={link.id}>
+          {" · "}
+          <ExternalLink href={link.url}>{link.question}</ExternalLink>
+        </Fragment>
+      ))}
+    </p>
   );
 }
