@@ -238,8 +238,10 @@ export function GroupPredictRunner({
       return [sub.sessionId, quote ? { credits: quote } : {}];
     }),
   );
-  const resumePriced = remembered !== undefined || reviewQuotes.every((each) => each.quote !== undefined);
-  const resumeUnpriced = !remembered && reviewQuotes.some((each) => each.failed);
+  /** Resume first reads a send whose outcome is unread, so it goes on without a credits quote. */
+  const checksSend = Boolean(progress?.checksSend);
+  const resumePriced = remembered !== undefined || checksSend || reviewQuotes.every((each) => each.quote !== undefined);
+  const resumeUnpriced = !remembered && !checksSend && reviewQuotes.some((each) => each.failed);
   /** What a resume or retry holds the run to: what was shown, with each live sub-run's own hold, a confirm included. */
   const heldNow = (): GroupHeldTo | undefined => {
     const base = remembered ?? (recovered ? reviewHeld : undefined);
@@ -415,11 +417,14 @@ export function GroupPredictRunner({
               rows,
               total,
               shares,
-              splits: slices?.map((slice, index) =>
-                slice.credits > 0n
-                  ? { amount: sliceSplit(slice, creditsQuotes[index]?.quote), isEstimated: true }
-                  : { amount: slice.share, isEstimated: false },
-              ),
+              splits: slices?.map((slice, index) => {
+                const stop = movedStop?.sessionId === rows[index]?.sessionId ? movedStop : undefined;
+                const shownSlice = stop ? (pressedSlices.current[stop.sessionId] ?? slice) : slice;
+                const swap = stop ? (stop.moved?.credits ?? stop.held?.credits) : creditsQuotes[index]?.quote;
+                return shownSlice.credits > 0n
+                  ? { amount: sliceSplit(shownSlice, swap), isEstimated: true }
+                  : { amount: shownSlice.share, isEstimated: false };
+              }),
               onSharesChange: (next) => setEdited({ key: shareKey, shares: next }),
             }
           : undefined

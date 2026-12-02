@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import { useAccount } from "wagmi";
 
 import type { GroupPredictDialogProps } from "@/features/predict/components/GroupPredictDialog";
+import { option } from "@/features/predict/flow/__tests__/support/fakes";
 import { groupRequest, members } from "@/features/predict/flow/__tests__/support/group";
 import { GroupWalletError } from "@/features/predict/flow/group";
 import type { GroupRequest } from "@/features/predict/flow/group";
@@ -17,12 +18,15 @@ import type { GroupPredictRunInput } from "@/features/predict/hooks/useGroupPred
 import type { GroupHeldTo, GroupPredictDriver, GroupPredictProgress } from "@/features/predict/run/groupDriver";
 import { writeJournal } from "@/features/predict/run/groupJournal";
 import { predictGroupFlowId, predictRunStore } from "@/features/predict/run/interrupted";
+import type { SelectedEstimate } from "@/features/predict/types";
 import type { Funding } from "@/features/predict/utils/funding";
 import type { PreviewTrades } from "@/features/predict/utils/plan";
 import { groupTradesKeyPrefix } from "@/features/sessions/api/getGroupTrades";
 import { indexerBehindKey } from "@/features/sessions/api/indexerLagQuery";
 import type { SessionDetail } from "@/features/sessions/types";
 import { groupSession } from "@/features/sessions/utils/__tests__/groupFixtures";
+
+import { priceWadToEstimate } from "@/utils/optionPrice";
 
 import { usePricePreview } from "@/app/market/[parentMarket]/_components/usePricePreview";
 
@@ -87,11 +91,21 @@ vi.mock("@/features/predict/components/GroupPredictDialog", () => ({
   GroupPredictDialog: (props: GroupPredictDialogProps) => {
     return (
       <div>
+        {props.review?.splits?.map((split, index) => (
+          <p key={index} data-testid="share-split">
+            {String(split?.amount)}
+          </p>
+        ))}
         {props.details}
         <p data-testid="status">{props.status?.text}</p>
         <button type="button" disabled={props.action.isDisabled} onClick={props.action.onPress}>
           {props.action.text}
         </button>
+        {props.secondary ? (
+          <button type="button" disabled={props.secondary.isDisabled} onClick={props.secondary.onPress}>
+            {props.secondary.text}
+          </button>
+        ) : null}
       </div>
     );
   },
@@ -511,6 +525,51 @@ describe("GroupPredictRunner's resume and retry", () => {
     );
     expect(screen.getByRole("button", { name: "Resume" })).toBeDisabled();
   });
+
+  it("lets Resume read a stored send whose outcome is unread, though the credits have no price", async () => {
+    const request = groupRequest(creditsFunding(10n * WAD, 6n * WAD), [5n * WAD, 5n * WAD]);
+    storeRun(request);
+    world.progress = {
+      stage: "review",
+      subRuns: [{ ...sub("6", "pending"), state: "running" }, sub("7", "pending")],
+      recovered: request,
+      checksSend: true,
+    };
+    vi.mocked(previewCreditsSwap).mockRejectedValue(new Error("no route"));
+    mount();
+
+    await waitFor(() =>
+      expect(
+        client
+          .getQueryCache()
+          .findAll({ queryKey: ["credits-swap-preview"] })
+          .map((query) => query.state.status),
+      ).toEqual(["error", "error"]),
+    );
+    expect(screen.getByTestId("status")).not.toHaveTextContent("Could not get a price for your credits.");
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+
+    expect(driver().resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not hold a stored run to an earlier run's hold on the same page", async () => {
+    const request = groupRequest(creditsFunding(10n * WAD, 6n * WAD), [5n * WAD, 5n * WAD]);
+    heldRun.current = {
+      flowId: predictGroupFlowId("g", OWNER),
+      startedAt: request.startedAt - 3600,
+      held: { "6": { credits: quoteOf(9n * WAD) }, "7": { credits: quoteOf(9n * WAD) } },
+    };
+    storeRun(request);
+    world.progress = { stage: "review", subRuns: [sub("6", "pending"), sub("7", "pending")], recovered: request };
+    mount();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+
+    expect(driver().resume).toHaveBeenCalledWith({
+      "6": { credits: quoteOf(5n * WAD) },
+      "7": { credits: quoteOf(WAD) },
+    });
+  });
 });
 
 describe("GroupPredictRunner at a moved stop", () => {
@@ -564,6 +623,39 @@ describe("GroupPredictRunner at a moved stop", () => {
     );
   });
 
+  it("opens the moved question's Details and scrolls to its first changed figure", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const changed = "[data-testid=market-was], [data-testid=credits-was]";
+    const expanded = () =>
+      screen
+        .getAllByTestId("predict-summary")
+        .map((each) => each.querySelector("button")!.getAttribute("aria-expanded"));
+    const { again } = await stopAtMoved();
+    const stop = world.progress!;
+
+    expect(expanded()).toEqual(["false", "true"]);
+    await waitFor(() => expect(scroll.mock.contexts[0]).toBe(document.querySelector(changed)));
+
+    again({ stage: "signing", subRuns: [sub("6", "settled"), { ...sub("7", "pending"), state: "running" }] });
+    scroll.mockClear();
+    again(stop);
+
+    expect(expanded()).toEqual(["false", "true"]);
+    expect(screen.getByTestId("credits-was").closest("[aria-hidden]")).toBeNull();
+    expect(screen.getByTestId("market-was").closest("[aria-hidden]")).toBeNull();
+    await waitFor(() => expect(scroll.mock.contexts[0]).toBe(document.querySelector(changed)));
+  });
+
+  it("prices the moved session's share at the credits swap the driver quoted at the stop", async () => {
+    await stopAtMoved();
+
+    expect(screen.getAllByTestId("share-split").map((row) => row.textContent)).toEqual([
+      String(4n * WAD),
+      String(4n * WAD + WAD / 4n),
+    ]);
+  });
+
   it("says what the confirmed split placed once the run completes", async () => {
     const { view, again } = await stopAtMoved();
     await userEvent.click(screen.getByRole("button", { name: "Confirm new prices" }));
@@ -599,6 +691,76 @@ describe("GroupPredictRunner at a recovered run's moved stop", () => {
       expect.stringMatching(/≈\s4\.25\ssDAI/),
     ]);
     expect(screen.getByTestId("credits-was")).toHaveTextContent(/Before: ≈\s1\sxDAI/);
+  });
+
+  it.each<[string, SelectedEstimate[]]>([
+    ["changed", [{ scale: b.options[0]!, value: 20, marketEstimate: 50, direction: "lower" }]],
+    ["cleared", []],
+  ])("prices the stored run's estimates, not the page's %s ones", (_, selected) => {
+    const request = groupRequest(creditsFunding(10n * WAD, 6n * WAD), [5n * WAD, 5n * WAD]);
+    const [first, second] = members([1, 1]);
+    const storedTarget = (WAD * 7n) / 10n;
+    writeJournal(predictRunStore(), predictGroupFlowId("g", OWNER), {
+      request,
+      members: [
+        { ...first!, sessionId: "6" },
+        {
+          ...second!,
+          sessionId: "7",
+          options: [{ ...option(31), childMarket: b.options[0]!.market, targetPriceWad: storedTarget }],
+        },
+      ],
+      entries: { "6": { state: "pending" }, "7": { state: "pending" } },
+    });
+    vi.mocked(usePricePreview).mockImplementation(({ selected: priced, collateralIn }) => ({
+      moves: Object.fromEntries(
+        priced.map((each) => [
+          each.scale.market.toLowerCase(),
+          { from: 50, to: each.value, plan: { ...planAt(collateralIn ?? 0n), held: 0n } },
+        ]),
+      ),
+      plans: {},
+      held: {},
+      ready: true,
+      failed: false,
+      failedAgain: false,
+      retrying: false,
+      retry: () => {},
+    }));
+    const movedQuote: CreditsSwapPreview = { ...quoteOf(WAD), quoted: WAD / 2n, floor: WAD / 2n, minted: WAD / 4n };
+    world.progress = {
+      stage: "moved",
+      recovered: request,
+      subRuns: [
+        sub("6", "settled"),
+        {
+          ...sub("7", "moved"),
+          moved: { markets: [], plans: {}, credits: movedQuote },
+          held: { credits: quoteOf(WAD) },
+        },
+      ],
+    };
+    render(
+      <QueryClientProvider client={client}>
+        <GroupPredictRunner
+          groupId="g"
+          picks={[pick(a), { ...pick(b), selected }]}
+          reads={{ "6": read(a, "trading"), "7": read(b, "trading") }}
+          indexerBehind={false}
+          heldRun={heldRun}
+          onClose={() => {}}
+          onPlaced={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    const priced = vi
+      .mocked(usePricePreview)
+      .mock.calls.filter(([args]) => args.session.id === "7")
+      .at(-1)![0].selected;
+    expect(priced.map((each) => each.scale.market)).toEqual([b.options[0]!.market]);
+    expect(priced[0]!.value).toBeCloseTo(priceWadToEstimate(storedTarget, b.options[0]!));
+    expect(screen.getAllByTestId("market-move")).toHaveLength(1);
   });
 });
 

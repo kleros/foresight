@@ -73,6 +73,8 @@ export interface GroupPredictProgress {
   mayRetry?: true;
   /** `reset()` would throw the run away: nothing is in flight and no stored send awaits its outcome. */
   mayDiscard?: true;
+  /** A send of the run awaits its outcome, the current sub-run's or a stored one; `resume()` reads it before signing. */
+  checksSend?: true;
   /** The trade wallet and funds steps, which the first sub-run to send carries for the whole group; absent before. */
   setup?: GroupSetup;
 }
@@ -263,6 +265,7 @@ export function createGroupPredictRun(args: {
       ...(recovered && frozen ? { recovered: frozen.request } : {}),
       ...(!disposed && mayRetry() ? { mayRetry: true as const } : {}),
       ...(!disposed && mayReset() ? { mayDiscard: true as const } : {}),
+      ...(!disposed && sendUnread() ? { checksSend: true as const } : {}),
     };
     const setup = setupOf(entries);
     if (setup.wallet || setup.funds) cached = { ...cached, setup };
@@ -602,12 +605,18 @@ export function createGroupPredictRun(args: {
     if (current) {
       const progress = current.driver.getProgress();
       if (!["halted", "moved", "review", "idle"].includes(progress.stage)) return false;
-      if (progress.pendingHash || progress.unanswered) return false;
       const reason = progress.failure?.reason;
       if (reason === "pending" || reason === "deposit-unconfirmed") return false;
     }
+    return !sendUnread();
+  }
+
+  /** True while the current sub-run holds a send with no outcome read, or any stored sub-run does. */
+  function sendUnread(): boolean {
+    const progress = current?.driver.getProgress();
+    if (progress?.pendingHash || progress?.unanswered) return true;
     const stored = readJournal(store, args.groupId);
-    return !stored || stored === "invalid" || !inFlight(stored);
+    return stored !== null && stored !== "invalid" && inFlight(stored);
   }
 
   function throwAway() {

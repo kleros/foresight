@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useQueries } from "@tanstack/react-query";
 import type { Address } from "viem";
@@ -12,6 +12,7 @@ import { previewCreditsSwap } from "@/features/predict/flow/plan";
 import type { CreditsSwapPreview, HeldTo, MovedPlans, ShownPlans, ShownQuotes } from "@/features/predict/flow/types";
 import { sliceSplit, type ShownPricing } from "@/features/predict/run/groupHeld";
 import { createPredictReader } from "@/features/predict/run/reader";
+import type { SelectedEstimate } from "@/features/predict/types";
 import { withQuotes } from "@/features/predict/utils/plan";
 import type { SessionDetail } from "@/features/sessions/types";
 import { optionNounSingular } from "@/features/sessions/utils/optionNoun";
@@ -113,9 +114,13 @@ function QuestionRule({ question }: { question: string }) {
   );
 }
 
+/** `listed` as `usePricePreview` takes it, which plans from each estimate's scale and value alone. */
+const toPriced = (listed: readonly ListedEstimate[]): SelectedEstimate[] =>
+  listed.map((estimate) => ({ marketEstimate: estimate.value, direction: "higher", ...estimate }));
+
 /**
  * One question's Details, priced at what its slice splits and reported through `onShown` for the run to be held to.
- * At a moved stop it shows `moved`, which is what a confirm signs.
+ * At a moved stop it shows `moved`, which is what a confirm signs, unfolded at its first changed figure.
  */
 export function GroupTradeDetails({
   pick,
@@ -130,7 +135,7 @@ export function GroupTradeDetails({
   onPriced,
 }: {
   pick: GroupPick;
-  /** The estimates listed in place of the pick's, as a stored run froze them. */
+  /** The estimates listed and priced in place of the pick's, as a stored run froze them. */
   listed?: ListedEstimate[];
   slice: ShareSlice;
   credits: CreditsQuote;
@@ -141,12 +146,31 @@ export function GroupTradeDetails({
   onShown: (sessionId: string, shown: ShownPricing | undefined) => void;
   onPriced: (sessionId: string, state: PriceState | undefined) => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const isMoved = moved !== undefined;
+  const [isOpen, setIsOpen] = useState(isMoved);
+  const [wasMoved, setWasMoved] = useState(isMoved);
+  if (isMoved !== wasMoved) {
+    setWasMoved(isMoved);
+    if (isMoved) setIsOpen(true);
+  }
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isMoved) return;
+    // after the summary's rows unfold, so the first changed figure is where it scrolls to
+    const unfold = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs-dur-enter")) || 0;
+    const timer = setTimeout(() => {
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      bodyRef.current
+        ?.querySelector("[data-testid=market-was], [data-testid=credits-was]")
+        ?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }, unfold);
+    return () => clearTimeout(timer);
+  }, [isMoved]);
   const swap = moved ? (moved.moved.credits ?? moved.held?.credits) : credits.quote;
   const split = sliceSplit(slice, swap);
   const preview = usePricePreview({
     session: pick.detail,
-    selected: pick.selected,
+    selected: listed ? toPriced(listed) : pick.selected,
     tradeWallet,
     collateralIn: split,
     slippageBps: slippage.tradeBps,
@@ -168,7 +192,7 @@ export function GroupTradeDetails({
   useEffect(() => () => onPriced(sessionId, undefined), [sessionId, onPriced]);
 
   return (
-    <div>
+    <div ref={bodyRef}>
       <QuestionRule question={pick.detail.question} />
       <PredictSummary
         selected={listed ?? pick.selected}
