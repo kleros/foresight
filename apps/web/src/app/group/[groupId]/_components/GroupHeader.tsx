@@ -1,11 +1,16 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import clsx from "clsx";
 
 import { AnswerChip, answerText } from "@/features/sessions/components/AnswerChip";
-import { approxCollateral } from "@/features/sessions/components/SessionMetricDialog";
+import {
+  approxCollateral,
+  METRIC_TITLES,
+  MetricPopup,
+  type MetricKind,
+} from "@/features/sessions/components/SessionMetricDialog";
 import { SessionStat } from "@/features/sessions/components/SessionStat";
 import type { SessionDetail, SessionOption, SessionStatus } from "@/features/sessions/types";
 import { bannerStyle } from "@/features/sessions/utils/bannerStyle";
@@ -25,7 +30,7 @@ import { formatEstimate } from "@/utils/formatEstimate";
 import type { SessionResults } from "@/utils/sessionResults";
 
 import { splitDescriptions } from "./descriptions";
-import type { GroupTotals, TotalsPart } from "./memberFigures";
+import type { GroupTotals, MarketPart, TotalsPart } from "./memberFigures";
 
 /** The group's one header, laid out as a session page's: title, figures, then the card with its status and questions. */
 export function GroupHeader({
@@ -53,6 +58,12 @@ export function GroupHeader({
   redeem?: ReactNode;
 }) {
   const questionId = useId();
+  const [openMetric, setOpenMetric] = useState<GroupMetric | null>(null);
+  const statButtons: Record<GroupMetric, RefObject<HTMLButtonElement>> = {
+    volume: useRef<HTMLButtonElement>(null),
+    notional: useRef<HTMLButtonElement>(null),
+  };
+  const closeMetric = useCallback(() => setOpenMetric(null), []);
   const heroUri = members.find((member) => member.heroUri)?.heroUri ?? null;
   const closes = members.flatMap((member) => (member.closesAt ? [member.closesAt.getTime()] : []));
   const closesAt = closes.length > 0 ? new Date(Math.max(...closes)) : null;
@@ -100,14 +111,26 @@ export function GroupHeader({
         <SessionStat Icon={VolumeIcon} label={noun.charAt(0).toUpperCase() + noun.slice(1)} pending={!allRead}>
           {String(events)}
         </SessionStat>
-        <SessionStat Icon={VolumeIcon} label="Volume" pending={market.state === "unread"}>
-          {market.state === "read" ? approxCollateral(market.amounts.volume, symbol) : "-"}
-        </SessionStat>
-        <SessionStat Icon={VolumeIcon} label="Notional volume" pending={market.state === "unread"}>
-          {market.state === "read" ? approxCollateral(market.amounts.notional, symbol) : "-"}
-        </SessionStat>
+        {GROUP_METRICS.map((kind) => (
+          <SessionStat
+            key={kind}
+            Icon={VolumeIcon}
+            label={METRIC_TITLES[kind]}
+            pending={market.state === "unread"}
+            onOpen={market.state === "read" ? () => setOpenMetric((open) => (open === kind ? null : kind)) : undefined}
+            buttonRef={statButtons[kind]}
+            expanded={openMetric === kind}
+          >
+            {market.state === "read" ? approxCollateral(market.amounts[kind], symbol) : "-"}
+          </SessionStat>
+        ))}
       </div>
       {market.state === "failed" ? <p className="type-caption text-fs-text-secondary">{NOT_READ.failed}</p> : null}
+      {openMetric && market.state === "read" ? (
+        <MetricPopup title={METRIC_TITLES[openMetric]} onClose={closeMetric} opener={statButtons[openMetric]}>
+          <MetricBreakdown kind={openMetric} market={market} members={members} symbol={symbol} />
+        </MetricPopup>
+      ) : null}
 
       <div className="border-gradient-purple-blue bg-fs-surface relative">
         {/* without a hero image the gradient is a band along the card's top, not a 180px empty block */}
@@ -162,6 +185,44 @@ export function GroupHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+type GroupMetric = Extract<MetricKind, "volume" | "notional">;
+
+const GROUP_METRICS: readonly GroupMetric[] = ["volume", "notional"];
+
+/** The group's total for one volume, then each member's question with its own. */
+function MetricBreakdown({
+  kind,
+  market,
+  members,
+  symbol,
+}: {
+  kind: GroupMetric;
+  market: Extract<MarketPart, { state: "read" }>;
+  members: readonly SessionDetail[];
+  symbol: string | null;
+}) {
+  return (
+    <>
+      <p className="text-fs-popup-text pb-3 text-2xl font-semibold tabular-nums">
+        {approxCollateral(market.amounts[kind], symbol)}
+      </p>
+      <ul className="rounded-fs-panel bg-fs-popup-panel mb-4 divide-y divide-(--fs-popup-line) px-4 text-sm">
+        {market.members.map(({ session, amounts }) => (
+          <li key={session.id} className="flex justify-between gap-3 py-2.5">
+            {" "}
+            <span className="text-fs-popup-text-2 min-w-0 wrap-anywhere">
+              {members.find((member) => member.id === session.id)?.question ?? session.name}
+            </span>{" "}
+            <span className="text-fs-popup-text shrink-0 font-semibold tabular-nums">
+              {approxCollateral(amounts[kind], symbol)}
+            </span>{" "}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

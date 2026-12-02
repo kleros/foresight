@@ -99,9 +99,14 @@ export const figuresKey = (figures: MemberFigures | "failed" | undefined) =>
 export type TotalsPart =
   { state: "read"; amounts: GroupAmounts; partial: boolean } | { state: "unread" | "failed" | "none" };
 
+/** The group's volumes with each member's own, in group order. */
+export type MarketPart =
+  | { state: "read"; amounts: GroupAmounts; members: readonly { session: GroupSession; amounts: GroupAmounts }[] }
+  | { state: "unread" | "failed" };
+
 export interface GroupTotals {
   symbol: string | null;
-  market: TotalsPart;
+  market: MarketPart;
   visitor: TotalsPart;
 }
 
@@ -119,14 +124,17 @@ export function groupTotals(members: readonly (MemberFigures | "failed" | undefi
   const zero = { volume: 0n, notional: 0n, cost: 0n, pnl: 0n, positions: 0n };
 
   const marketState = state((member) => member.market);
-  const market: TotalsPart =
+  const volumes = read.map(({ session, market }) => ({
+    ...zero,
+    session,
+    ...(typeof market === "object" ? market : {}),
+  }));
+  const market: MarketPart =
     marketState === "read"
       ? {
           state: "read",
-          partial: false,
-          amounts: groupAmounts(
-            read.map(({ session, market }) => ({ ...zero, session, ...(typeof market === "object" ? market : {}) })),
-          ),
+          amounts: groupAmounts(volumes),
+          members: volumes.map((volume) => ({ session: volume.session, amounts: groupAmounts([volume]) })),
         }
       : { state: marketState };
 
