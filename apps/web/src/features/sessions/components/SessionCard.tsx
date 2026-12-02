@@ -46,7 +46,7 @@ export function SessionCard({ session }: { session: SessionSummary }) {
       <div className="fs-session-card__inner border-gradient-purple-blue">
         <div className="fs-session-card__banner" style={bannerStyle(session.heroUri)}>
           <span className="fs-session-card__status">
-            <StatusChip tone={chip.tone} label={chip.label} icon={false} />
+            <StatusChip tone={chip.tone} label={chip.label} />
           </span>
         </div>
 
