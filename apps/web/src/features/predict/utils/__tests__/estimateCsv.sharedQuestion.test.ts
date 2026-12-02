@@ -117,10 +117,10 @@ describe("the group estimate CSV where a generated cell reads as another questio
 
 describe("the group estimate CSV where a cell needs a second market to stand apart", () => {
   const [A, B, C, D] = [1, 2, 3, 4].map((n) => `0x${String(n).padStart(40, "0")}`) as [string, string, string, string];
-  const roundTrip = (texts: [string, string, string, string]) => {
-    const questions: CsvQuestion[] = [A, B, C, D].map((parentMarket, index) => ({
-      parentMarket,
-      question: texts[index]!,
+  const roundTrip = (texts: string[]) => {
+    const questions: CsvQuestion[] = texts.map((question, index) => ({
+      parentMarket: [A, B, C, D][index]!,
+      question,
       scales: [scale(`0x${"abcd"[index]}1`, "Alice")],
     }));
     const csv = serializeGroupEstimateCsv(
@@ -137,5 +137,10 @@ describe("the group estimate CSV where a cell needs a second market to stand apa
 
   it("imports every exported row back to its own question when the first suffix is also taken", () => {
     expect(roundTrip(["Q", "Q", `Q (${A})`, `Q (${A}) (${A})`])).toEqual(own);
+  });
+
+  it("keeps a cell apart from a question whose text is that cell as the download escapes it", () => {
+    expect(roundTrip(["=Q", "=Q", `=Q (${A})`, `'=Q (${A}) (${A})`])).toEqual(own);
+    expect(roundTrip(["=Q", "=Q", `'=Q (${A})`])).toEqual(own.slice(0, 3));
   });
 });

@@ -52,7 +52,8 @@ const FORMULA_START = /^[=+\-@\t\r]/;
 
 const quote = (cell: string) => (/[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
 // a name that already starts with an apostrophe gets one more, so the one the upload strips is always this one
-const asText = (cell: string) => quote(FORMULA_START.test(cell) || cell.startsWith("'") ? `'${cell}` : cell);
+const escaped = (cell: string) => (FORMULA_START.test(cell) || cell.startsWith("'") ? `'${cell}` : cell);
+const asText = (cell: string) => quote(escaped(cell));
 
 /** Excel reads a CSV without a byte-order mark as the system's ANSI code page; `trim()` drops it on upload. */
 const UTF8_BOM = "\uFEFF";
@@ -151,11 +152,12 @@ export function csvQuestionLabels(questions: readonly { question: string; parent
   const counts = new Map<string, number>();
   for (const { question } of questions) counts.set(questionKey(question), (counts.get(questionKey(question)) ?? 0) + 1);
   const taken = new Set(counts.keys());
+  const keysOf = (label: string) => cellKey(escaped(label));
   return questions.map(({ question, parentMarket }) => {
     if (counts.get(questionKey(question)) === 1) return question;
     let label = `${question.trim()} (${parentMarket})`;
-    while (taken.has(questionKey(label))) label = `${label} (${parentMarket})`;
-    taken.add(questionKey(label));
+    while (keysOf(label).some((key) => taken.has(key))) label = `${label} (${parentMarket})`;
+    for (const key of keysOf(label)) taken.add(key);
     return label;
   });
 }
