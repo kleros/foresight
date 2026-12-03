@@ -204,7 +204,8 @@ export function planSessionDeploy(
   ];
 }
 
-function foldInto(found: DeployedMarkets) {
+/** The snapshot with what the chain reports folded in, each branch at its own outcome index. */
+export function foldInto(found: DeployedMarkets) {
   return (previous: SessionDeploySnapshot): SessionDeploySnapshot => ({
     ...previous,
     sessionId: found.sessionId ?? previous.sessionId,

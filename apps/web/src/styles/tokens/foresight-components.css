@@ -307,6 +307,15 @@
   background-position: center;
   transition: height var(--fs-dur-structural) var(--fs-ease-enter);
 }
+.fs-session-card__status {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
+}
+.fs-session-card__status .fs-status {
+  border-radius: 9999px;
+}
 .fs-session-card:hover .fs-session-card__banner {
   height: 80px;
 }

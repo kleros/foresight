@@ -2,13 +2,14 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchSessionResolution, type ParentResolution } from "@/features/resolution/api/getSessionResolution";
+import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { makeQueryClient } from "@/lib/query";
 
 import { SessionBrowser } from "@/app/(homepage)/_components/SessionBrowser";
+import type { ParentResolution } from "@/types/sessionResolution";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
@@ -52,7 +53,7 @@ function answer(byId: Record<string, ParentResolution | Error>) {
 }
 
 function renderHomepage(rows: ReturnType<typeof row>[]) {
-  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: rows.length }], Session: rows });
+  graphqlMock.mockResolvedValue({ SessionCounter: [{ count: rows.length }], Session: rows, SessionGroup: [] });
   render(
     <QueryClientProvider client={makeQueryClient()}>
       <SessionBrowser />
@@ -77,13 +78,17 @@ describe("the homepage's per-session resolution", () => {
     expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
   });
 
-  it("lists every session under Resolved when each one's parent resolved", async () => {
+  it("badges every session Resolved in one list when each one's parent resolved", async () => {
     answer({ "21": RESOLVED, "22": RESOLVED });
     renderHomepage([row("21", "First talks"), row("22", "Second talks")]);
 
-    const heading = await screen.findByRole("heading", { name: "Resolved" });
-    const group = within(heading.closest("section")!);
-    await waitFor(() => expect(group.getAllByRole("link", { name: /talks/ })).toHaveLength(2));
+    await screen.findByRole("link", { name: /First talks/ });
+    await waitFor(() => {
+      for (const name of ["First talks", "Second talks"])
+        expect(within(card(name)).getByText("Resolved")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: /talks/ })).toHaveLength(2);
   });
 
   it("reads each listed session of the factory by its own id, as a parent-only read", async () => {

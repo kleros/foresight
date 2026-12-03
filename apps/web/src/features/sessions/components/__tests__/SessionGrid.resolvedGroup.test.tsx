@@ -24,28 +24,40 @@ function summary(id: string, title: string, extra: Partial<SessionSummary> = {},
   return { ...toSessionSummary(row, GATEWAY), ...extra };
 }
 
-const resolvedGroup = () => screen.getByRole("heading", { name: "Resolved" }).closest("section")!;
+const cardNames = () =>
+  screen.getAllByRole("link").map((link) => within(link).getByRole("heading", { name: /.+/ }).textContent);
 
-describe("SessionGrid's Resolved group", () => {
-  it("lists every session under Resolved when all of them resolved", () => {
-    render(
+/** One grid or list holds every card, and none holds only some of them. */
+function expectOneList(container: HTMLElement) {
+  const links = screen.getAllByRole("link");
+  const counts = [...container.querySelectorAll(".fs-session-grid, ul, ol, [role='list']")]
+    .map((list) => links.filter((link) => list.contains(link)).length)
+    .filter((count) => count > 0);
+  expect(counts.length).toBeGreaterThan(0);
+  expect(counts.every((count) => count === links.length)).toBe(true);
+}
+
+describe("SessionGrid A1 A8 no Resolved group", () => {
+  it("lists every session with no Resolved heading when all of them resolved", () => {
+    const { container } = render(
       <SessionGrid
         sessions={[summary("1", "First talks", { resolved: true }), summary("2", "Second talks", { resolved: true })]}
       />,
     );
 
-    const group = within(resolvedGroup());
-    expect(group.getAllByRole("link")).toHaveLength(2);
-    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
+    expectOneList(container);
+    expect(cardNames()).toEqual(["First talks", "Second talks"]);
   });
 
-  it("lists a resolved session whose resolution date could not be read under Resolved", () => {
-    render(
+  it("keeps a resolved session whose resolution date could not be read in its place in the list", () => {
+    const { container } = render(
       <SessionGrid sessions={[summary("1", "Undated talks", { resolved: true }, null), summary("2", "Open talks")]} />,
     );
 
-    expect(within(resolvedGroup()).getByRole("link", { name: /Undated talks/ })).toBeInTheDocument();
-    expect(within(resolvedGroup()).queryByRole("link", { name: /Open talks/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Resolved" })).toBeNull();
+    expectOneList(container);
+    expect(cardNames()).toEqual(["Undated talks", "Open talks"]);
   });
 
   it("shows no Resolved heading when no session resolved", () => {
@@ -55,8 +67,8 @@ describe("SessionGrid's Resolved group", () => {
     expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
-  it("says a session's status is unknown where its resolution could not be read, outside the Resolved group", () => {
-    render(
+  it("says a session's status is unknown where its resolution could not be read, and only there", () => {
+    const { container } = render(
       <SessionGrid
         sessions={[
           summary("1", "Unread talks", { resolutionUnknown: true }),
@@ -65,9 +77,9 @@ describe("SessionGrid's Resolved group", () => {
       />,
     );
 
-    const card = screen.getByRole("link", { name: /Unread talks/ });
-    expect(within(card).getByText("Status unknown")).toBeInTheDocument();
-    expect(within(resolvedGroup()).queryByRole("link", { name: /Unread talks/ })).toBeNull();
+    expect(within(screen.getByRole("link", { name: /Unread talks/ })).getByText("Status unknown")).toBeInTheDocument();
     expect(within(screen.getByRole("link", { name: /Done talks/ })).queryByText("Status unknown")).toBeNull();
+    expectOneList(container);
+    expect(cardNames()).toEqual(["Unread talks", "Done talks"]);
   });
 });

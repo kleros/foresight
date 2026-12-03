@@ -15,10 +15,10 @@ import { EstimateCsvDialog } from "@/features/predict/components/EstimateCsvDial
 import { useEstimateHydration } from "@/features/predict/hooks/useEstimateHydration";
 import { snapEstimate } from "@/features/predict/utils/estimates";
 import { useSessionResolution } from "@/features/resolution/api/useSessionResolution";
-import { sessionResults } from "@/features/resolution/utils/sessionResults";
 import { usePoolBalances, useSDaiUsdPrice } from "@/features/sessions/api/getPoolBalances";
 import { useSession } from "@/features/sessions/api/getSession";
 import { useSessionChart } from "@/features/sessions/api/getSessionChart";
+import { useGroupOf } from "@/features/sessions/api/getSessionGroup";
 import { sessionStatsKey, useSessionStats } from "@/features/sessions/api/getSessionStats";
 import { useRenderAtClose } from "@/features/sessions/hooks/useRenderAtClose";
 import { estimatesAt } from "@/features/sessions/utils/estimatesAt";
@@ -30,6 +30,8 @@ import { fundsKeyPrefix } from "@/features/trade-executor/api/getFunds";
 import { TradeWallet } from "@/features/trade-executor/components/TradeWallet/TradeWallet";
 
 import { PageMessage } from "@/components/layout/PageMessage";
+
+import { sessionResults } from "@/utils/sessionResults";
 
 import { sessionFactoryAddress } from "@/config/contracts";
 import { ADD_LIQUIDITY_PARAM } from "@/config/paths";
@@ -59,6 +61,7 @@ export function MarketPage({ parentMarket }: { parentMarket: string }) {
   const poolBalances = usePoolBalances(session.data?.id, stats.data?.pools);
   const usdPrice = useSDaiUsdPrice(session.data?.collateralToken);
   const chart = useSessionChart(session.data ?? undefined);
+  const group = useGroupOf(session.data?.parentMarket);
   const positions = useOptionPositions(session.data ?? undefined);
   const read = resolutionRead(session.data ?? undefined, sessionFactoryAddress());
   const resolution = useSessionResolution(read);
@@ -162,6 +165,7 @@ export function MarketPage({ parentMarket }: { parentMarket: string }) {
         usdPrice={usdPrice.data}
         results={results}
         pnl={pnl?.session}
+        group={group.data ?? undefined}
         redeem={
           <RedeemPopup
             session={read}

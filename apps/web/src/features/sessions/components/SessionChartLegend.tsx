@@ -91,14 +91,14 @@ export const SessionChartLegend: React.FC<ISessionChartLegend> = ({
                   onClick={() => onToggle(key)}
                   onMouseEnter={() => onHover?.(key)}
                   className={cn(
-                    "rounded-base h-fit w-full min-w-0 cursor-pointer overflow-hidden px-1 py-0.5 text-left",
+                    "rounded-base h-fit w-full min-w-0 cursor-pointer overflow-hidden px-1.5 py-1 text-left md:px-1 md:py-0.5",
                     "transition-[opacity,transform,box-shadow]",
                     isVisible ? "opacity-100" : "opacity-40",
                     isHovered && "ring-1 ring-white/80",
                   )}
                   style={{ backgroundColor: option.color }}
                 >
-                  <p className="truncate text-[10px] leading-tight" style={{ color }}>
+                  <p className="truncate text-xs leading-tight md:text-[10px]" style={{ color }}>
                     {shortenName(option.name)}
                     <span className="mx-0.5" style={{ color }}>
                       |

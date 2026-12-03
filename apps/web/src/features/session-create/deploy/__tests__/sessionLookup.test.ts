@@ -138,3 +138,37 @@ describe("The indexer session lookup", () => {
     expect(asked[0]).toEqual({ deployer: DEPLOYER, metadataUri: "/ipfs/QmDoc", since: "1700000000" });
   });
 });
+
+describe("The indexer session lookup, asked as of a block", () => {
+  const MATCH = { sessions: [{ sessionId: "7", parentMarket: PARENT, children: [] }] };
+
+  it("refuses a match read before that block, which can be missing branches mined since", async () => {
+    const { lookup } = indexerReturning({ ...MATCH, processed: 99, head: 100 });
+
+    await expect(lookup({ ...ASKED, through: 100n })).rejects.toBeInstanceOf(IndexerNotReadyError);
+  });
+
+  it("refuses a null read before that block, even inside the usual lag", async () => {
+    const { lookup } = indexerReturning({ processed: 99, head: 100 });
+
+    await expect(lookup({ ...ASKED, through: 100n })).rejects.toThrow(/has not reached block 100/);
+  });
+
+  it("does not believe a null while the indexer is behind a head it reports", async () => {
+    const { lookup } = indexerReturning({ processed: 100, head: 101 });
+
+    await expect(lookup({ ...ASKED, through: 100n })).rejects.toThrow(/has not reached block 101/);
+  });
+
+  it("believes a null once the indexer has passed every reported head", async () => {
+    const { lookup } = indexerReturning({ processed: 105, head: 105 });
+
+    expect(await lookup({ ...ASKED, through: 100n })).toBeNull();
+  });
+
+  it("returns a match once the block is processed", async () => {
+    const { lookup } = indexerReturning({ ...MATCH, processed: 100, head: 100 });
+
+    expect(await lookup({ ...ASKED, through: 100n })).toMatchObject({ sessionId: 7n });
+  });
+});

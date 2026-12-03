@@ -1,25 +1,22 @@
-import { ForesightIcon, type ForesightIconName } from "@/components/ui/ForesightIcon";
-
 const TONES = {
-  done: { tone: "success", icon: "check" },
-  attention: { tone: "info", icon: "alert" },
-  none: { tone: "neutral", icon: "empty" },
-} satisfies Record<string, { tone: string; icon: ForesightIconName }>;
+  done: { tone: "success", text: "var(--fs-tone-success-text)" },
+  attention: { tone: "info", text: "var(--fs-tone-info)" },
+  none: { tone: "neutral", text: "var(--fs-text-secondary)" },
+} satisfies Record<string, { tone: string; text: string }>;
 
 export type StatusTone = keyof typeof TONES;
 
 export function StatusChip({ tone, label }: { tone: StatusTone; label: string }) {
-  const { tone: token, icon } = TONES[tone];
+  const { tone: token, text } = TONES[tone];
   return (
     <span
       className="fs-status"
       style={{
-        color: `var(--fs-tone-${token})`,
+        color: text,
         background: `var(--fs-tone-${token}-bg)`,
         borderColor: `var(--fs-tone-${token})`,
       }}
     >
-      <ForesightIcon name={icon} size={12} />
       {label}
     </span>
   );

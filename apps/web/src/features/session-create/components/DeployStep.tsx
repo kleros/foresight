@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { Accordion, Button, Copiable, CustomTimeline } from "@kleros/ui-components-library";
 import clsx from "clsx";
@@ -15,14 +15,19 @@ import { LIQUIDITY_CLOSED_REASON } from "@/config/liquidity";
 import { paths } from "@/config/paths";
 import { seerMarketUrl } from "@/config/site";
 
+import { GroupDeployPanel } from "./GroupDeployPanel";
 import { RecoveredRunBanner } from "./RecoveredRunBanner";
 import { SectionHeader } from "./SectionHeader";
+import { SplitOffer } from "./SplitOffer";
 import { TxHashLink } from "./TxHashLink";
+import type { GroupDeployDriver, GroupDeployProgress } from "../deploy/groupDeploy";
 import type { MarketDeployState, SessionDeployDriver, SessionDeployProgress } from "../deploy/types";
 import { useDraftStore } from "../stores/draftStore";
+import { confirmedSplitQuestions, useSplitStore } from "../stores/splitStore";
 import type { DraftAssessment } from "../types/draft";
 import { branchDisplayName, branchMarketName } from "../utils/branchFields";
 import { stagesFor, unfinished, type DeployStage, type StageState } from "../utils/deployStages";
+import { SPLIT_OFFER_VARIANT, splitVerdict } from "../utils/splitDraft";
 
 const MARKET_STATE: Record<
   MarketDeployState,
@@ -105,6 +110,8 @@ export function DeployStep({
   signedIn,
   signInSlot,
   gateway,
+  group,
+  onDeployGroup,
 }: {
   assessment: DraftAssessment;
   active: boolean;
@@ -116,8 +123,25 @@ export function DeployStep({
   signInSlot: React.ReactNode;
   /** Where the uploaded files are read back from. */
   gateway: string;
+  /** The group a split draft deploys as. Shown in place of the session's progress once it has started. */
+  group?: { progress: GroupDeployProgress; driver: GroupDeployDriver; onStartOver?: () => void };
+  /** Deploys the draft split under these questions, one per part. */
+  onDeployGroup?: (questions: string[]) => void;
 }) {
   const { draft } = useDraftStore();
+  const splitQuestions = useSplitStore((s) => s.questions);
+  const confirmed = useSplitStore((s) => confirmedSplitQuestions(s, draft));
+  const confirmSplit = useSplitStore((s) => s.confirm);
+  const [askingSplit, setAskingSplit] = useState(false);
+  const verdict = splitVerdict(draft);
+  const variant = SPLIT_OFFER_VARIANT;
+  const awaitingSplit = verdict.kind === "split" && variant === "inline" && !confirmed;
+  // A draft over the cap is never deployed as one session: it would revert for want of gas.
+  const deploy = () => {
+    if (verdict.kind !== "split") driver.start();
+    else if (variant === "dialog") setAskingSplit(true);
+    else if (confirmed) onDeployGroup?.(confirmed);
+  };
   const unit = draft.unit.trim();
   const hasMissing = assessment.issues.length > 0;
   const closesAt = utcInstant(draft.decisionDate, draft.decisionTime);
@@ -255,184 +279,219 @@ export function DeployStep({
         </div>
       ) : null}
 
-      <div className="fs-card flex flex-col gap-6 px-8 py-7">
-        <div>
-          <div className="type-label text-fs-text-secondary pb-3">Deploy progress</div>
-          <div className="fs-narrative" role="status" aria-live="polite">
-            <CustomTimeline items={[timelineItem(stages[0]), ...stages.slice(1).map((s) => timelineItem(s))]} />
-          </div>
+      {askingSplit ? (
+        <SplitOffer
+          variant="dialog"
+          draft={draft}
+          initial={splitQuestions ?? undefined}
+          onConfirm={(questions) => {
+            setAskingSplit(false);
+            confirmSplit(questions, draft);
+            onDeployGroup?.(questions);
+          }}
+          onCancel={() => setAskingSplit(false)}
+        />
+      ) : null}
+
+      {group && group.progress.stage !== "idle" ? (
+        <div className="fs-card flex flex-col gap-6 px-8 py-7">
+          <GroupDeployPanel progress={group.progress} driver={group.driver} onStartOver={group.onStartOver} />
         </div>
-
-        {progress.stage === "idle" ? (
-          <div className="flex flex-wrap items-center gap-4">
-            <Button text="Deploy" isDisabled={hasMissing || !!blocker} onPress={() => driver.start()} />
-            {hasMissing ? (
-              <span className="type-label text-fs-tone-warning">
-                {assessment.issues.length} unresolved above. The rail marks which.
-              </span>
-            ) : null}
+      ) : (
+        <div className="fs-card flex flex-col gap-6 px-8 py-7">
+          <div>
+            <div className="type-label text-fs-text-secondary pb-3">Deploy progress</div>
+            <div className="fs-narrative" role="status" aria-live="polite">
+              <CustomTimeline items={[timelineItem(stages[0]), ...stages.slice(1).map((s) => timelineItem(s))]} />
+            </div>
           </div>
-        ) : null}
 
-        {/* The recovered-run banner below says all this and offers the actions,
+          {progress.stage === "idle" && awaitingSplit ? (
+            <SplitOffer
+              variant="inline"
+              draft={draft}
+              initial={splitQuestions ?? undefined}
+              onConfirm={(questions) => confirmSplit(questions, draft)}
+            />
+          ) : null}
+
+          {progress.stage === "idle" ? (
+            <div className="flex flex-wrap items-center gap-4">
+              <Button text="Deploy" isDisabled={hasMissing || !!blocker || awaitingSplit} onPress={deploy} />
+              {hasMissing ? (
+                <span className="type-label text-fs-tone-warning">
+                  {assessment.issues.length} unresolved above. The rail marks which.
+                </span>
+              ) : verdict.kind === "split" && !awaitingSplit ? (
+                <span className="type-label text-fs-text-secondary">
+                  Deploys {verdict.parts} sessions as one group, each asking its own question.
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* The recovered-run banner below says all this and offers the actions,
             so this only speaks when there is no run being offered back. */}
-        {unfinished(progress) && !progress.resume ? (
-          <div className="rounded-fs bg-fs-tone-error-bg border-fs-tone-error flex gap-3.5 border px-4.5 py-4">
-            <ForesightIcon name="alert" size={20} className="text-fs-tone-error" />
-            <div className="min-w-0 flex-1">
-              <div className="text-fs-text-primary text-sm font-semibold">
-                Session opened, {draft.outcomes.length - deployedChildren} of {draft.outcomes.length} branch markets
-                missing
-              </div>
-              <div className="type-label text-fs-text-primary text-pretty">
-                Only the wallet that deployed it can add the rest.
-              </div>
-              <div className="type-caption text-fs-text-secondary pt-3">
-                Batch {progress.batch} of {progress.batches} · {deployedChildren} of {draft.outcomes.length} branch
-                markets exist
+          {unfinished(progress) && !progress.resume ? (
+            <div className="rounded-fs bg-fs-tone-error-bg border-fs-tone-error flex gap-3.5 border px-4.5 py-4">
+              <ForesightIcon name="alert" size={20} className="text-fs-tone-error" />
+              <div className="min-w-0 flex-1">
+                <div className="text-fs-text-primary text-sm font-semibold">
+                  Session opened, {draft.outcomes.length - deployedChildren} of {draft.outcomes.length} branch markets
+                  missing
+                </div>
+                <div className="type-label text-fs-text-primary text-pretty">
+                  Only the wallet that deployed it can add the rest.
+                </div>
+                <div className="type-caption text-fs-text-secondary pt-3">
+                  Batch {progress.batch} of {progress.batches} · {deployedChildren} of {draft.outcomes.length} branch
+                  markets exist
+                </div>
               </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        {progress.resume ? <RecoveredRunBanner resume={progress.resume} driver={driver} /> : null}
+          {progress.resume ? <RecoveredRunBanner resume={progress.resume} driver={driver} /> : null}
 
-        {progress.failure ? (
-          <div className="rounded-fs bg-fs-tone-error-bg border-fs-tone-error flex gap-3.5 border px-4.5 py-4">
-            <ForesightIcon name="cross" size={20} className="text-fs-tone-error" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <span className="text-fs-text-primary text-sm font-semibold">
-                  {progress.failure.retryable ? "Deploy stopped" : "Deploy failed"}
+          {progress.failure ? (
+            <div className="rounded-fs bg-fs-tone-error-bg border-fs-tone-error flex gap-3.5 border px-4.5 py-4">
+              <ForesightIcon name="cross" size={20} className="text-fs-tone-error" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="text-fs-text-primary text-sm font-semibold">
+                    {progress.failure.retryable ? "Deploy stopped" : "Deploy failed"}
+                  </span>
+                  <TxHashLink hash={progress.failure.hash} />
+                </div>
+                <div className="type-label text-fs-text-primary text-pretty break-words">
+                  {progress.failure.message}
+                </div>
+                <div className="flex flex-wrap items-center gap-4 pt-3">
+                  {progress.failure.retryable ? (
+                    <Button text="Try again" small onPress={() => driver.retry()} />
+                  ) : (
+                    <Button text="Start over" small onPress={() => driver.reset()} />
+                  )}
+                  <span className="type-caption text-fs-text-secondary text-pretty">
+                    {progress.failure.retryable
+                      ? "Nothing further was signed."
+                      : "Anything already created stays on chain."}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {progress.stage !== "idle" ? (
+            <div className="rounded-fs border-fs-border overflow-hidden border">
+              <div className="bg-fs-surface-sunken border-fs-border flex items-baseline gap-2.5 border-b px-4 py-3">
+                <span className="text-fs-text-primary text-sm font-semibold">Markets</span>
+                <span className="type-caption text-fs-text-secondary">
+                  {createdCount} of {draft.outcomes.length + 1} created
                 </span>
-                <TxHashLink hash={progress.failure.hash} />
               </div>
-              <div className="type-label text-fs-text-primary text-pretty break-words">{progress.failure.message}</div>
-              <div className="flex flex-wrap items-center gap-4 pt-3">
-                {progress.failure.retryable ? (
-                  <Button text="Try again" small onPress={() => driver.retry()} />
-                ) : (
-                  <Button text="Start over" small onPress={() => driver.reset()} />
-                )}
-                <span className="type-caption text-fs-text-secondary text-pretty">
-                  {progress.failure.retryable
-                    ? "Nothing further was signed."
-                    : "Anything already created stays on chain."}
-                </span>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {progress.stage !== "idle" ? (
-          <div className="rounded-fs border-fs-border overflow-hidden border">
-            <div className="bg-fs-surface-sunken border-fs-border flex items-baseline gap-2.5 border-b px-4 py-3">
-              <span className="text-fs-text-primary text-sm font-semibold">Markets</span>
-              <span className="type-caption text-fs-text-secondary">
-                {createdCount} of {draft.outcomes.length + 1} created
-              </span>
-            </div>
-            {rows.map((row, i) => (
-              <div
-                key={row.key}
-                className={clsx(
-                  "flex items-center gap-3 px-4 py-2.5",
-                  i > 0 && "border-fs-border border-t",
-                  row.state === "running" && "bg-fs-surface-tint",
-                )}
-              >
-                <span className="h-5 w-0.75 flex-none rounded-xs" style={{ background: row.color }} aria-hidden />
-                <ForesightIcon
-                  name={MARKET_STATE[row.state].icon}
-                  size={16}
-                  state={MARKET_STATE[row.state].motion}
-                  style={{ color: MARKET_STATE[row.state].color, flex: "none" }}
-                />
-                <span className="type-label text-fs-text-primary min-w-0 flex-1 text-pretty">{row.label}</span>
-                <TxHashLink hash={row.hash} />
-                <span
-                  className="type-caption min-w-17 text-right whitespace-nowrap"
-                  style={{ color: MARKET_STATE[row.state].color }}
+              {rows.map((row, i) => (
+                <div
+                  key={row.key}
+                  className={clsx(
+                    "flex items-center gap-3 px-4 py-2.5",
+                    i > 0 && "border-fs-border border-t",
+                    row.state === "running" && "bg-fs-surface-tint",
+                  )}
                 >
-                  {MARKET_STATE[row.state].word}
-                </span>
-                {row.state === "error" && "index" in row && progress.failure?.retryable ? (
+                  <span className="h-5 w-0.75 flex-none rounded-xs" style={{ background: row.color }} aria-hidden />
+                  <ForesightIcon
+                    name={MARKET_STATE[row.state].icon}
+                    size={16}
+                    state={MARKET_STATE[row.state].motion}
+                    style={{ color: MARKET_STATE[row.state].color, flex: "none" }}
+                  />
+                  <span className="type-label text-fs-text-primary min-w-0 flex-1 text-pretty">{row.label}</span>
+                  <TxHashLink hash={row.hash} />
+                  <span
+                    className="type-caption min-w-17 text-right whitespace-nowrap"
+                    style={{ color: MARKET_STATE[row.state].color }}
+                  >
+                    {MARKET_STATE[row.state].word}
+                  </span>
+                  {row.state === "error" && "index" in row && progress.failure?.retryable ? (
+                    <button
+                      type="button"
+                      onClick={() => driver.retry()}
+                      className="type-label text-fs-accent cursor-pointer border-none bg-transparent p-0"
+                    >
+                      Retry
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {progress.stage === "indexing" ? (
+            <div className="rounded-fs bg-fs-surface-tint border-fs-border flex items-center gap-3.5 border px-4.5 py-4">
+              <ForesightIcon name="indexing" size={20} state="pending" className="text-fs-accent" />
+              <div className="min-w-0 flex-1">
+                <div className="text-fs-text-primary text-sm font-semibold">Indexing session</div>
+                <div className="type-label text-fs-text-secondary">
+                  Confirmed on chain. Indexing is catching up; the session page is being built to the right.
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {progress.stage === "complete" ? (
+            <div className="fs-spawn flex flex-col gap-4">
+              <div className="rounded-fs bg-fs-tone-warning-bg border-fs-tone-warning flex flex-col gap-3.5 border px-5 py-4.5">
+                <div>
+                  <div className="text-fs-text-primary text-base font-semibold">Deployed</div>
+                  <div className="type-label text-fs-text-primary">Resolution opens {decisionHuman}</div>
+                  <div className="type-label text-fs-text-primary">Needs liquidity to be tradable</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  {progress.parentMarket && isClosed ? (
+                    <span className="flex flex-wrap items-center gap-3">
+                      <Button small text="Seed liquidity" isDisabled aria-describedby={seedReasonId} />
+                      <span id={seedReasonId} className="type-caption text-fs-text-secondary">
+                        {LIQUIDITY_CLOSED_REASON}
+                      </span>
+                    </span>
+                  ) : progress.parentMarket ? (
+                    <Link href={paths.market.addLiquidity.getHref(progress.parentMarket)} className="fs-cta type-label">
+                      Seed liquidity
+                    </Link>
+                  ) : null}
+                  {seerUrl ? <ExternalLink href={seerUrl}>View on Seer</ExternalLink> : null}
                   <button
                     type="button"
-                    onClick={() => driver.retry()}
+                    onClick={() => driver.reset()}
                     className="type-label text-fs-accent cursor-pointer border-none bg-transparent p-0"
                   >
-                    Retry
+                    Reset
                   </button>
-                ) : null}
+                </div>
               </div>
-            ))}
-          </div>
-        ) : null}
-
-        {progress.stage === "indexing" ? (
-          <div className="rounded-fs bg-fs-surface-tint border-fs-border flex items-center gap-3.5 border px-4.5 py-4">
-            <ForesightIcon name="indexing" size={20} state="pending" className="text-fs-accent" />
-            <div className="min-w-0 flex-1">
-              <div className="text-fs-text-primary text-sm font-semibold">Indexing session</div>
-              <div className="type-label text-fs-text-secondary">
-                Confirmed on chain. Indexing is catching up; the session page is being built to the right.
-              </div>
+              <Accordion
+                items={[
+                  {
+                    title: "Deployment details",
+                    body: (
+                      <div className="flex flex-col gap-2">
+                        <Copiable copiableContent={deployJson} info="Copy JSON">
+                          <span className="type-label text-fs-accent">Copy JSON</span>
+                        </Copiable>
+                        <pre className="rounded-fs bg-fs-surface-sunken border-fs-border text-fs-text-primary m-0 max-h-75 overflow-auto border p-4 font-mono text-xs">
+                          {deployJson}
+                        </pre>
+                      </div>
+                    ),
+                  },
+                ]}
+              />
             </div>
-          </div>
-        ) : null}
-
-        {progress.stage === "complete" ? (
-          <div className="fs-spawn flex flex-col gap-4">
-            <div className="rounded-fs bg-fs-tone-warning-bg border-fs-tone-warning flex flex-col gap-3.5 border px-5 py-4.5">
-              <div>
-                <div className="text-fs-text-primary text-base font-semibold">Deployed</div>
-                <div className="type-label text-fs-text-primary">Resolution opens {decisionHuman}</div>
-                <div className="type-label text-fs-text-primary">Needs liquidity to be tradable</div>
-              </div>
-              <div className="flex flex-wrap items-center gap-4">
-                {progress.parentMarket && isClosed ? (
-                  <span className="flex flex-wrap items-center gap-3">
-                    <Button small text="Seed liquidity" isDisabled aria-describedby={seedReasonId} />
-                    <span id={seedReasonId} className="type-caption text-fs-text-secondary">
-                      {LIQUIDITY_CLOSED_REASON}
-                    </span>
-                  </span>
-                ) : progress.parentMarket ? (
-                  <Link href={paths.market.addLiquidity.getHref(progress.parentMarket)} className="fs-cta type-label">
-                    Seed liquidity
-                  </Link>
-                ) : null}
-                {seerUrl ? <ExternalLink href={seerUrl}>View on Seer</ExternalLink> : null}
-                <button
-                  type="button"
-                  onClick={() => driver.reset()}
-                  className="type-label text-fs-accent cursor-pointer border-none bg-transparent p-0"
-                >
-                  Reset
-                </button>
-              </div>
-            </div>
-            <Accordion
-              items={[
-                {
-                  title: "Deployment details",
-                  body: (
-                    <div className="flex flex-col gap-2">
-                      <Copiable copiableContent={deployJson} info="Copy JSON">
-                        <span className="type-label text-fs-accent">Copy JSON</span>
-                      </Copiable>
-                      <pre className="rounded-fs bg-fs-surface-sunken border-fs-border text-fs-text-primary m-0 max-h-75 overflow-auto border p-4 font-mono text-xs">
-                        {deployJson}
-                      </pre>
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

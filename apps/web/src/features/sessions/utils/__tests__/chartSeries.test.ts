@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { addresses, dune } from "@/testing/fixtures";
 
 import type { SessionChartSeries } from "../../types";
-import { buildChartSeries, chartEndTime, chartTimestamps, GRID_STEP_SECONDS } from "../chartSeries";
+import { buildChartSeries, chartEndTime, chartTimestamps, GRID_STEP_SECONDS, gridStep } from "../chartSeries";
 
 const S = GRID_STEP_SECONDS;
 
@@ -25,17 +25,51 @@ function series(
 
 const values = (built: ReturnType<typeof buildChartSeries>) => built[0]?.points.map(({ value }) => value);
 
+/** The first series' value at each of `times`, which must be bars of it. */
+const valuesAt = (built: ReturnType<typeof buildChartSeries>, times: number[]) =>
+  times.map((time) => built[0]?.points.find((point) => point.timestamp === time)?.value);
+
+const gaps = (times: number[]) => times.slice(1).map((time, index) => time - times[index]!);
+
 describe("chartTimestamps", () => {
-  it("steps from first to last on the grid", () => {
-    expect(chartTimestamps(0, 2 * S)).toEqual([0, S, 2 * S]);
+  it("steps evenly from first to last", () => {
+    const times = chartTimestamps(0, 2 * S);
+
+    expect(times[0]).toBe(0);
+    expect(times.at(-1)).toBe(2 * S);
+    expect(new Set(gaps(times))).toEqual(new Set([gridStep(2 * S)]));
   });
 
-  it("always ends on the exact last timestamp", () => {
-    expect(chartTimestamps(0, 2.5 * S)).toEqual([0, S, 2 * S, 2.5 * S]);
+  it("puts the steps between on whole multiples of the step, and ends on the exact last timestamp", () => {
+    const first = 16 * S + 29 * 60;
+    const last = 19 * S + 39 * 60 + 7;
+    const step = gridStep(last - first);
+    const times = chartTimestamps(first, last);
+
+    expect(times.slice(1, -1).every((time) => time % step === 0)).toBe(true);
+    expect(times.at(-1)).toBe(last);
+    expect(Math.max(...gaps(times))).toBe(step);
   });
 
   it("is empty when the range is inverted", () => {
     expect(chartTimestamps(S, 0)).toEqual([]);
+  });
+
+  it("is the one timestamp for an empty range", () => {
+    expect(chartTimestamps(S, S)).toEqual([S]);
+  });
+});
+
+describe("gridStep", () => {
+  it("draws a few hours by the minute", () => {
+    expect(gridStep(3 * S)).toBe(60);
+  });
+
+  it("draws at most 300 bars, at the smallest step that fits", () => {
+    for (const span of [S, 5 * S, 24 * S, 7 * 24 * S, 60 * 24 * S, 900 * 24 * S]) {
+      expect(span / gridStep(span), `span ${span}`).toBeLessThanOrEqual(300);
+    }
+    expect(gridStep(30 * 24 * S)).toBe(6 * S);
   });
 });
 
@@ -74,7 +108,7 @@ describe("buildChartSeries", () => {
       { timestamp: 2 * S, value: 300 },
     ];
 
-    expect(values(buildChartSeries([series(points)], 0, 3 * S))).toEqual([100, 100, 300, 300]);
+    expect(valuesAt(buildChartSeries([series(points)], 0, 3 * S), [0, S, 2 * S, 3 * S])).toEqual([100, 100, 300, 300]);
   });
 
   it("carries the earliest value back to grid times before it", () => {
@@ -83,7 +117,7 @@ describe("buildChartSeries", () => {
       { timestamp: 2 * S, value: 300 },
     ];
 
-    expect(values(buildChartSeries([series(points)], 0, 2 * S))).toEqual([300, 300, 300]);
+    expect(valuesAt(buildChartSeries([series(points)], 0, 2 * S), [0, S, 2 * S])).toEqual([300, 300, 300]);
   });
 
   it("drops the seeded first price once a trade follows", () => {
@@ -92,11 +126,11 @@ describe("buildChartSeries", () => {
       { timestamp: S, value: 200 },
     ];
 
-    expect(values(buildChartSeries([series(points)], 0, S))).toEqual([200, 200]);
+    expect(valuesAt(buildChartSeries([series(points)], 0, S), [0, S])).toEqual([200, 200]);
   });
 
   it("keeps a lone seeded price", () => {
-    expect(values(buildChartSeries([series([{ timestamp: 0, value: 125 }])], 0, S))).toEqual([125, 125]);
+    expect(new Set(values(buildChartSeries([series([{ timestamp: 0, value: 125 }])], 0, S)))).toEqual(new Set([125]));
   });
 
   it("skips leading values pinned to a bound", () => {
@@ -106,7 +140,7 @@ describe("buildChartSeries", () => {
       { timestamp: 2 * S, value: 125 },
     ];
 
-    expect(values(buildChartSeries([series(points)], 0, 2 * S))).toEqual([125, 125, 125]);
+    expect(new Set(values(buildChartSeries([series(points)], 0, 2 * S)))).toEqual(new Set([125]));
   });
 
   it("skips values still pinned to the top of the scale", () => {
@@ -116,28 +150,44 @@ describe("buildChartSeries", () => {
       { timestamp: 2 * S, value: 300 },
     ];
 
-    expect(values(buildChartSeries([series(points)], 0, 2 * S))).toEqual([300, 300, 300]);
+    expect(new Set(values(buildChartSeries([series(points)], 0, 2 * S)))).toEqual(new Set([300]));
   });
 
-  it("adds a point at every trade between grid steps", () => {
+  it("shows a trade between grid times from the next grid time on, with no bar of its own", () => {
     const points = [
       { timestamp: 0, value: 125 },
-      { timestamp: 60, value: 100 },
-      { timestamp: 120, value: 150 },
-      { timestamp: 120, value: 175 },
+      { timestamp: 30, value: 100 },
+      { timestamp: 90, value: 150 },
+      { timestamp: 90, value: 175 },
       { timestamp: S + 30, value: 200 },
     ];
 
-    const built = buildChartSeries([series(points)], 0, 2 * S)[0]?.points;
+    const built = buildChartSeries([series(points)], 0, 2 * S);
+    const times = built[0]!.points.map(({ timestamp }) => timestamp);
 
-    expect(built).toEqual([
-      { timestamp: 0, value: 100 },
-      { timestamp: 60, value: 100 },
-      { timestamp: 120, value: 175 },
-      { timestamp: S, value: 175 },
-      { timestamp: S + 30, value: 200 },
-      { timestamp: 2 * S, value: 200 },
-    ]);
+    expect(times).toEqual(chartTimestamps(0, 2 * S));
+    expect(valuesAt(built, [0, 60, 120, S, S + 60, 2 * S])).toEqual([100, 100, 175, 175, 200, 200]);
+  });
+
+  it("gives every series of a chart the same bars, whenever each one traded", () => {
+    const built = buildChartSeries(
+      [
+        series([
+          { timestamp: 0, value: 10 },
+          { timestamp: 61, value: 20 },
+        ]),
+        series([
+          { timestamp: 0, value: 10 },
+          { timestamp: 3001, value: 30 },
+        ]),
+      ],
+      0,
+      S,
+    );
+
+    expect(built[1]!.points.map(({ timestamp }) => timestamp)).toEqual(
+      built[0]!.points.map(({ timestamp }) => timestamp),
+    );
   });
 
   it("leaves out trades outside the drawn range", () => {
@@ -147,7 +197,9 @@ describe("buildChartSeries", () => {
       { timestamp: 2 * S, value: 300 },
     ];
 
-    expect(buildChartSeries([series(points)], 0, S)[0]?.points.map(({ timestamp }) => timestamp)).toEqual([0, 60, S]);
+    const built = buildChartSeries([series(points)], 0, S);
+
+    expect(built[0]?.points.at(-1)).toEqual({ timestamp: S, value: 100 });
   });
 
   it("draws a trade after the close up to the bound chartEndTime gives", () => {
@@ -169,6 +221,6 @@ describe("buildChartSeries", () => {
   it("draws a series with no points flat at the lower bound", () => {
     const empty = series([], { lowerBound: 100, upperBound: 500 });
 
-    expect(values(buildChartSeries([empty], 0, S))).toEqual([100, 100]);
+    expect(new Set(values(buildChartSeries([empty], 0, S)))).toEqual(new Set([100]));
   });
 });

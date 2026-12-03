@@ -17,7 +17,7 @@ import {
 import { gnosis } from "viem/chains";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { SessionResolution } from "../getSessionResolution";
+import type { SessionResolution } from "@/types/sessionResolution";
 
 /**
  * The resolution read against a real chain: `yarn local-stack gnosis-fork`, then `yarn workspace web test:fork`

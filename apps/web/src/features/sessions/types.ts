@@ -180,6 +180,28 @@ export interface ExternalTrade {
 
 export type SessionTrade = PredictionTrade | ExternalTrade;
 
+/** One question of a group prediction: its session and the one transaction that traded it. */
+export interface GroupQuestionTrade {
+  session: string;
+  trade: PredictionTrade;
+}
+
+/** One trade wallet's run of transactions across a group's questions, as the indexer's `GroupPrediction` joins them. */
+export interface GroupPredictionTrade {
+  kind: "group";
+  /** The indexer's `GroupPrediction` id. */
+  id: string;
+  blockNumber: bigint;
+  /** Unix seconds, of the first transaction. */
+  timestamp: number;
+  executor: Address;
+  owner: Address;
+  /** In the order the transactions came. */
+  questions: GroupQuestionTrade[];
+}
+
+export type GroupTrade = GroupPredictionTrade | ExternalTrade;
+
 /** A pool's own holdings, keyed by lowercase pool address. */
 export type PoolBalances = Record<string, { outcome: bigint; underlying: bigint }>;
 
@@ -190,10 +212,26 @@ export interface SessionSummary extends SessionCore {
   keyword: string;
   /** Whether the parent market has resolved; undefined while unread or where the read failed. */
   resolved?: boolean;
+  /** Whether the parent market resolved Invalid; set with `resolved`. */
+  invalid?: boolean;
   /** The parent's winning options by name, on a resolved session once they are read. */
   winningOptionNames?: string[];
   /** True where the parent market's resolution could not be read. */
   resolutionUnknown?: boolean;
+  /** Whether any of the session's pools holds liquidity, as the indexer last read it; undefined where it was not read. */
+  hasLiquidity?: boolean;
+  /** Where trading stops at a fixed time rather than when the pools empty: the legacy deployments. */
+  tradingEndsAt?: Date;
   /** Overrides the market page link, for sessions this indexer does not hold. */
   href?: string;
+  /** A group's card, which names no deployer. */
+  group?: boolean;
+  /** A group card's member sessions, whose states give the card its own. */
+  members?: GroupCardMember[];
 }
+
+/** What a group card reads of one member session to tell its state. */
+export type GroupCardMember = Pick<
+  SessionSummary,
+  "id" | "closesAt" | "hasLiquidity" | "resolved" | "resolutionUnknown"
+>;

@@ -36,8 +36,21 @@ export type SessionDisplay = {
   blocks: DisplayBlock[];
 };
 
+/**
+ * One session's place in a group of sessions shown as one market. The indexer keys the group by
+ * deployer and `key`; `count` is the creator's claim only, never checked against the members found.
+ */
+export type SessionGroupRef = {
+  /** At most 64 bytes of UTF-8; the indexer refuses a document with a longer key. */
+  key: string;
+  title: string;
+  index: number;
+  count: number;
+};
+
 export type SessionMetadataDocument = {
   schemaVersion: typeof SCHEMA_VERSION;
   session: SessionDisplay;
   children: ChildDisplay[];
+  group?: SessionGroupRef;
 };

@@ -7,7 +7,7 @@ import { getErc20Contract } from "./contracts";
 export const fetchToken = createEffect(
   {
     name: "fetchToken",
-    input: { chainId: S.number, address: S.string },
+    input: { chainId: S.number, address: S.string, deployed: S.boolean },
     output: S.schema({
       decimals: S.union([S.number, null]),
       symbol: S.union([S.string, null]),
@@ -26,8 +26,8 @@ export const fetchToken = createEffect(
 
     for (const settled of [decimals, symbol]) {
       if (settled.status === "rejected") {
-        // Only the contract's own refusal may be cached as null; a transport blip throws and retries.
-        if (!isContractRefusal(settled.reason)) throw settled.reason;
+        // a transport failure throws, so the cache never keeps it; envio stops the indexer on the throw
+        if (!isContractRefusal(settled.reason, { deployed: input.deployed })) throw settled.reason;
         context.log.error(`Token read refused for ${input.address}: ${String(settled.reason)}`);
       }
     }

@@ -6,8 +6,9 @@ import { approveCall } from "@/lib/trade-executor/positions";
 
 import { gnosisRouterAbi, tradeExecutorFactoryAddress } from "@/config/contracts";
 
+import type { SessionResolution } from "@/types/sessionResolution";
+
 import { conditionalRouterAbi } from "./abi";
-import type { SessionResolution } from "../api/getSessionResolution";
 import { REDEEM_ALLOW_LIST } from "../oracle/allowlist";
 
 /** A scalar child's slots are [DOWN, UP, INVALID]; oracle R4 orders its redeem indexes UP, DOWN, INVALID. */
@@ -61,16 +62,31 @@ interface Redeemed {
 
 const floorPay = (amount: bigint, numerator: bigint, denominator: bigint) => (amount * numerator) / denominator;
 
-/** The full balance of each token, taken in `order`, that pays at least 1 wei (R1, R2). */
-function paying(holdings: RedeemHolding[], numerators: bigint[], denominator: bigint, order: readonly number[]) {
+/** How much of each holding the planner may redeem, told of each amount it plans to redeem. */
+export interface RedeemBudget {
+  available: (holding: RedeemHolding) => bigint;
+  spend: (token: Address, amount: bigint) => void;
+}
+
+const OWN_BALANCES: RedeemBudget = { available: ({ balance }) => balance, spend: () => {} };
+
+/** The whole available amount of each token, taken in `order`, that pays at least 1 wei (R1, R2). */
+function paying(
+  holdings: RedeemHolding[],
+  numerators: bigint[],
+  denominator: bigint,
+  order: readonly number[],
+  budget: RedeemBudget,
+) {
   return order.flatMap((index): Redeemed[] => {
-    const { token, balance } = holdings[index]!;
-    const pays = balance === 0n ? 0n : floorPay(balance, numerators[index]!, denominator);
-    return pays === 0n ? [] : [{ index, token, amount: balance, pays }];
+    const holding = holdings[index]!;
+    const amount = budget.available(holding);
+    const pays = amount === 0n ? 0n : floorPay(amount, numerators[index]!, denominator);
+    return pays === 0n ? [] : [{ index, token: holding.token, amount, pays }];
   });
 }
 
-const sum = (values: bigint[]) => values.reduce((total, each) => total + each, 0n);
+export const sum = (values: bigint[]) => values.reduce((total, each) => total + each, 0n);
 
 interface PlannedCalls {
   parts: RedeemPart[];
@@ -79,8 +95,11 @@ interface PlannedCalls {
   calls: ExecutorCall[];
 }
 
-/** What the holder of `input`'s balances can redeem now (oracle R1 to R5), and the calls that redeem it. */
-function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
+/**
+ * What the holder of `input`'s balances can redeem now (oracle R1 to R5), and the calls that redeem it. `budget`
+ * caps the amounts redeemed; the waiting check reads the balances in `input`.
+ */
+export function planRedeemCalls(input: TradeWalletRedeemInput, budget: RedeemBudget = OWN_BALANCES): PlannedCalls {
   const { parent, children } = input.resolution;
   if (!parent.resolved) return { parts: [], waiting: [], calls: [] };
   const list = REDEEM_ALLOW_LIST[input.chainId];
@@ -94,14 +113,17 @@ function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
   const parts: RedeemPart[] = [];
   const calls: ExecutorCall[] = [];
   const waiting: number[] = [];
-  const redeemWith = (router: Address, redeemed: Redeemed[], data: `0x${string}`) =>
+  const redeemWith = (router: Address, redeemed: Redeemed[], data: `0x${string}`) => {
+    for (const { token, amount } of redeemed) budget.spend(token, amount);
     calls.push(...redeemed.map(({ token, amount }) => approveCall(token, router, amount)), { to: router, data });
+  };
 
   const parentRedeemed = paying(
     input.parentTokens,
     parent.payoutNumerators,
     parent.payoutDenominator,
     parent.payoutNumerators.map((_, index) => index),
+    budget,
   );
   if (parentRedeemed.length > 0) {
     parts.push({ market: input.parentMarket, payout: sum(parentRedeemed.map(({ pays }) => pays)) });
@@ -134,7 +156,7 @@ function planRedeemCalls(input: TradeWalletRedeemInput): PlannedCalls {
       if (holdings.some(({ balance }) => balance > 0n)) waiting.push(option);
       continue;
     }
-    const redeemed = paying(holdings, child.payoutNumerators, child.payoutDenominator, CHILD_REDEEM_ORDER);
+    const redeemed = paying(holdings, child.payoutNumerators, child.payoutDenominator, CHILD_REDEEM_ORDER, budget);
     // the child pays parent outcome tokens, which pay at the parent outcome's fraction: two floors (R5)
     const payout = floorPay(sum(redeemed.map(({ pays }) => pays)), outcomeNumerator, parent.payoutDenominator);
     if (payout === 0n) continue;

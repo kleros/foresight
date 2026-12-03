@@ -11,6 +11,7 @@ import "hardhat-deploy";
 import "hardhat-deploy-ethers";
 
 import "./tasks/simulateSession";
+import "./tasks/copyGroup";
 import "./tasks/simulateLiquidity";
 import "./tasks/simulateResolve";
 import "./tasks/grantCredits";

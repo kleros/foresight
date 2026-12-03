@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  branchColor,
-  contrastRatio,
-  getReadableTextColor,
-  isLegibleBranchColor,
-  nextBranchColor,
-} from "../branchColor";
+import { branchColor, getReadableTextColor, isLegibleBranchColor, nextBranchColor } from "../branchColor";
 
 /** More branches than any wizard flow reaches, to cover the whole hue wheel. */
 const LONG_SESSION = 200;
@@ -40,20 +34,23 @@ describe("getReadableTextColor", () => {
     expect(getReadableTextColor("#000000")).toBe("#FFFFFF");
   });
 
-  it("keeps white on a colour white reads on at AA", () => {
-    // white on #7e1bd4 is 7.0:1
+  it("keeps white on a dark colour", () => {
     expect(getReadableTextColor("#7e1bd4")).toBe("#FFFFFF");
   });
 
-  it("puts black text on a middle colour white fails AA on", () => {
-    // white on #009aff is 2.97:1, black 7.1:1
-    expect(getReadableTextColor("#009aff")).toBe("#000000");
+  it("keeps white on a middle colour", () => {
+    // BT.601 luma of #009aff is 0.47
+    expect(getReadableTextColor("#009aff")).toBe("#FFFFFF");
   });
 
-  it("gives every generated branch colour text at 4.5:1 or more", () => {
+  it("puts black text on a light colour", () => {
+    // BT.601 luma of #e5a50a is 0.66
+    expect(getReadableTextColor("#e5a50a")).toBe("#000000");
+  });
+
+  it("gives every generated branch colour white text", () => {
     for (let index = 0; index < LONG_SESSION; index++) {
-      const color = branchColor(index);
-      expect(contrastRatio(color, getReadableTextColor(color))).toBeGreaterThanOrEqual(4.5);
+      expect(getReadableTextColor(branchColor(index))).toBe("#FFFFFF");
     }
   });
 });

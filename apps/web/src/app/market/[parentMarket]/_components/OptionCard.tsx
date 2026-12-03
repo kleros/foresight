@@ -1,3 +1,5 @@
+import { useEffect, useState, type ReactNode } from "react";
+
 import clsx from "clsx";
 
 import { EstimateSlider } from "@/features/predict/components/EstimateSlider";
@@ -6,7 +8,6 @@ import { useEstimate, useEstimateStore } from "@/features/predict/stores/estimat
 import { estimateDirection } from "@/features/predict/utils/estimates";
 import type { OptionPosition } from "@/features/predict/utils/position";
 import { PnlFlow, type PnlFigures } from "@/features/resolution/components/PnlFigure";
-import type { OptionResult } from "@/features/resolution/utils/sessionResults";
 import { DisplayBlocks } from "@/features/sessions/components/DisplayBlocks";
 import type { SessionOption, SessionStatus } from "@/features/sessions/types";
 
@@ -14,6 +15,8 @@ import { Disclosure } from "@/components/ui/Disclosure";
 
 import CheckCircle from "@/assets/svg/check-circle.svg";
 import MinusOutline from "@/assets/svg/minus-outline.svg";
+
+import type { OptionResult } from "@/utils/sessionResults";
 
 import { STATUS_REASON } from "./statusReason";
 
@@ -33,6 +36,10 @@ interface OptionCardProps {
   result?: OptionResult;
   /** The visitor's realised P&L in the option; undefined where there is none to show. */
   pnl?: PnlFigures;
+  /** Flags shown in the title row before its end mark, such as a group's leader chip. */
+  aside?: ReactNode;
+  /** Figures shown in the open panel under the slider, such as a group's decision price. */
+  details?: ReactNode;
 }
 
 interface ResultLabel {
@@ -75,6 +82,8 @@ export function OptionCard({
   collateralDecimals = 18,
   result,
   pnl,
+  aside,
+  details,
 }: OptionCardProps) {
   const value = useEstimate(parentMarket, option.market);
   const setEstimate = useEstimateStore((state) => state.setEstimate);
@@ -99,56 +108,76 @@ export function OptionCard({
           label={result ? resultLabel(result) : null}
           pnl={pnl}
           isMuted={result?.kind === "not-selected"}
+          aside={aside}
         />
       }
     >
-      <div className="flex w-full flex-col gap-4">
-        {result?.kind === "invalid" && result.payouts ? (
-          <p className="type-caption text-fs-text-secondary">{result.payouts}</p>
-        ) : null}
-        {option.upperBound > option.lowerBound ? (
-          <EstimateSlider
-            scale={option}
-            marketEstimate={marketEstimate}
-            isMarketPending={isMarketPending}
-            value={value}
-            onCommit={(next) => setEstimate(parentMarket, option.market, next)}
-            onClear={() => clearEstimate(parentMarket, option.market)}
-            lockedReason={
-              LOCKED[status] ?? (isMarketUnavailable ? "Could not load the market. Reload in a moment." : undefined)
-            }
-            finalValue={result?.kind === "final" ? result : undefined}
-          />
-        ) : (
-          <p className="type-caption text-fs-text-secondary">{"This option's range could not be read."}</p>
-        )}
-        {position ? (
-          <PositionRow
-            scale={option}
-            position={position}
-            marketEstimate={marketEstimate}
-            decimals={collateralDecimals}
-            estimate={direction !== null && value !== undefined ? { value, direction } : undefined}
-          />
-        ) : null}
-        <Disclosure
-          className="w-full"
-          buttonClassName={clsx(
-            "rounded-none border-0 py-3 border-t border-t-(--fs-popup-line) bg-transparent px-0 md:px-0",
-            "hover:bg-transparent [&:hover>span]:text-fs-text-secondary",
+      {(isOpen) => (
+        <div className="flex w-full flex-col gap-4">
+          <PanelName name={option.name} isOpen={isOpen} />
+          {result?.kind === "invalid" && result.payouts ? (
+            <p className="type-caption text-fs-text-secondary">{result.payouts}</p>
+          ) : null}
+          {option.upperBound > option.lowerBound ? (
+            <EstimateSlider
+              scale={option}
+              marketEstimate={marketEstimate}
+              isMarketPending={isMarketPending}
+              value={value}
+              onCommit={(next) => setEstimate(parentMarket, option.market, next)}
+              onClear={() => clearEstimate(parentMarket, option.market)}
+              lockedReason={
+                LOCKED[status] ?? (isMarketUnavailable ? "Could not load the market. Reload in a moment." : undefined)
+              }
+              finalValue={result?.kind === "final" ? result : undefined}
+            />
+          ) : (
+            <p className="type-caption text-fs-text-secondary">{"This option's range could not be read."}</p>
           )}
-          bodyClassName="px-0 pt-2 pb-0 md:px-0 md:pt-2 md:pb-0"
-          glyph="chevron"
-          title={<span className="text-fs-text-primary fs-echo text-sm font-medium">Details</span>}
-        >
-          <div className="flex w-full min-w-0 flex-col gap-3">
-            <p className="type-caption text-fs-text-secondary text-pretty">{option.question}</p>
-            <DisplayBlocks blocks={option.blocks} />
-          </div>
-        </Disclosure>
-      </div>
+          {details}
+          {position ? (
+            <PositionRow
+              scale={option}
+              position={position}
+              marketEstimate={marketEstimate}
+              decimals={collateralDecimals}
+              estimate={direction !== null && value !== undefined ? { value, direction } : undefined}
+            />
+          ) : null}
+          <Disclosure
+            className="w-full"
+            buttonClassName={clsx(
+              "rounded-none border-0 py-3 border-t border-t-(--fs-popup-line) bg-transparent px-0 md:px-0",
+              "hover:bg-transparent [&:hover>span]:text-fs-text-secondary",
+            )}
+            bodyClassName="px-0 pt-2 pb-0 md:px-0 md:pt-2 md:pb-0"
+            glyph="chevron"
+            title={<span className="text-fs-text-primary fs-echo text-sm font-medium">Details</span>}
+          >
+            <div className="flex w-full min-w-0 flex-col gap-3">
+              <p className="type-caption text-fs-text-secondary text-pretty">{option.question}</p>
+              <DisplayBlocks blocks={option.blocks} />
+            </div>
+          </Disclosure>
+        </div>
+      )}
     </Disclosure>
   );
+}
+
+const CLOSE_TRANSITION_MS = 350;
+
+function PanelName({ name, isOpen }: { name: string; isOpen: boolean }) {
+  const [isMounted, setIsMounted] = useState(isOpen);
+  if (isOpen && !isMounted) setIsMounted(true);
+
+  useEffect(() => {
+    if (isOpen) return;
+    const timer = setTimeout(() => setIsMounted(false), CLOSE_TRANSITION_MS);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  return isMounted ? <p className="type-caption text-fs-text-primary font-semibold wrap-break-word">{name}</p> : null;
 }
 
 function TitleRow({
@@ -157,21 +186,22 @@ function TitleRow({
   label,
   pnl,
   isMuted,
+  aside,
 }: {
   option: SessionOption;
   isSet: boolean;
   label: ResultLabel | null;
   pnl: PnlFigures | undefined;
+  aside: ReactNode;
   /** A not-selected option: its name in the secondary text tone and its swatch faded, its P&L at full tone. */
   isMuted: boolean;
 }) {
   return (
-    // the name holds 10rem before the label or the P&L gives way, so on a narrow card they drop under it
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
       <div className="flex min-w-0 grow basis-40 flex-wrap items-center gap-x-3 gap-y-0.5">
         <h3
           className={clsx(
-            "flex min-w-0 items-center gap-2 text-left font-semibold wrap-break-word",
+            "flex max-w-max min-w-0 grow basis-24 items-center gap-2 text-left font-semibold",
             isMuted ? "text-fs-text-secondary" : "text-fs-text-primary",
           )}
         >
@@ -180,21 +210,26 @@ function TitleRow({
             style={{ backgroundColor: option.color }}
             aria-hidden
           />
-          <span className="min-w-0">{option.name}</span>
+          <span className="truncate" title={option.name}>
+            {option.name}
+          </span>
         </h3>
         {label ? <span className={clsx("text-sm", label.className)}>{label.text}</span> : null}
       </div>
-      {pnl !== undefined ? (
-        <PnlFlow cost={pnl.cost} payout={pnl.payout} />
-      ) : label ? null : isSet ? (
-        <CheckCircle
-          className="text-fs-tone-success-text size-4 shrink-0 [&_path]:fill-current"
-          role="img"
-          aria-label="Estimate set"
-        />
-      ) : (
-        <MinusOutline className="text-fs-popup-text-3 size-4 shrink-0 [&_path]:fill-current" aria-hidden />
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 empty:hidden">
+        {aside}
+        {pnl !== undefined ? (
+          <PnlFlow cost={pnl.cost} payout={pnl.payout} />
+        ) : label ? null : isSet ? (
+          <CheckCircle
+            className="text-fs-tone-success-text size-4 shrink-0 [&_path]:fill-current"
+            role="img"
+            aria-label="Estimate set"
+          />
+        ) : (
+          <MinusOutline className="text-fs-popup-text-3 size-4 shrink-0 [&_path]:fill-current" aria-hidden />
+        )}
+      </div>
     </div>
   );
 }

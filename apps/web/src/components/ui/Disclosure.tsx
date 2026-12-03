@@ -9,7 +9,7 @@ import { ChevronIcon } from "./ChevronIcon";
 
 interface DisclosureProps {
   title: ReactNode;
-  children: ReactNode;
+  children: ReactNode | ((open: boolean) => ReactNode);
   className?: string;
   buttonClassName?: string;
   bodyClassName?: string;
@@ -59,7 +59,7 @@ export function Disclosure({
             {...(open ? {} : INERT)}
             className={cn("p-4 md:p-8", bodyClassName)}
           >
-            {children}
+            {typeof children === "function" ? children(open) : children}
           </div>
         </div>
       </div>

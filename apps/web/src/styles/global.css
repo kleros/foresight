@@ -1153,6 +1153,30 @@ button.predict-cta.predict-cta[data-busy]:has(> .button-text) > .button-text {
     scroll-padding-bottom: calc(93px + env(safe-area-inset-bottom, 0px));
   }
 }
+@media (min-width: 768px) and (min-height: 560px) {
+  .group-predict-dock {
+    position: sticky;
+    bottom: 16px;
+    z-index: 10;
+  }
+  .group-predict-dock[data-stuck] .predict-dock-panel {
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
+  }
+  .dark .group-predict-dock[data-stuck] .predict-dock-panel {
+    box-shadow: 0 8px 32px rgb(0 0 0 / 0.5);
+  }
+  html:has(.group-predict-dock[data-stuck]) {
+    scroll-padding-bottom: 136px;
+  }
+  .group-predict-dock[data-leaving] {
+    animation: fsLiftOut var(--fs-dur-enter) var(--fs-ease-exit) both;
+  }
+}
+@media (min-width: 768px) and (min-height: 560px) and (prefers-reduced-motion: reduce) {
+  .group-predict-dock[data-leaving] {
+    animation: fsFadeOut var(--fs-dur-reduced-fade) linear both;
+  }
+}
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   .predict-dock[data-entering][data-stuck] {
     animation: fsFadeIn var(--fs-dur-reduced-fade) linear both;

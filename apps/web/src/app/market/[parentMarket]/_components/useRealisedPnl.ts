@@ -4,7 +4,6 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 
 import { fetchRealisedPnl } from "@/features/resolution/api/getRealisedPnl";
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import type { OptionRealisedPnl, RealisedPnl } from "@/features/resolution/utils/realisedPnl";
 
@@ -12,6 +11,8 @@ import { STALE_TIME } from "@/lib/query";
 import { publicClient } from "@/lib/web3/public-client";
 
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 import { realisedPnlKeyPrefix, WAITING_REREAD_MS } from "./useTradeWalletRedeem";
 

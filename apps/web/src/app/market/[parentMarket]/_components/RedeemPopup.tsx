@@ -6,7 +6,6 @@ import { Button } from "@kleros/ui-components-library";
 import clsx from "clsx";
 import { isAddressEqual, type Address } from "viem";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
 import { PnlFigure, PnlFlow, shownPnl, shownSdai } from "@/features/resolution/components/PnlFigure";
 import type { RedeemPart } from "@/features/resolution/redeem/plan";
@@ -21,6 +20,8 @@ import { StatusCallout } from "@/components/ui/StatusCallout";
 import type { PopupStatusLine } from "@/components/ui/StatusGlyph";
 import WithHelpTooltip from "@/components/ui/WithHelpTooltip";
 import EnsureChain from "@/components/wallet/EnsureChain";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 import {
   useRedeemFromTradeWallet,
@@ -104,7 +105,7 @@ const TRADE_BUSY: Record<TradeRedeemStage, string> = {
   confirming: "Confirming…",
 };
 
-interface RedeemOption {
+export interface RedeemOption {
   market: Address;
   outcomeIndex: number;
   name: string;
@@ -419,10 +420,10 @@ export function RedeemPopup({
 }
 
 /** A part's payout to the cent; dust under a cent is named rather than shown as 0.00. */
-const payoutText = (value: bigint) => (value > 0n && value < CENT ? "less than 0.01 sDAI" : shownSdai(value));
+export const payoutText = (value: bigint) => (value > 0n && value < CENT ? "less than 0.01 sDAI" : shownSdai(value));
 
 /** A part's row name, with the help its tooltip gives where the name alone does not say what it is. */
-const partName = (
+export const partName = (
   market: Address,
   parentMarket: Address,
   options: RedeemOption[],
@@ -470,7 +471,7 @@ function TradeRedeemed({ leg }: { leg: NonNullable<Receipt["trade"]> }) {
 }
 
 /** One wallet's redeemable parts, each with its payout and, for the trade wallet, its option's P&L, then its waiting options. */
-function WalletParts({
+export function WalletParts({
   label,
   parts,
   waiting,

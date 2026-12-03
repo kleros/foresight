@@ -32,11 +32,6 @@ function luminanceRatio(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** WCAG contrast between two `#rrggbb` colours. */
-export function contrastRatio(a: string, b: string): number {
-  return luminanceRatio(hexLuminance(a), hexLuminance(b));
-}
-
 export function isLegibleBranchColor(color: string): boolean {
   if (!HEX_RE.test(color)) return false;
   const lit = hexLuminance(color);
@@ -46,11 +41,12 @@ export function isLegibleBranchColor(color: string): boolean {
   );
 }
 
-/** White for text on a colour where white reaches AA (4.5:1), otherwise whichever of black and white reads better. */
+/** Black text on a colour whose BT.601 luma is above 0.6, white on any other. */
 export function getReadableTextColor(bgColor: string) {
   if (!HEX_RE.test(bgColor)) return "#FFFFFF";
-  const white = contrastRatio(bgColor, "#ffffff");
-  return white >= 4.5 || white >= contrastRatio(bgColor, "#000000") ? "#FFFFFF" : "#000000";
+  const [r = 0, g = 0, b = 0] = [0, 2, 4].map((i) => parseInt(bgColor.slice(1 + i, 3 + i), 16));
+  const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luma > 0.6 ? "#000000" : "#FFFFFF";
 }
 
 function hslToRgb(hue: number, saturation: number, lightness: number): number[] {

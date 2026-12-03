@@ -2,7 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import { createChart, type ISeriesApi, LineSeries, LineStyle, type UTCTimestamp } from "lightweight-charts";
+import {
+  type AutoscaleInfo,
+  createChart,
+  type ISeriesApi,
+  LineSeries,
+  LineStyle,
+  type UTCTimestamp,
+} from "lightweight-charts";
 import { useTheme } from "next-themes";
 
 import { cn } from "@/utils/cn";
@@ -10,7 +17,7 @@ import { formatEstimate } from "@/utils/formatEstimate";
 
 import type { SessionChartData } from "../types";
 import { SessionChartLegend } from "./SessionChartLegend";
-import { shortenName, withAlpha } from "../utils/chartDisplay";
+import { rightOffsetFor, shortenName, widenRange, withAlpha } from "../utils/chartDisplay";
 import { buildChartSeries, chartEndTime } from "../utils/chartSeries";
 
 interface ISessionChart {
@@ -25,13 +32,13 @@ interface ISessionChart {
 export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime, noun }) => {
   const { theme } = useTheme();
 
-  const keys = useMemo(() => data.map(({ option }) => option.market), [data]);
+  const markets = data.map(({ option }) => option.market).join(",");
 
-  const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set(keys));
+  const [visibleKeys, setVisibleKeys] = useState<Set<string>>(() => marketSet(markets));
 
   React.useEffect(() => {
-    setVisibleKeys(new Set(keys));
-  }, [keys]);
+    setVisibleKeys(marketSet(markets));
+  }, [markets]);
 
   const handleToggle = (key: string) => {
     setVisibleKeys((prev) => {
@@ -139,7 +146,7 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
       timeScale: {
         borderVisible: false,
         timeVisible: true,
-        rightOffset: 25,
+        rightOffset: rightOffsetFor(series[0]?.points.length ?? 0),
       },
       grid: {
         vertLines: {
@@ -152,8 +159,6 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
         },
       },
     });
-    chart.timeScale().fitContent();
-
     seriesRefMap.current = {};
     seriesColorsRef.current = {};
     seriesTitlesRef.current = {};
@@ -174,6 +179,10 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
         lineWidth: 2,
         lastValueVisible: false,
         priceLineVisible: false,
+        autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+          const info = original();
+          return info?.priceRange ? { ...info, priceRange: widenRange(info.priceRange, option) } : info;
+        },
       });
       lineSeries.setData(points.map(({ timestamp, value }) => ({ time: timestamp as UTCTimestamp, value })));
       lineSeries.setSeriesOrder(orderIndex);
@@ -184,6 +193,7 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
     });
 
     applySeriesHighlight(hoveredKeyRef.current);
+    chart.timeScale().fitContent();
 
     window.addEventListener("resize", handleResize);
 
@@ -207,7 +217,7 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
         <div
           className={cn(
             "bg-klerosUIComponentsWhiteBackground rounded-base flex min-h-0 flex-col",
-            "overflow-hidden p-2 max-md:h-32 md:h-full md:w-44 md:shrink-0",
+            "overflow-hidden p-2 max-md:h-56 md:h-full md:w-44 md:shrink-0",
           )}
         >
           <SessionChartLegend
@@ -223,3 +233,5 @@ export const SessionChart: React.FC<ISessionChart> = ({ data, startTime, endTime
     </div>
   );
 };
+
+const marketSet = (markets: string): Set<string> => new Set(markets ? markets.split(",") : []);

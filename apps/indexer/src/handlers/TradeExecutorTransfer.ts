@@ -1,5 +1,6 @@
 import { indexer } from "envio";
 
+import { joinGroupPrediction } from "../utils/groupPrediction";
 import { positionId, predictionId, transferId } from "../utils/ids";
 import { creditMove } from "../utils/ledger";
 import { CONDITIONAL_ROUTER } from "../utils/routers";
@@ -33,6 +34,7 @@ const blankPrediction = (
   upPriceBefore: undefined,
   upPriceAfter: undefined,
   impliedPrediction: undefined,
+  groupPrediction_id: undefined,
 });
 
 indexer.onEvent(
@@ -84,8 +86,9 @@ indexer.onEvent(
 
         // the conditional router only redeems, so its pulls are not a prediction
         if (market !== undefined && side.counterparty !== CONDITIONAL_ROUTER) {
-          const [previous, legs, pools, down, up, underlying] = await Promise.all([
+          const [previous, session, legs, pools, down, up, underlying] = await Promise.all([
             context.Prediction.get(predictionId(hash, side.executor, market.id)),
+            context.Session.get(market.session_id),
             context.Transfer.getWhere({ transactionHash: { _eq: hash }, token: { _eq: market.underlyingToken } }),
             context.Pool.getWhere({ childMarket_id: { _eq: market.id } }),
             ...[market.downToken, market.upToken, market.underlyingToken].map((held) =>
@@ -97,7 +100,19 @@ indexer.onEvent(
             .filter((row) => row.executor_id === side.executor)
             .reduce((sum, row) => sum + row.amount, 0n);
 
-          return { ...side, kind: "outcome" as const, moved, market, previous, leg, pools, down, up, underlying };
+          return {
+            ...side,
+            kind: "outcome" as const,
+            moved,
+            market,
+            previous,
+            group: session?.group_id,
+            leg,
+            pools,
+            down,
+            up,
+            underlying,
+          };
         }
 
         const [legs, predictions] = await Promise.all([
@@ -155,8 +170,19 @@ indexer.onEvent(
       });
 
       if (loaded.kind === "outcome") {
-        const { market, previous, leg, pools, down, up, underlying } = loaded;
-        const base = previous ?? blankPrediction(event, executor, market.id);
+        const { market, previous, group, leg, pools, down, up, underlying } = loaded;
+        const base = previous ?? {
+          ...blankPrediction(event, executor, market.id),
+          groupPrediction_id:
+            group === undefined
+              ? undefined
+              : await joinGroupPrediction(context, group, executor, {
+                  hash,
+                  blockNumber: BigInt(event.block.number),
+                  timestamp: BigInt(event.block.timestamp),
+                  session: market.session_id,
+                }),
+        };
         const spot = (outcomeIndex: number) =>
           pools.find((pool) => pool.outcomeIndex === outcomeIndex)?.underlyingPerOutcome;
         const [downSpot, upSpot] = [spot(0), spot(1)];

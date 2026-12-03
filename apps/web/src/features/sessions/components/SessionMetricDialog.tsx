@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import clsx from "clsx";
 
@@ -71,31 +71,21 @@ function PoolLine({
 }
 
 /**
- * One stat broken down: the total on top, then a block per option with a line per UP and DOWN pool.
  * Non-modal, so the page stays in the accessibility tree; Escape, the close button or a press outside closes it.
  */
-export function SessionMetricDialog({
-  kind,
+export function MetricPopup({
+  title,
   onClose,
   opener,
-  metrics,
-  symbol,
-  decimals,
-  usdPrice,
+  children,
 }: {
-  kind: MetricKind;
+  title: string;
   onClose: () => void;
   /** The stat that opened it, read at each use as its button remounts while its figures reload. */
   opener: RefObject<HTMLElement>;
-  metrics: SessionMetrics;
-  symbol: string | null;
-  /** The collateral's, which the outcome and underlying tokens share. */
-  decimals: number;
-  /** USD per unit of collateral; only an sDAI session has one. */
-  usdPrice: number | undefined;
+  children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const total = metrics[kind];
 
   useEffect(() => {
     ref.current?.focus();
@@ -127,59 +117,79 @@ export function SessionMetricDialog({
   }, [close, onClose, opener]);
 
   return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label={METRIC_TITLES[kind]}
-      tabIndex={-1}
-      className={clsx(POPUP_FRAME, "z-40 outline-none")}
-    >
+    <div ref={ref} role="dialog" aria-label={title} tabIndex={-1} className={clsx(POPUP_FRAME, "z-40 outline-none")}>
       <div className="landscape-phone:overflow-y-auto relative flex min-h-0 w-full flex-col">
         <div className="bg-fs-surface landscape-phone:sticky landscape-phone:top-0 landscape-phone:z-20 mb-2 flex h-8 shrink-0 items-center justify-between">
-          <h2 className="text-fs-popup-text text-lg font-semibold tracking-[-0.01em]">{METRIC_TITLES[kind]}</h2>
+          <h2 className="text-fs-popup-text text-lg font-semibold tracking-[-0.01em]">{title}</h2>
           <PopupCloseButton isDisabled={false} onPress={close} />
         </div>
-
-        <div className="flex flex-col gap-0.5 pb-3">
-          <p className="text-fs-popup-text text-2xl font-semibold tabular-nums">{approxCollateral(total, symbol)}</p>
-          {usdPrice !== undefined && total !== null ? (
-            <p className="text-fs-popup-text-2 text-sm tabular-nums">≈ ${formatEstimate(total * usdPrice, null)}</p>
-          ) : null}
-          <p className="text-fs-popup-text-2 text-xs leading-4 text-pretty">{HINTS[kind]}</p>
-        </div>
-
-        <ScrollFade
-          className="landscape-phone:min-h-0 landscape-phone:flex-none w-full"
-          cue="More below"
-          cueTone="border-(--fs-popup-line) text-fs-popup-text-2"
-          minOverflow={1}
-          fadeSize={40}
-        >
-          <div className="flex flex-col gap-2 pb-4">
-            {metrics.options.map((option) => (
-              <section key={option.market} className="rounded-fs-panel bg-fs-popup-panel px-4 py-1">
-                <div className="flex justify-between gap-3 py-2.5 text-sm font-semibold">
-                  <span className="text-fs-popup-text min-w-0 wrap-anywhere">{option.name}</span>{" "}
-                  <span className="text-fs-popup-text shrink-0 tabular-nums">
-                    {approxCollateral(option[kind], symbol)}
-                  </span>{" "}
-                </div>
-                {option.pools.length > 0 ? (
-                  <ul className="divide-y divide-(--fs-popup-line) border-t border-(--fs-popup-line) text-[13px] leading-[18px] tabular-nums">
-                    {option.pools.map((pool) => (
-                      <PoolLine key={pool.side} kind={kind} pool={pool} symbol={symbol} decimals={decimals} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-fs-popup-text-2 border-t border-(--fs-popup-line) py-2 text-[13px]">
-                    No pool yet.
-                  </p>
-                )}
-              </section>
-            ))}
-          </div>
-        </ScrollFade>
+        {children}
       </div>
     </div>
+  );
+}
+
+/** One stat broken down: the total on top, then a block per option with a line per UP and DOWN pool. */
+export function SessionMetricDialog({
+  kind,
+  onClose,
+  opener,
+  metrics,
+  symbol,
+  decimals,
+  usdPrice,
+}: {
+  kind: MetricKind;
+  onClose: () => void;
+  opener: RefObject<HTMLElement>;
+  metrics: SessionMetrics;
+  symbol: string | null;
+  /** The collateral's, which the outcome and underlying tokens share. */
+  decimals: number;
+  /** USD per unit of collateral; only an sDAI session has one. */
+  usdPrice: number | undefined;
+}) {
+  const total = metrics[kind];
+
+  return (
+    <MetricPopup title={METRIC_TITLES[kind]} onClose={onClose} opener={opener}>
+      <div className="flex flex-col gap-0.5 pb-3">
+        <p className="text-fs-popup-text text-2xl font-semibold tabular-nums">{approxCollateral(total, symbol)}</p>
+        {usdPrice !== undefined && total !== null ? (
+          <p className="text-fs-popup-text-2 text-sm tabular-nums">≈ ${formatEstimate(total * usdPrice, null)}</p>
+        ) : null}
+        <p className="text-fs-popup-text-2 text-xs leading-4 text-pretty">{HINTS[kind]}</p>
+      </div>
+
+      <ScrollFade
+        className="landscape-phone:min-h-0 landscape-phone:flex-none w-full"
+        cue="More below"
+        cueTone="border-(--fs-popup-line) text-fs-popup-text-2"
+        minOverflow={1}
+        fadeSize={40}
+      >
+        <div className="flex flex-col gap-2 pb-4">
+          {metrics.options.map((option) => (
+            <section key={option.market} className="rounded-fs-panel bg-fs-popup-panel px-4 py-1">
+              <div className="flex justify-between gap-3 py-2.5 text-sm font-semibold">
+                <span className="text-fs-popup-text min-w-0 wrap-anywhere">{option.name}</span>{" "}
+                <span className="text-fs-popup-text shrink-0 tabular-nums">
+                  {approxCollateral(option[kind], symbol)}
+                </span>{" "}
+              </div>
+              {option.pools.length > 0 ? (
+                <ul className="divide-y divide-(--fs-popup-line) border-t border-(--fs-popup-line) text-[13px] leading-[18px] tabular-nums">
+                  {option.pools.map((pool) => (
+                    <PoolLine key={pool.side} kind={kind} pool={pool} symbol={symbol} decimals={decimals} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-fs-popup-text-2 border-t border-(--fs-popup-line) py-2 text-[13px]">No pool yet.</p>
+              )}
+            </section>
+          ))}
+        </div>
+      </ScrollFade>
+    </MetricPopup>
   );
 }

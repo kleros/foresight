@@ -40,7 +40,7 @@ function OperationLine({ operation }: { operation: TradeOperation }) {
   );
 }
 
-function OptionBlock({ option, scale }: { option: TradeOptionDetail; scale: SessionOption | undefined }) {
+export function OptionBlock({ option, scale }: { option: TradeOptionDetail; scale: SessionOption | undefined }) {
   const before = scale ? estimateAt(option, scale, "before") : null;
   const after = scale ? estimateAt(option, scale, "after") : null;
   const estimate = (value: number | null) => (value === null ? "-" : formatEstimate(value, scale?.unit ?? null));

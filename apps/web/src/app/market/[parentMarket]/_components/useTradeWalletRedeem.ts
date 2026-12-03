@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 
+import type { FlowTx } from "@foresight/tx-orchestrator";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { sendTransaction } from "@wagmi/core";
 import { isAddressEqual, type Address } from "viem";
 import { useAccount } from "wagmi";
 
-import type { ParentResolution } from "@/features/resolution/api/getSessionResolution";
 import { fetchTradeWalletRedeem, readTradeWalletRedeem } from "@/features/resolution/api/getTradeWalletRedeem";
 import { readTradeWalletRedeemToOwner } from "@/features/resolution/api/getTradeWalletRedeemToOwner";
 import type { SessionKey } from "@/features/resolution/api/useSessionResolution";
@@ -29,6 +29,8 @@ import { publicClient } from "@/lib/web3/public-client";
 
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
 import { tradeExecutorAbi, tradeExecutorFactoryAddress } from "@/config/contracts";
+
+import type { ParentResolution } from "@/types/sessionResolution";
 
 /** What the trade wallet can redeem changed after it was shown (oracle R6), so nothing is sent. */
 export class RedeemPlanChangedError extends Error {
@@ -162,6 +164,35 @@ async function toOwner({ shown, owner, session }: RedeemRunArgs, payTo: Address,
 /** Where the trade wallet's send is: reading the plan again, waiting on the wallet, or waiting on the chain. */
 export type TradeRedeemStage = "checking" | "signing" | "confirming";
 
+/**
+ * Sends a checked trade wallet batch from `owner` and resolves on a successful receipt; `onStage` hears "signing" as
+ * the wallet is asked and "confirming" once it returned a hash.
+ */
+export async function sendRedeemBatch(
+  tx: FlowTx,
+  owner: Address,
+  { toasts, onStage }: { toasts: boolean; onStage: (stage: TradeRedeemStage) => void },
+) {
+  const config = await loadWagmiConfig();
+  onStage("signing");
+  return wrapWithToast(
+    config,
+    // wagmi refuses to send when the connected account or chain differs from these
+    async () => {
+      const hash = await sendTransaction(config, {
+        account: owner,
+        chainId: DEFAULT_CHAIN_ID,
+        to: tx.to,
+        data: tx.data,
+      });
+      onStage("confirming");
+      return hash;
+    },
+    FEE_ONLY_OUT_OF_FUNDS_COPY,
+    { silent: !toasts },
+  );
+}
+
 /** Why the trade wallet's send stopped, in the popup's status words, from the stage it stopped at. */
 export function tradeRedeemFailure(error: unknown, stage: TradeRedeemStage | undefined): PopupStatusLine {
   if (error instanceof RedeemPlanChangedError) return { text: error.message, tone: "warning" };
@@ -185,24 +216,7 @@ export function useRedeemFromTradeWallet({ toasts = true }: { toasts?: boolean }
       const { owner } = args;
       setStage("checking");
       const tx = args.payTo ? await toOwner(args, args.payTo, toasts) : await intoTradeWallet(args, toasts);
-      const config = await loadWagmiConfig();
-      setStage("signing");
-      return wrapWithToast(
-        config,
-        // wagmi refuses to send when the connected account or chain differs from these
-        async () => {
-          const hash = await sendTransaction(config, {
-            account: owner,
-            chainId: DEFAULT_CHAIN_ID,
-            to: tx.to,
-            data: tx.data,
-          });
-          setStage("confirming");
-          return hash;
-        },
-        FEE_ONLY_OUT_OF_FUNDS_COPY,
-        { silent: !toasts },
-      );
+      return sendRedeemBatch(tx, owner, { toasts, onStage: setStage });
     },
     // wrapWithToast reports everything from the send on
     onError: (error) => {

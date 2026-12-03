@@ -70,6 +70,7 @@ describe("SessionChart", () => {
 
     const line = drawn.at(-1)!;
     expect(line.at(-1)).toEqual({ time: LAST_SWAP, value: estimate(0.56126) });
-    expect(line).toContainEqual({ time: 1790600000, value: 94.4 });
+    const after = line.find(({ time }) => time >= 1790600000);
+    expect(after).toEqual({ time: expect.any(Number), value: 94.4 });
   });
 });
