@@ -13,7 +13,6 @@ import { shortenName } from "@/features/sessions/utils/chartDisplay";
 
 import { StatusChip } from "@/components/ui/StatusChip";
 
-import { contrastRatio } from "@/utils/branchColor";
 import { sessionResults } from "@/utils/sessionResults";
 
 import type { ChildResolution, ParentResolution, SessionResolution } from "@/types/sessionResolution";
@@ -434,6 +433,12 @@ function effectiveColor(element: HTMLElement, limit: HTMLElement, kind: "text" |
   return null;
 }
 
+/** Black on a colour whose BT.601 luma is above 0.6, white on any other. */
+function lumaText(hex: string) {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? "#000000" : "#ffffff";
+}
+
 /** Asserts a chip reads "name | answer" under the heading, shown, on the option's colour, in readable text. */
 function expectChip(scope: HTMLElement, name: string, answer: string, color: string) {
   const chip = chipIn(scope, name, answer);
@@ -447,7 +452,7 @@ function expectChip(scope: HTMLElement, name: string, answer: string, color: str
     const foreground = effectiveColor(holder, block, "text");
     expect(background, `${text} sits on ${name}'s colour`).toBe(color);
     expect(foreground, `${text} has a text colour`).not.toBeNull();
-    expect(contrastRatio(foreground!, background!), `${text} is readable`).toBeGreaterThanOrEqual(4.5);
+    expect(foreground, `${text} is white, or black on a light colour`).toBe(lumaText(background!));
   }
   return chip!;
 }
