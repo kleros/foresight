@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 
+import { CheckedImage } from "@/components/ui/CheckedImage";
 import { StatusChip } from "@/components/ui/StatusChip";
 
 import ArrowIcon from "@/assets/svg/arrow-right.svg";
@@ -11,6 +14,8 @@ import { shortenAddress } from "@/utils/address";
 import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 
 import { paths } from "@/config/paths";
+
+import { useSessionImage } from "@/hooks/useSessionImage";
 
 import type { GroupCardMember, SessionStatus, SessionSummary } from "../types";
 import { SessionStat } from "./SessionStat";
@@ -40,11 +45,21 @@ export function SessionCard({ session }: { session: SessionSummary }) {
   const chip = statusChip[cardStatus(session, now)];
   const winners = resolved && session.winningOptionNames?.length ? session.winningOptionNames.join(", ") : null;
   const { invalid } = session;
+  const hero = useSessionImage(session.heroUri);
+  const noIcon = session.group ? (
+    <span />
+  ) : (
+    <span className="type-caption text-fs-text-secondary tabular-nums">{shortenAddress(session.deployer)}</span>
+  );
 
   return (
     <Link className="fs-session-card" href={session.href ?? paths.market.getHref(session.parentMarket)}>
       <div className="fs-session-card__inner border-gradient-purple-blue">
-        <div className="fs-session-card__banner" style={bannerStyle(session.heroUri)}>
+        <div
+          ref={hero.ref}
+          className="fs-session-card__banner"
+          style={bannerStyle(hero.status === "ready" ? hero.src : null)}
+        >
           <span className="fs-session-card__status">
             <StatusChip tone={chip.tone} label={chip.label} />
           </span>
@@ -97,14 +112,14 @@ export function SessionCard({ session }: { session: SessionSummary }) {
 
           <div className="relative z-10 flex shrink-0 items-center justify-between p-6">
             {session.iconUri ? (
-              // eslint-disable-next-line @next/next/no-img-element -- the gateway is env-configured, so no static remotePattern can cover it
-              <img className="size-10 rounded-sm object-cover" src={session.iconUri} alt="" />
-            ) : session.group ? (
-              <span />
+              <CheckedImage
+                className="size-10 rounded-sm object-cover"
+                uri={session.iconUri}
+                alt=""
+                fallback={noIcon}
+              />
             ) : (
-              <span className="type-caption text-fs-text-secondary tabular-nums">
-                {shortenAddress(session.deployer)}
-              </span>
+              noIcon
             )}
             <div className="flex items-center gap-2">
               <span className="text-fs-accent text-sm">View</span>

@@ -4,6 +4,8 @@ import type { DisplayBlock } from "@foresight/session-metadata";
 
 import { Markdown } from "@/components/ui/Markdown";
 
+import { useSessionImage } from "@/hooks/useSessionImage";
+
 /** The creator's extra content: markdown passages and captioned images. */
 export function DisplayBlocks({ blocks }: { blocks: DisplayBlock[] }) {
   if (blocks.length === 0) return null;
@@ -25,19 +27,21 @@ export function DisplayBlocks({ blocks }: { blocks: DisplayBlock[] }) {
 
 /** A captioned image; one that fails to load goes with its caption rather than leaving the caption alone. */
 function FigureBlock({ url, label }: { url: string; label: string }) {
+  const image = useSessionImage(url);
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (failed || image.status === "failed") return null;
   return (
-    <figure className="flex flex-col gap-1.5">
+    <figure ref={image.ref} className="flex flex-col gap-1.5">
       {/* The caption below carries the label, so the image stays silent to a screen reader. */}
-      {/* eslint-disable-next-line @next/next/no-img-element -- the gateway is env-configured, so no static remotePattern can cover it */}
-      <img
-        className="rounded-fs max-h-80 max-w-full self-start object-contain"
-        src={url}
-        alt=""
-        loading="lazy"
-        onError={() => setFailed(true)}
-      />
+      {image.status === "ready" ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a checked gateway URL or blob: copy, which next/image cannot load
+        <img
+          className="rounded-fs max-h-80 max-w-full self-start object-contain"
+          src={image.src}
+          alt=""
+          onError={() => setFailed(true)}
+        />
+      ) : null}
       <figcaption className="type-caption text-fs-text-secondary">{label}</figcaption>
     </figure>
   );

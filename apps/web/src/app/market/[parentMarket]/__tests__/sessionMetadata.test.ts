@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The page component is never rendered here; its wallet tree only slows the import.
 vi.mock("../_components/MarketPage", () => ({ MarketPage: () => null }));
+// The gateway comes from the env stubbed below, not the test setup's config mock.
+vi.unmock("@/config/ipfs");
 
 // config/env parses at module load, so the module is imported after these are stubbed.
 const ENV = {
