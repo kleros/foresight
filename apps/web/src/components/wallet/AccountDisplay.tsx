@@ -1,18 +1,19 @@
 "use client";
 
-import Image from "next/image";
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 import clsx from "clsx";
 import Identicon from "react-jdenticon";
 import { useToggle } from "react-use";
 import { isAddress, type Address } from "viem";
 import { normalize } from "viem/ens";
-import { useAccount, useEnsAvatar, useEnsName } from "wagmi";
+import { useAccount, useEnsName } from "wagmi";
 
 import { shortenAddress } from "@/utils/address";
 
 import { ENS_CHAIN_ID } from "@/config/chains";
+
+import { useCheckedImage } from "@/hooks/useCheckedImage";
 
 import AccountDetails from "./AccountDetails";
 
@@ -21,26 +22,45 @@ interface IIdenticonOrAvatar {
   address?: Address;
 }
 
+const ensAvatarUrl = (name: string) => {
+  try {
+    return `https://metadata.ens.domains/mainnet/avatar/${encodeURIComponent(normalize(name))}`;
+  } catch {
+    return null;
+  }
+};
+
 export const IdenticonOrAvatar: React.FC<IIdenticonOrAvatar> = ({ size = 16, address: propAddress }) => {
   const { address: defaultAddress } = useAccount();
   const address = propAddress ?? defaultAddress;
 
   const { data: name } = useEnsName({ address, chainId: ENS_CHAIN_ID });
-  const { data: avatar } = useEnsAvatar({ name: normalize(name ?? ""), chainId: ENS_CHAIN_ID });
+  const avatar = useCheckedImage(name ? ensAvatarUrl(name) : null);
 
-  return avatar ? (
-    <Image
-      className="items-center rounded-full object-cover"
-      src={avatar}
-      alt="avatar"
-      width={size}
-      height={size}
-      unoptimized
-    />
-  ) : (
-    <div className="items-center" style={{ width: `${size}px`, height: `${size}px` }}>
-      <Identicon size={size} value={address} />
-    </div>
+  // Bytes that pass the header check can still fail to decode; show the identicon then.
+  const [broken, setBroken] = useState(false);
+  const avatarSrc = avatar.status === "ready" ? avatar.src : null;
+  useEffect(() => setBroken(false), [avatarSrc]);
+
+  return (
+    <span ref={avatar.ref} className="inline-flex shrink-0">
+      {avatarSrc && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a checked blob: copy, which next/image cannot load
+        <img
+          className="items-center rounded-full object-cover"
+          src={avatarSrc}
+          alt="avatar"
+          width={size}
+          height={size}
+          style={{ width: `${size}px`, height: `${size}px` }}
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <div className="items-center" style={{ width: `${size}px`, height: `${size}px` }}>
+          <Identicon size={size} value={address} />
+        </div>
+      )}
+    </span>
   );
 };
 

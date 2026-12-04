@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { parseEther, parseUnits } from "viem";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { GroupOf } from "@/features/sessions/api/getSessionGroup";
 import type { PoolBalances, SessionStats, SessionStatus } from "@/features/sessions/types";
@@ -16,6 +16,8 @@ import { paths } from "@/config/paths";
 import { addresses, GATEWAY } from "@/testing/fixtures";
 
 import { SessionHeader } from "../SessionHeader";
+
+vi.mock("@/hooks/useCheckedImage", () => import("@/testing/checkedImage"));
 
 function row(overrides: Partial<SessionDetailRow> = {}): SessionDetailRow {
   return { ...sessionDetailColumns, children: [sessionChildRow()], ...overrides };
@@ -114,6 +116,18 @@ describe("SessionHeader", () => {
     expect(container.querySelector('[role="presentation"]')).toHaveStyle({
       backgroundImage: expect.stringContaining("linear-gradient"),
     });
+  });
+
+  it("keeps the gradient and no icon when the image check refuses both", () => {
+    const { container } = renderHeader({
+      overrides: { heroImage: "ipfs://unchecked-hero", icon: "ipfs://unchecked-icon" },
+    });
+
+    expect(container.querySelector('[role="presentation"]')).toHaveStyle({
+      backgroundImage: expect.stringContaining("linear-gradient"),
+    });
+    expect(screen.queryByTestId("hero-probe")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
   });
 
   it("drops the session icon when it fails to load", () => {

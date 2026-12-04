@@ -30,6 +30,8 @@ import { formatUtcInstant, timeLeftUntil } from "@/utils/date";
 import { formatEstimate } from "@/utils/formatEstimate";
 import type { SessionResults } from "@/utils/sessionResults";
 
+import { useSessionImage } from "@/hooks/useSessionImage";
+
 import { splitDescriptions } from "./descriptions";
 import type { GroupTotals, MarketPart, TotalsPart } from "./memberFigures";
 
@@ -66,6 +68,7 @@ export function GroupHeader({
   };
   const closeMetric = useCallback(() => setOpenMetric(null), []);
   const heroUri = members.find((member) => member.heroUri)?.heroUri ?? null;
+  const hero = useSessionImage(heroUri);
   const closes = members.flatMap((member) => (member.closesAt ? [member.closesAt.getTime()] : []));
   const closesAt = closes.length > 0 ? new Date(Math.max(...closes)) : null;
   const allRead = members.length === memberCount;
@@ -137,12 +140,13 @@ export function GroupHeader({
       <div className="border-gradient-purple-blue bg-fs-surface relative">
         {/* without a hero image the gradient is a band along the card's top, not a 180px empty block */}
         <div
+          ref={hero.ref}
           data-testid="group-banner"
           className={clsx(
             "mx-px mt-px rounded-t-[11px] bg-cover bg-center",
-            heroUri ? "border-fs-border h-45 border-b" : "h-2",
+            heroUri && hero.status !== "failed" ? "border-fs-border h-45 border-b" : "h-2",
           )}
-          style={bannerStyle(heroUri)}
+          style={bannerStyle(hero.status === "ready" ? hero.src : null)}
           role="presentation"
         />
         <div className="flex flex-col gap-2.5 px-4 pt-7 pb-5 md:px-6">

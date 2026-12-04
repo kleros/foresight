@@ -2,23 +2,46 @@ import clsx from "clsx";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 
+import { openExternalUrl } from "@/utils/externalLink";
+import { toGatewayUrl } from "@/utils/imageGuard";
 import { unescapeNewlines } from "@/utils/markdown";
 
-const urlTransform = (url: string): string => {
+import { MarkdownImage } from "./MarkdownImage";
+
+/** Image sources pass through raw: MarkdownImage only ever renders what the image check returns. */
+const urlTransform = (url: string, key: string): string => {
+  if (key === "src") return url;
+  const gateway = toGatewayUrl(url);
+  if (gateway) return gateway;
   const safe = defaultUrlTransform(url);
   return /^(https:|mailto:)/i.test(safe) ? safe : "";
 };
 
+const LINK = "text-fs-accent underline";
+
 const components: Components = {
-  a: ({ href, children }) =>
-    href ? (
-      <a href={href} target="_blank" rel="noopener noreferrer" className="text-fs-accent underline">
+  a: ({ href, children }) => {
+    if (!href) return <span>{children}</span>;
+    const link = toGatewayUrl(href) ?? (/^mailto:/i.test(href) ? href : null);
+    if (link) {
+      return (
+        <a href={link} target="_blank" rel="noopener noreferrer" className={LINK}>
+          {children}
+        </a>
+      );
+    }
+    return (
+      <button
+        type="button"
+        title={href}
+        onClick={() => openExternalUrl(href)}
+        className={clsx(LINK, "cursor-pointer focus-visible:outline-fs-accent focus-visible:outline-2")}
+      >
         {children}
-      </a>
-    ) : (
-      <span>{children}</span>
-    ),
-  img: ({ alt }) => (alt ? <span className="text-fs-text-secondary italic">{alt}</span> : null),
+      </button>
+    );
+  },
+  img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />,
 };
 
 const PROSE = [
