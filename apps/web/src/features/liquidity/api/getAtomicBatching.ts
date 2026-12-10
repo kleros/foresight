@@ -11,6 +11,8 @@ import { DEFAULT_CHAIN_ID } from "@/config/chains";
 
 import { liquidityKeyPrefix } from "./getLiquidityPools";
 
+export const ATOMIC_BATCHING_REREAD_MS = 2_000;
+
 const wagmiConfig = () => import("@/lib/web3/wagmi").then((module) => module.wagmiConfig);
 
 /** Whether `account`'s connected wallet batches atomically on the app's chain; read only while `enabled`. */
@@ -37,5 +39,6 @@ export function useAtomicBatching(account: Address | undefined, enabled: boolean
               DEFAULT_CHAIN_ID,
             )
         : skipToken,
+    refetchInterval: (query) => (query.state.status === "error" ? ATOMIC_BATCHING_REREAD_MS : false),
   });
 }

@@ -10,6 +10,7 @@ import { WagmiProvider } from "wagmi";
 
 import { STALE_TIME } from "@/lib/query";
 
+import { ATOMIC_BATCHING_REREAD_MS } from "../../api/getAtomicBatching";
 import { branch, owner, session, userSqrtPrice } from "../../flow/__tests__/support/session";
 import { planSeed } from "../../flow/plan";
 import { TRADE_WALLET_SUGGESTED_ABOVE_SIGNATURES } from "../../oracle/tolerances";
@@ -255,6 +256,24 @@ describe("useLiquiditySeed reading the wallet's atomic batching for a seed that 
       await waitFor(() => expect(second.current.tradeWalletNote).toBeUndefined());
       expect(recovering.asked.capabilities).toBe(2);
     },
+  );
+
+  it(
+    "drops the note once a wallet that failed to answer answers that it batches, while the popup stays open",
+    async () => {
+      const recovering = provider(gnosis.id, { code: 4100 });
+      walletsOf({ id: "test", wallet: recovering.wallet });
+      await connectWith(0);
+      const seed = seedFor(pools);
+      await waitFor(() => expect(seed.current.tradeWalletNote).toBe("signs one by one"));
+
+      recovering.now.answer = BATCHING;
+
+      await waitFor(() => expect(seed.current.tradeWalletNote).toBeUndefined(), {
+        timeout: ATOMIC_BATCHING_REREAD_MS * 2,
+      });
+    },
+    ATOMIC_BATCHING_REREAD_MS * 3,
   );
 
   it("reads a wallet connected on another chain, whose answer names the app's chain", async () => {
