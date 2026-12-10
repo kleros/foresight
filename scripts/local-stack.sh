@@ -121,8 +121,15 @@ copy_env_files_from_main_checkout() {
 }
 
 require_fork_rpc_env() {
+  local file url="${GNOSIS_RPC_URL:-}"
+  for file in "$ROOT"/packages/contracts/.env.local "$ROOT"/packages/contracts/.env; do
+    [[ -n "$url" || ! -f "$file" ]] ||
+      url="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?GNOSIS_RPC_URL[[:space:]]*=[[:space:]]*[\"']?([^\"'#[:space:]]*).*/\2/p" "$file" | tail -n 1)"
+  done
+  [[ -z "$url" ]] || return 0
   [[ -f "$ROOT/packages/contracts/.env" ]] ||
-    die "packages/contracts/.env is missing, so the fork would read cold state from the public Gnosis RPC and the indexer would time out; create it from packages/contracts/.env.example with GNOSIS_RPC_URL set"
+    die "packages/contracts/.env is missing and GNOSIS_RPC_URL is not set, so the fork would read cold state from the public Gnosis RPC and the indexer would time out; create it from packages/contracts/.env.example with GNOSIS_RPC_URL set"
+  log "warning: GNOSIS_RPC_URL is not set in the shell, packages/contracts/.env.local or packages/contracts/.env, so the fork reads cold state from the public Gnosis RPC and the indexer may time out"
 }
 
 warn_if_dependencies_stale() {

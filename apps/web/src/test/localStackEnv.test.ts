@@ -20,7 +20,9 @@ afterEach(() => {
 function cleanEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const key of Object.keys(env)) {
-    if (key.startsWith("GIT_") || key.startsWith("VITEST") || key === "TMUX") delete env[key];
+    if (key.startsWith("GIT_") || key.startsWith("VITEST") || key === "TMUX" || key === "GNOSIS_RPC_URL") {
+      delete env[key];
+    }
   }
   return env;
 }
@@ -74,10 +76,10 @@ function installAt(root: string, seconds: number) {
   setMtime(path.join(root, ".yarn/install-state.gz"), seconds);
 }
 
-function start(root: string, bin: string, network: string) {
+function start(root: string, bin: string, network: string, extraEnv: NodeJS.ProcessEnv = {}) {
   const result = spawnSync("bash", ["-c", '"$0" start "$1" 2>&1', "./scripts/local-stack.sh", network], {
     cwd: root,
-    env: { ...cleanEnv(), PATH: `${bin}:/usr/bin:/bin`, LOCAL_STACK_TIMEOUT: "0" },
+    env: { ...cleanEnv(), PATH: `${bin}:/usr/bin:/bin`, LOCAL_STACK_TIMEOUT: "0", ...extraEnv },
     encoding: "utf8",
   });
   const output = result.stdout ?? "";
@@ -123,6 +125,45 @@ describe("local-stack env files", () => {
     for (const file of README_ENV_FILES) expect(existsSync(path.join(worktree, file)), file).toBe(true);
     expect(run.output).toMatch(new RegExp(`not in the main checkout either: .*${CONTRACTS_ENV.replace(/\./g, "\\.")}`));
     expect(run.output).toContain(`${CONTRACTS_ENV} is missing`);
+  });
+});
+
+describe("local-stack gnosis-fork RPC", () => {
+  const RPC_URL = "https://fixture-rpc.example.invalid";
+
+  it("starts gnosis-fork with no packages/contracts/.env when GNOSIS_RPC_URL is in the shell", () => {
+    const { repo, bin } = makeRepo();
+    for (const file of README_ENV_FILES) writeFile(repo, file);
+    installAt(repo, nowS());
+
+    const run = start(repo, bin, "gnosis-fork", { GNOSIS_RPC_URL: RPC_URL });
+
+    expect(run.started, run.output).toBe(true);
+    expect(run.output).not.toContain("public Gnosis RPC");
+  });
+
+  it("starts gnosis-fork with no packages/contracts/.env when GNOSIS_RPC_URL is in packages/contracts/.env.local", () => {
+    const { repo, bin } = makeRepo();
+    for (const file of README_ENV_FILES) writeFile(repo, file);
+    writeFile(repo, "packages/contracts/.env.local", `export GNOSIS_RPC_URL="${RPC_URL}"\n`);
+    installAt(repo, nowS());
+
+    const run = start(repo, bin, "gnosis-fork");
+
+    expect(run.started, run.output).toBe(true);
+    expect(run.output).not.toContain("public Gnosis RPC");
+  });
+
+  it("warns that gnosis-fork reads the public Gnosis RPC when packages/contracts/.env has no GNOSIS_RPC_URL", () => {
+    const { repo, bin } = makeRepo();
+    for (const file of README_ENV_FILES) writeFile(repo, file);
+    writeFile(repo, CONTRACTS_ENV, "GNOSIS_RPC_URL=\nDEPLOYER_PRIVATE_KEY=\n");
+    installAt(repo, nowS());
+
+    const run = start(repo, bin, "gnosis-fork");
+
+    expect(run.started, run.output).toBe(true);
+    expect(run.output).toContain("warning: GNOSIS_RPC_URL is not set");
   });
 });
 
