@@ -37,3 +37,6 @@ export const CALL_GAS = 250_000n;
 
 /** Per-token scale of the throwaway position a self-realign trades against, in wei. */
 export const REALIGN_DUST_WEI = 10n ** 12n;
+
+/** Signatures, one at a time, a seed from the wallet may ask for before the popup suggests the trade wallet. */
+export const TRADE_WALLET_SUGGESTED_ABOVE_SIGNATURES = 15;

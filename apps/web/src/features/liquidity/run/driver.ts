@@ -111,16 +111,32 @@ const tradeWalletOf = (request: LiquidityRequest) =>
       : undefined;
 
 /**
- * Whether `steps` fit one atomic batch, which runs as one transaction. A trade wallet run's steps are batches already,
- * each near a block's worth of gas where it creates pools, so it never goes as one.
+ * Whether `steps` can go as one atomic batch, which runs as one transaction: every step built ahead, within the batch's
+ * gas. A trade wallet run's steps are batches already, each near a block's worth of gas where it creates pools, so it
+ * never goes as one.
  */
-function fitsOneBatch(request: LiquidityRequest, steps: LiquidityStep[]) {
-  if (tradeWalletOf(request) !== undefined) return false;
+export function fitsOneBatch(request: LiquidityRequest, steps: LiquidityStep[]) {
+  if (tradeWalletOf(request) !== undefined || !steps.every((step) => step.tx)) return false;
   const created =
     request.kind === "seed"
       ? request.input.branches.flatMap(({ pools }) => [pools.up, pools.down]).filter((p) => p.status === "missing")
       : [];
   return BigInt(created.length) * POOL_CREATE_GAS + BigInt(steps.length) * CALL_GAS <= ATOMIC_BATCH_GAS;
+}
+
+/** Whether `wallet` reports atomic batching for `chainId` (EIP-5792 v2); anything else signs one by one. */
+export async function atomicReady(wallet: LiquidityWallet, account: Address, chainId: number) {
+  const chain = numberToHex(chainId);
+  try {
+    const capabilities = (await wallet.request({
+      method: "wallet_getCapabilities",
+      params: [account, [chain]],
+    })) as Record<string, { atomic?: { status?: string } }>;
+    const status = Object.entries(capabilities).find(([key]) => key.toLowerCase() === chain)?.[1]?.atomic?.status;
+    return status === "supported" || status === "ready";
+  } catch {
+    return false;
+  }
 }
 
 const poolKey = (pool: PoolState) =>
@@ -625,21 +641,6 @@ export function createLiquidityRun(args: {
     return snapshot.atomic ? [batchStep] : plan.map((step) => sequentialStep(step.id));
   }
 
-  /** Whether the wallet reports atomic batching for `chainId` (EIP-5792 v2); anything else signs one by one. */
-  async function atomicReady(account: Address, chainId: number) {
-    const chain = numberToHex(chainId);
-    try {
-      const capabilities = (await args.wallet.request({
-        method: "wallet_getCapabilities",
-        params: [account, [chain]],
-      })) as Record<string, { atomic?: { status?: string } }>;
-      const status = Object.entries(capabilities).find(([key]) => key.toLowerCase() === chain)?.[1]?.atomic?.status;
-      return status === "supported" || status === "ready";
-    } catch {
-      return false;
-    }
-  }
-
   const startRun = detached(async () => {
     const request = args.request();
     asked = request;
@@ -650,9 +651,8 @@ export function createLiquidityRun(args: {
     try {
       checked = await checkedSteps(request);
       atomic =
-        checked.steps.every((step) => step.tx) &&
         fitsOneBatch(request, checked.steps) &&
-        (await atomicReady(checked.account, checked.session.chainId));
+        (await atomicReady(args.wallet, checked.account, checked.session.chainId));
     } finally {
       preparing = false;
     }

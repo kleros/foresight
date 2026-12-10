@@ -11,10 +11,12 @@ import type { ExecutorState } from "@/lib/trade-executor/types";
 import { LIQUIDITY_CLOSED_REASON } from "@/config/liquidity";
 
 import { tokenLabels, type TokenAmount } from "./useSessionLiquidity";
+import { useAtomicBatching } from "../api/getAtomicBatching";
 import { useSDaiPreviewDeposit, type LiquidityBalances } from "../api/getLiquidityBalances";
 import { BPS, bpsForSqrtPrice } from "../flow/math";
 import { planSeed } from "../flow/plan";
-import { MAX_SEED_PRICE_BPS, MIN_SEED_PRICE_BPS } from "../oracle/tolerances";
+import { MAX_SEED_PRICE_BPS, MIN_SEED_PRICE_BPS, TRADE_WALLET_SUGGESTED_ABOVE_SIGNATURES } from "../oracle/tolerances";
+import { fitsOneBatch } from "../run/driver";
 import { rowsOf } from "../run/rows";
 import type { LiquidityRequest, SeedCollateral, SeedInput, SeedPlan, SessionPools } from "../types";
 import type { PlannedRow } from "../utils/runSteps";
@@ -92,6 +94,11 @@ function shownOf(input: SeedInput, plan: SeedPlan, names: string[]) {
   };
 }
 
+function tradeWalletSuggestion(form: SeedForm, request: LiquidityRequest, plan: SeedPlan) {
+  if (form.tradeWallet || plan.steps.length <= TRADE_WALLET_SUGGESTED_ABOVE_SIGNATURES) return undefined;
+  return fitsOneBatch(request, plan.steps) ? "unless batching" : "always";
+}
+
 /** A stored seed's own fields and plan: its pools, chain time and sDAI rate, not today's. */
 function storedSeed(stored: SeedInput, names: string[]) {
   const pools: SessionPools = { session: stored.session, branches: stored.branches.map((branch) => branch.pools) };
@@ -108,7 +115,10 @@ function storedSeed(stored: SeedInput, names: string[]) {
     : { fields, problem: "This run's plan can't be read back.", request };
 }
 
-/** The popup's form read against the pools: each field's shown value, the plan, and why it cannot be signed yet. */
+/**
+ * The popup's form read against the pools: each field's shown value, the plan, why it cannot be signed yet, and
+ * whether to suggest the trade wallet because the seed asks this wallet for many signatures one at a time.
+ */
 export function useLiquiditySeed({
   pools,
   owner,
@@ -137,8 +147,8 @@ export function useLiquiditySeed({
     form.collateral === "xDAI" ? total : undefined,
   );
 
-  return useMemo(() => {
-    if (stored) return storedSeed(stored, names);
+  const seed = useMemo(() => {
+    if (stored) return { ...storedSeed(stored, names), tradeWalletSuggestion: undefined };
     const count = pools?.branches.length ?? 0;
     const locked = Array.from({ length: count }, (_, index) => (pools ? lockedUpBps(pools, index) : undefined));
     const fields = locked.map((bps, index) => ({
@@ -210,6 +220,7 @@ export function useLiquiditySeed({
       problem: problem ?? (balance !== undefined && total > balance ? `Not enough ${form.collateral}.` : undefined),
       request,
       shown: shownOf(input, plan, names),
+      tradeWalletSuggestion: tradeWalletSuggestion(form, request, plan),
     };
   }, [
     pools,
@@ -225,4 +236,9 @@ export function useLiquiditySeed({
     previewDeposit.data,
     stored,
   ]);
+  const batching = useAtomicBatching(owner, seed.tradeWalletSuggestion === "unless batching");
+  const suggestsTradeWallet =
+    seed.tradeWalletSuggestion === "always" ||
+    (seed.tradeWalletSuggestion === "unless batching" && batching.data === false);
+  return { ...seed, suggestsTradeWallet };
 }

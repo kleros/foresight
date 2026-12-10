@@ -251,6 +251,12 @@ export function LiquidityDialog({
                 </label>
                 <WithHelpTooltip label="About adding through the trade wallet" tooltipMsg={TRADE_WALLET_HELP} />
               </div>
+              {seed.suggestsTradeWallet ? (
+                <p className="text-fs-popup-text-2 mt-2.5 text-[13px] leading-[18px] text-pretty">
+                  From this wallet, every step of this seed is its own signature. Add through your trade wallet to sign
+                  a few times instead.
+                </p>
+              ) : null}
             </section>
 
             {seed.fields.map((field, index) => {
