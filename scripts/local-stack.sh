@@ -21,6 +21,7 @@ INDEXER_URL="http://127.0.0.1:${ENVIO_INDEXER_PORT:-9898}"
 MOCK_ATLAS_PORT="${MOCK_ATLAS_PORT:-4747}"
 MOCK_ATLAS_URL="http://127.0.0.1:${MOCK_ATLAS_PORT}"
 TIMEOUT="${LOCAL_STACK_TIMEOUT:-300}"
+ENV_FILES=(packages/contracts/.env apps/web/.env.local apps/web/.env.gnosis-fork apps/indexer/.env)
 
 log() { printf '[local-stack] %s\n' "$*"; }
 die() {
@@ -97,6 +98,41 @@ grant_lens_quoter() {
   log "✓ LensQuoter copied onto the fork"
 }
 
+main_checkout() {
+  local common
+  common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 0
+  dirname "$common"
+}
+
+ensure_env_files() {
+  local main file missing=()
+  main="$(main_checkout)"
+  for file in "${ENV_FILES[@]}"; do
+    [[ -f "$ROOT/$file" ]] && continue
+    if [[ -n "$main" && "$main" != "$ROOT" && -f "$main/$file" ]]; then
+      cp "$main/$file" "$ROOT/$file"
+      log "copied $file from the main checkout"
+    else
+      missing+=("$file")
+    fi
+  done
+  ((${#missing[@]} == 0)) || die "missing env files: ${missing[*]} (create them from the .env*.example files next to them)"
+}
+
+warn_if_dependencies_stale() {
+  local state="$ROOT/node_modules/.yarn-state.yml" manifest
+  if [[ ! -f "$state" ]]; then
+    log "warning: node_modules is missing, run 'yarn install' first"
+    return
+  fi
+  for manifest in "$ROOT/yarn.lock" "$ROOT/package.json" "$ROOT"/apps/*/package.json "$ROOT"/packages/*/package.json; do
+    if [[ "$manifest" -nt "$state" ]]; then
+      log "warning: node_modules is older than ${manifest#"$ROOT"/}, run 'yarn install'"
+      return
+    fi
+  done
+}
+
 indexer_synced() {
   curl -sf "$INDEXER_URL/metrics" | grep -q '^envio_progress_ready{[^}]*} 1$'
 }
@@ -139,6 +175,8 @@ cmd_start() {
 
   require_tools
   cd "$ROOT"
+  ensure_env_files
+  warn_if_dependencies_stale
 
   [[ -z "$(rpc_listener_pids)" ]] || die ":8545 is already in use, run 'yarn stop-local-stack' first"
   [[ -z "$(mock_atlas_listener_pids)" ]] || die ":$MOCK_ATLAS_PORT is already in use, run 'yarn stop-local-stack' first"
