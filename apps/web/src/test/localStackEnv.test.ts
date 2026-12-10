@@ -18,9 +18,11 @@ afterEach(() => {
 });
 
 function cleanEnv(): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_") && !key.startsWith("VITEST") && key !== "TMUX"),
-  );
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("GIT_") || key.startsWith("VITEST") || key === "TMUX") delete env[key];
+  }
+  return env;
 }
 
 function git(cwd: string, args: string[]) {
