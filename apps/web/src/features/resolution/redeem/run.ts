@@ -21,6 +21,7 @@ import {
   answeredWithoutPrompt,
   errorCode,
   refusedAsBatch,
+  reportsAtomicBatching,
   sameCall,
   sleep,
   UNKNOWN_BUNDLE,
@@ -614,21 +615,6 @@ export function createRedeemRun(args: {
 
   const stepsFor = (snapshot: RedeemSnapshot) => (snapshot.atomic ? [batchStep] : sequentialSteps(snapshot));
 
-  /** Whether the wallet reports atomic batching for `chainId` (EIP-5792 v2); anything else signs one by one. */
-  async function atomicReady(account: Address, chainId: number) {
-    const chain = numberToHex(chainId);
-    try {
-      const capabilities = (await args.wallet.request({
-        method: "wallet_getCapabilities",
-        params: [account, [chain]],
-      })) as Record<string, { atomic?: { status?: string } }>;
-      const status = Object.entries(capabilities).find(([key]) => key.toLowerCase() === chain)?.[1]?.atomic?.status;
-      return status === "supported" || status === "ready";
-    } catch {
-      return false;
-    }
-  }
-
   const startRun = detached(async () => {
     const request = args.request();
     preparing = true;
@@ -637,7 +623,8 @@ export function createRedeemRun(args: {
     let atomic: boolean;
     try {
       checked = checkedCalls(request);
-      atomic = !oneByOne && (await atomicReady(checked.account, request.chainId));
+      atomic =
+        !oneByOne && (await reportsAtomicBatching(args.wallet, checked.account, request.chainId).catch(() => false));
     } finally {
       preparing = false;
     }

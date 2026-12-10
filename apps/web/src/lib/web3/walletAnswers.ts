@@ -1,5 +1,6 @@
 import type { FlowTx } from "@foresight/tx-orchestrator";
-import { isAddressEqual, type Address, type Hex } from "viem";
+import * as v from "valibot";
+import { isAddressEqual, numberToHex, type Address, type Hex } from "viem";
 
 /** EIP-5792's error for a batch id the wallet does not know. */
 export const UNKNOWN_BUNDLE = 5730;
@@ -41,11 +42,40 @@ export const refusedAsBatch = (error: unknown) => inChain(error, (link) => BATCH
 const EIP1193_UNSUPPORTED_METHOD = 4200;
 const JSON_RPC_METHOD_NOT_FOUND = -32601;
 
-export const unsupportedMethod = (error: unknown) =>
+const unsupportedMethod = (error: unknown) =>
   inChain(
     error,
     (link) => errorCode(link) === EIP1193_UNSUPPORTED_METHOD || errorCode(link) === JSON_RPC_METHOD_NOT_FOUND,
   );
+
+const Eip5792Capabilities = v.record(
+  v.pipe(v.string(), v.regex(/^0x[0-9a-f]+$/i)),
+  v.looseObject({
+    atomic: v.optional(v.looseObject({ status: v.picklist(["supported", "ready", "unsupported"]) })),
+  }),
+);
+
+/**
+ * Whether `wallet` reports atomic batching for `chainId` (EIP-5792 v2). A wallet without wallet_getCapabilities does
+ * not batch; any other failure to answer, or an answer outside EIP-5792, throws.
+ */
+export async function reportsAtomicBatching(
+  wallet: { request(args: { method: string; params?: unknown }): Promise<unknown> },
+  account: Address,
+  chainId: number,
+) {
+  const chain = numberToHex(chainId);
+  let answer: unknown;
+  try {
+    answer = await wallet.request({ method: "wallet_getCapabilities", params: [account, [chain]] });
+  } catch (error) {
+    if (unsupportedMethod(error)) return false;
+    throw error;
+  }
+  const capabilities = v.parse(Eip5792Capabilities, answer);
+  const status = Object.entries(capabilities).find(([key]) => key.toLowerCase() === chain)?.[1]?.atomic?.status;
+  return status === "supported" || status === "ready";
+}
 
 /** Whether a mined call is `tx`, by target, calldata and native value. */
 export const sameCall = (mined: { to: Address; input: Hex; value: bigint }, tx: FlowTx) =>

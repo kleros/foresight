@@ -233,6 +233,30 @@ describe("useLiquiditySeed reading the wallet's atomic batching for a seed that 
     expect(flaky.asked.capabilities).toBe(2);
   });
 
+  it.each([
+    ["a string", "ready"],
+    ["a list", [{ atomic: { status: "ready" } }]],
+    ["a null chain entry", { "0x64": null }],
+    ["an unknown atomic status", { "0x64": { atomic: { status: "READY" } } }],
+  ])(
+    "asks again on the next open after the wallet answered %s, rather than keeping it as a no",
+    async (_, malformed) => {
+      const recovering = provider(gnosis.id, { capabilities: malformed });
+      walletsOf({ id: "test", wallet: recovering.wallet });
+      await connectWith(0);
+      const queryClient = queryClientOf();
+      const first = seedFor(pools, { queryClient });
+      await waitFor(() => expect(recovering.asked.capabilities).toBe(1));
+      await waitFor(() => expect(first.current.tradeWalletNote).toBe("signs one by one"));
+
+      recovering.now.answer = BATCHING;
+      const second = seedFor(pools, { queryClient });
+
+      await waitFor(() => expect(second.current.tradeWalletNote).toBeUndefined());
+      expect(recovering.asked.capabilities).toBe(2);
+    },
+  );
+
   it("reads a wallet connected on another chain, whose answer names the app's chain", async () => {
     walletsOf({ id: "test", wallet: provider(mainnet.id, BATCHING).wallet });
     await connectWith(0, mainnet.id);

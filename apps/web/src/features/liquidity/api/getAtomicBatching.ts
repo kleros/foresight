@@ -5,10 +5,11 @@ import { getConnectorClient } from "@wagmi/core";
 import type { Address } from "viem";
 import { useAccount } from "wagmi";
 
+import { reportsAtomicBatching } from "@/lib/web3/walletAnswers";
+
 import { DEFAULT_CHAIN_ID } from "@/config/chains";
 
 import { liquidityKeyPrefix } from "./getLiquidityPools";
-import { reportsAtomicBatching } from "../run/driver";
 
 const wagmiConfig = () => import("@/lib/web3/wagmi").then((module) => module.wagmiConfig);
 
