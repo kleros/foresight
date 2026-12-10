@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import type { Address } from "viem";
 
-import { formatAmount, parseAmount } from "@/utils/amount";
+import { formatAmount, formatDisplayAmount, parseAmount } from "@/utils/amount";
 
 import type { ExecutorState } from "@/lib/trade-executor/types";
 
@@ -85,7 +85,9 @@ function shownOf(input: SeedInput, plan: SeedPlan, names: string[]) {
         amount(branch.pools.down.token1, branch.pools.down.amount1),
       ],
     })),
-    leftovers: plan.leftovers.map((each) => amount(each.token, each.amount)),
+    leftovers: plan.leftovers
+      .filter((each) => formatDisplayAmount(each.amount, 18) !== "0")
+      .map((each) => amount(each.token, each.amount)),
     /** The timeline's rows: the parent split, then each branch, with their signature counts. */
     steps: rowsOf({ kind: "seed", input }, plan.steps).map((row): PlannedRow => ({
       id: row.id,
