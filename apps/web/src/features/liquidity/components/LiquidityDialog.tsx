@@ -20,7 +20,13 @@ import { AmountRow } from "./AmountRow";
 import { LiquidityPopupFooter } from "./LiquidityPopupFooter";
 import type { LiquidityBalances } from "../api/getLiquidityBalances";
 import type { LiquidityRun } from "../hooks/useLiquidityRun";
-import { formOf, useLiquiditySeed, type SeedForm, type TradeWalletRead } from "../hooks/useLiquiditySeed";
+import {
+  formOf,
+  useLiquiditySeed,
+  type SeedForm,
+  type TradeWalletNote,
+  type TradeWalletRead,
+} from "../hooks/useLiquiditySeed";
 import type { LiquidityProgress, SeedCollateral, SessionPools } from "../types";
 import { runStatus, runSteps, type PlannedRow } from "../utils/runSteps";
 
@@ -33,6 +39,13 @@ const TRADE_WALLET_HELP =
   "returns their tokens to your trade wallet.";
 
 /** A remove or merge holds the session, so this popup cannot start one. */
+const TRADE_WALLET_NOTES: Record<TradeWalletNote, string> = {
+  "signs one by one":
+    "From this wallet, every step of this seed is its own signature. Add through your trade wallet to sign a few times instead.",
+  "checking batching":
+    "Checking whether this wallet can sign this seed as one batch. If it cannot, every step is its own signature, and adding through your trade wallet signs a few times instead.",
+};
+
 const HELD_ELSEWHERE = "Removing or merging from this wallet is unfinished. Finish it in Your positions first.";
 
 /** The folded steps' one line: what there is to sign, or how far the run has got. */
@@ -251,10 +264,9 @@ export function LiquidityDialog({
                 </label>
                 <WithHelpTooltip label="About adding through the trade wallet" tooltipMsg={TRADE_WALLET_HELP} />
               </div>
-              {seed.suggestsTradeWallet ? (
+              {seed.tradeWalletNote ? (
                 <p className="text-fs-popup-text-2 mt-2.5 text-[13px] leading-[18px] text-pretty">
-                  From this wallet, every step of this seed is its own signature. Add through your trade wallet to sign
-                  a few times instead.
+                  {TRADE_WALLET_NOTES[seed.tradeWalletNote]}
                 </p>
               ) : null}
             </section>

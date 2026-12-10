@@ -32,6 +32,7 @@ import {
   sameCall,
   sleep,
   UNKNOWN_BUNDLE,
+  unsupportedMethod,
   walletConnectRejection,
 } from "@/lib/web3/walletAnswers";
 
@@ -124,19 +125,24 @@ export function fitsOneBatch(request: LiquidityRequest, steps: LiquidityStep[]) 
   return BigInt(created.length) * POOL_CREATE_GAS + BigInt(steps.length) * CALL_GAS <= ATOMIC_BATCH_GAS;
 }
 
-/** Whether `wallet` reports atomic batching for `chainId` (EIP-5792 v2); anything else signs one by one. */
-export async function atomicReady(wallet: LiquidityWallet, account: Address, chainId: number) {
+/**
+ * Whether `wallet` reports atomic batching for `chainId` (EIP-5792 v2). A wallet without wallet_getCapabilities does
+ * not batch; any other failure to answer throws.
+ */
+export async function reportsAtomicBatching(wallet: LiquidityWallet, account: Address, chainId: number) {
   const chain = numberToHex(chainId);
+  let capabilities: Record<string, { atomic?: { status?: string } }>;
   try {
-    const capabilities = (await wallet.request({
-      method: "wallet_getCapabilities",
-      params: [account, [chain]],
-    })) as Record<string, { atomic?: { status?: string } }>;
-    const status = Object.entries(capabilities).find(([key]) => key.toLowerCase() === chain)?.[1]?.atomic?.status;
-    return status === "supported" || status === "ready";
-  } catch {
-    return false;
+    capabilities = (await wallet.request({ method: "wallet_getCapabilities", params: [account, [chain]] })) as Record<
+      string,
+      { atomic?: { status?: string } }
+    >;
+  } catch (error) {
+    if (unsupportedMethod(error)) return false;
+    throw error;
   }
+  const status = Object.entries(capabilities).find(([key]) => key.toLowerCase() === chain)?.[1]?.atomic?.status;
+  return status === "supported" || status === "ready";
 }
 
 const poolKey = (pool: PoolState) =>
@@ -652,7 +658,7 @@ export function createLiquidityRun(args: {
       checked = await checkedSteps(request);
       atomic =
         fitsOneBatch(request, checked.steps) &&
-        (await atomicReady(args.wallet, checked.account, checked.session.chainId));
+        (await reportsAtomicBatching(args.wallet, checked.account, checked.session.chainId).catch(() => false));
     } finally {
       preparing = false;
     }

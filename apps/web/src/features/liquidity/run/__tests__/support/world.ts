@@ -366,7 +366,7 @@ export function wallet(
   from: Address,
   opts: {
     atomic?: AtomicStatus | ((chainId: Hex) => AtomicStatus);
-    capabilitiesThrow?: boolean;
+    capabilitiesRefuse?: number;
     capabilityChain?: Hex;
     /** `unmined`: the wallet answers and broadcasts the batch, which mines on `land()`. */
     sendCalls?: "answer" | "hang" | "unmined";
@@ -392,7 +392,9 @@ export function wallet(
       case "eth_requestAccounts":
         return [from];
       case "wallet_getCapabilities": {
-        if (opts.capabilitiesThrow) throw Object.assign(new Error("Method not supported"), { code: 4200 });
+        if (opts.capabilitiesRefuse !== undefined) {
+          throw Object.assign(new Error("Capabilities refused"), { code: opts.capabilitiesRefuse });
+        }
         const chainId = opts.capabilityChain ?? "0x64";
         const atomic = typeof opts.atomic === "function" ? opts.atomic(chainId) : (opts.atomic ?? "absent");
         return { [chainId]: atomic === "absent" ? {} : { atomic: { status: atomic } } };

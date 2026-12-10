@@ -94,9 +94,26 @@ function shownOf(input: SeedInput, plan: SeedPlan, names: string[]) {
   };
 }
 
-function tradeWalletSuggestion(form: SeedForm, request: LiquidityRequest, plan: SeedPlan) {
+type TradeWalletSuggestion = "always" | "unless batching";
+
+export type TradeWalletNote = "signs one by one" | "checking batching";
+
+function tradeWalletSuggestion(
+  form: SeedForm,
+  request: LiquidityRequest,
+  plan: SeedPlan,
+): TradeWalletSuggestion | undefined {
   if (form.tradeWallet || plan.steps.length <= TRADE_WALLET_SUGGESTED_ABOVE_SIGNATURES) return undefined;
   return fitsOneBatch(request, plan.steps) ? "unless batching" : "always";
+}
+
+function tradeWalletNoteOf(
+  suggestion: TradeWalletSuggestion | undefined,
+  batching: { data?: boolean; isError: boolean },
+): TradeWalletNote | undefined {
+  if (suggestion === "always") return "signs one by one";
+  if (suggestion === undefined || batching.data === true) return undefined;
+  return batching.data === false || batching.isError ? "signs one by one" : "checking batching";
 }
 
 /** A stored seed's own fields and plan: its pools, chain time and sDAI rate, not today's. */
@@ -237,8 +254,5 @@ export function useLiquiditySeed({
     stored,
   ]);
   const batching = useAtomicBatching(owner, seed.tradeWalletSuggestion === "unless batching");
-  const suggestsTradeWallet =
-    seed.tradeWalletSuggestion === "always" ||
-    (seed.tradeWalletSuggestion === "unless batching" && batching.data === false);
-  return { ...seed, suggestsTradeWallet };
+  return { ...seed, tradeWalletNote: tradeWalletNoteOf(seed.tradeWalletSuggestion, batching) };
 }

@@ -38,6 +38,15 @@ const BATCH_REFUSAL_CODES: ReadonlySet<unknown> = new Set([5700, 5710, 5740, 575
 
 export const refusedAsBatch = (error: unknown) => inChain(error, (link) => BATCH_REFUSAL_CODES.has(errorCode(link)));
 
+const EIP1193_UNSUPPORTED_METHOD = 4200;
+const JSON_RPC_METHOD_NOT_FOUND = -32601;
+
+export const unsupportedMethod = (error: unknown) =>
+  inChain(
+    error,
+    (link) => errorCode(link) === EIP1193_UNSUPPORTED_METHOD || errorCode(link) === JSON_RPC_METHOD_NOT_FOUND,
+  );
+
 /** Whether a mined call is `tx`, by target, calldata and native value. */
 export const sameCall = (mined: { to: Address; input: Hex; value: bigint }, tx: FlowTx) =>
   isAddressEqual(mined.to, tx.to) && mined.input === (tx.data ?? "0x") && mined.value === (tx.value ?? 0n);

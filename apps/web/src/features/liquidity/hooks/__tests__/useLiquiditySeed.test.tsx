@@ -10,6 +10,10 @@ import type { PoolState, SessionPools } from "../../types";
 import { useLiquiditySeed } from "../useLiquiditySeed";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
+vi.mock("wagmi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("wagmi")>()),
+  useAccount: () => ({ connector: undefined, isConnected: false }),
+}));
 
 const WAD = 10n ** 18n;
 // branch(1): the UP token sorts before the outcome, the DOWN token after it

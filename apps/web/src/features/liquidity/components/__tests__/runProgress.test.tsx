@@ -19,6 +19,10 @@ import { LiquiditySection } from "../LiquiditySection";
 
 // the popup reads no chain here: the pools are not passed, and sDAI needs no deposit preview
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
+vi.mock("wagmi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("wagmi")>()),
+  useAccount: () => ({ connector: undefined, isConnected: false }),
+}));
 
 const WAD = 10n ** 18n;
 const NAMES = ["Denis Villeneuve", "Greta Gerwig"];

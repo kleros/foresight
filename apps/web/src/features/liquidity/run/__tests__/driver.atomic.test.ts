@@ -187,7 +187,8 @@ describe("createLiquidityRun with a wallet that does not batch atomically on Gno
     ["reports atomic unsupported", { atomic: "unsupported" }],
     ["reports no atomic capability", { atomic: "absent" }],
     ["reports atomic only for another chain", { atomic: "supported", capabilityChain: "0x1" }],
-    ["does not answer wallet_getCapabilities", { atomic: "supported", capabilitiesThrow: true }],
+    ["does not support wallet_getCapabilities", { atomic: "supported", capabilitiesRefuse: 4200 }],
+    ["fails to answer wallet_getCapabilities", { atomic: "supported", capabilitiesRefuse: -32603 }],
   ];
 
   it.each(fallbacks)("signs the seed one transaction at a time when the wallet %s", async (_, opts) => {
