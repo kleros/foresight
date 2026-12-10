@@ -94,6 +94,58 @@ describe("Markdown", () => {
     },
   );
 
+  it.each([
+    ["a link", (url: string) => `[site](${url})`],
+    ["a refused image", (url: string) => `![chart](${url}/unchecked.png)`],
+  ])("never puts the full value of %s in an attribute", (_what, markdown) => {
+    const url = `https://x.example/${"a".repeat(1500)}`;
+    const { container } = render(<Markdown>{markdown(url)}</Markdown>);
+
+    const attributes = [...container.querySelectorAll("*")].flatMap((el) => [...el.attributes]);
+    expect(attributes.some((attr) => attr.value.includes("a".repeat(1500)))).toBe(false);
+  });
+
+  it.each([
+    ["over 2048 characters", `https://example.com/${"a".repeat(2048)}`],
+    ["with a username and password", "https://user:secret@example.com/page"],
+    ["with a password only", "https://:secret@example.com/page"],
+  ])("leaves an https link %s as plain text", (_what, url) => {
+    const { container } = render(<Markdown>{`[site](${url})`}</Markdown>);
+
+    expect(container.querySelector("a, button")).toBeNull();
+    expect(screen.getByText("site")).toBeInTheDocument();
+  });
+
+  it("keeps an https link of 2048 characters behind the confirm step", () => {
+    render(<Markdown>{`[site](https://example.com/${"a".repeat(2048 - 20)})`}</Markdown>);
+
+    expect(screen.getByRole("button", { name: "site" })).toBeInTheDocument();
+  });
+
+  it.each([[1], [true], [{}], [[]]])("renders nothing for the stored value %j", (value) => {
+    let container: HTMLElement | undefined;
+    expect(() => ({ container } = render(<Markdown>{value as unknown as string}</Markdown>))).not.toThrow();
+    expect(container?.textContent).toBe("");
+  });
+
+  it.each([
+    ["a gateway image", `![logo](ipfs://${CID})`],
+    ["an image from another host", "![logo](https://other.example/x.png)"],
+  ])("bounds the size of %s whatever its file says", (_what, markdown) => {
+    render(<Markdown>{markdown}</Markdown>);
+
+    const img = screen.getByRole("img", { name: "logo" });
+    expect(img).toHaveClass("max-w-full", "object-contain");
+    expect(img.className).toMatch(/(^| )max-h-\[\d+(px|rem)\]( |$)/);
+  });
+
+  it("refuses an image URL with a username or password", () => {
+    const { container } = render(<Markdown>{"![logo](https://user:secret@other.example/x.png)"}</Markdown>);
+
+    expect(container.querySelector("img, button")).toBeNull();
+    expect(screen.getByText("logo")).toBeInTheDocument();
+  });
+
   it("never renders raw HTML", () => {
     const { container } = render(<Markdown>{'<script>window.x = 1</script><b onmouseover="x()">bold?</b>'}</Markdown>);
 

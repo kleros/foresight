@@ -25,6 +25,11 @@ describe("an http gateway configured for local development", () => {
     expect(toGatewayUrl(`ipfs://${CID}`)).toBe(`${LOCAL}/ipfs/${CID}`);
   });
 
+  it("refuses a gateway URL with a username or password", () => {
+    expect(toGatewayUrl(`http://user@127.0.0.1:4747/ipfs/${CID}/icon.png`)).toBeNull();
+    expect(toGatewayUrl(`http://:secret@127.0.0.1:4747/ipfs/${CID}/icon.png`)).toBeNull();
+  });
+
   it("loads a checked image from the gateway", async () => {
     vi.stubGlobal("fetch", async () => new Response(png512()));
     const url = `${LOCAL}/ipfs/${CID}/icon.png`;
