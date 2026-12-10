@@ -11,10 +11,11 @@ const PLACEHOLDER =
   "border-fs-border text-fs-text-secondary rounded-xs inline-flex flex-wrap items-center gap-2 border border-dashed px-3 py-2 wrap-anywhere";
 const LINK = "text-fs-accent cursor-pointer underline focus-visible:outline-fs-accent focus-visible:outline-2";
 
-const httpsUrl = (value: string | undefined): string | null => {
-  if (!value || !/^https:\/\//i.test(value.trim())) return null;
+const httpsUrl = (value: unknown): string | null => {
+  if (typeof value !== "string" || !/^https:\/\//i.test(value.trim())) return null;
   try {
-    return new URL(value.trim()).href;
+    const url = new URL(value.trim());
+    return url.username || url.password ? null : url.href;
   } catch {
     return null;
   }
@@ -34,8 +35,15 @@ export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
   useEffect(() => setBrokenSrc(null), [src]);
 
   if (shown && shown !== brokenSrc) {
-    // eslint-disable-next-line @next/next/no-img-element -- a checked gateway URL, blob: copy or data: image
-    return <img className="max-w-full" src={shown} alt={alt ?? ""} onError={() => setBrokenSrc(shown)} />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- a checked gateway URL, blob: copy or data: image
+      <img
+        className="max-h-[600px] max-w-full object-contain"
+        src={shown}
+        alt={alt ?? ""}
+        onError={() => setBrokenSrc(shown)}
+      />
+    );
   }
 
   const target = gatewayUrl ?? externalUrl;
@@ -57,7 +65,6 @@ export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
       ) : (
         <button
           type="button"
-          title={target}
           className={LINK}
           onClick={(event) => {
             event.stopPropagation();

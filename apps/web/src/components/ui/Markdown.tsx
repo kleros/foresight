@@ -8,13 +8,26 @@ import { unescapeNewlines } from "@/utils/markdown";
 
 import { MarkdownImage } from "./MarkdownImage";
 
+const MAX_LINK_CHARS = 2048;
+
+const hasCredentials = (url: string) => {
+  try {
+    const { username, password } = new URL(url);
+    return Boolean(username || password);
+  } catch {
+    return true;
+  }
+};
+
 /** Image sources pass through raw: MarkdownImage only ever renders what the image check returns. */
 const urlTransform = (url: string, key: string): string => {
   if (key === "src") return url;
+  if (url.length > MAX_LINK_CHARS) return "";
   const gateway = toGatewayUrl(url);
   if (gateway) return gateway;
   const safe = defaultUrlTransform(url);
-  return /^(https:|mailto:)/i.test(safe) ? safe : "";
+  if (/^mailto:/i.test(safe)) return safe;
+  return /^https:/i.test(safe) && !hasCredentials(safe) ? safe : "";
 };
 
 const LINK = "text-fs-accent underline";
@@ -33,7 +46,6 @@ const components: Components = {
     return (
       <button
         type="button"
-        title={href}
         onClick={() => openExternalUrl(href)}
         className={clsx(LINK, "cursor-pointer focus-visible:outline-fs-accent focus-visible:outline-2")}
       >
@@ -57,6 +69,7 @@ const PROSE = [
 ].join(" ");
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
+  if (typeof children !== "string") return null;
   return (
     <div className={clsx(PROSE, className)}>
       <ReactMarkdown remarkPlugins={[remarkBreaks]} urlTransform={urlTransform} components={components}>
