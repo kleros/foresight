@@ -22,7 +22,6 @@ MOCK_ATLAS_PORT="${MOCK_ATLAS_PORT:-4747}"
 MOCK_ATLAS_URL="http://127.0.0.1:${MOCK_ATLAS_PORT}"
 TIMEOUT="${LOCAL_STACK_TIMEOUT:-300}"
 ENV_FILES=(packages/contracts/.env apps/web/.env.local apps/web/.env.gnosis-fork apps/indexer/.env)
-# without it the fork reads cold state from the public RPC and the indexer times out
 FORK_REQUIRED_ENV_FILE=packages/contracts/.env
 
 log() { printf '[local-stack] %s\n' "$*"; }
