@@ -536,6 +536,22 @@ describe("JPEG second images", () => {
     expect(check(mpf(small, [small], { tags: 2 }))).toBeNull();
   });
 
+  it("refuses one frame header with two MPF segments", () => {
+    const small = image(16, 16);
+    const once = mpf(small, []);
+    const end = 2 + ((once[4]! << 8) | once[5]!);
+    const empty = Uint8Array.from([0xff, 0xe2, 0, 6, 0x4d, 0x50, 0x46, 0]);
+    expect(check(once)).not.toBeNull();
+    expect(check(join(once.subarray(0, end + 2), empty, once.subarray(end + 2)))).toBeNull();
+  });
+
+  it("refuses a JPEG of repeated empty MPF segments", () => {
+    const segments = new Uint8Array(8 * 100_000);
+    for (let i = 0; i < segments.length; i += 8) segments.set([0xff, 0xe2, 0, 6, 0x4d, 0x50, 0x46, 0], i);
+    const small = image(16, 16);
+    expect(check(join(small.subarray(0, 2), segments, small.subarray(2)))).toBeNull();
+  });
+
   it("counts an MPF image that is also found after the first EOI once", () => {
     const small = image(16, 16);
     expect(check(mpf(small, [small, small, small]))).not.toBeNull();
