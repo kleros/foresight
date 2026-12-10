@@ -32,6 +32,8 @@ import { runStatus, runSteps, type PlannedRow } from "../utils/runSteps";
 
 const COLLATERALS: SeedCollateral[] = ["sDAI", "xDAI"];
 
+const EMPTY_FORM: SeedForm = { total: "", collateral: "sDAI", depths: [], prices: [], tradeWallet: false };
+
 const TRADE_WALLET_HELP =
   "From your wallet, every split, approval, pool and mint is its own signature. Your trade wallet runs each " +
   "branch's in one transaction, so you sign a few times instead of many.\n\n" +
@@ -90,13 +92,12 @@ export function LiquidityDialog({
   tradeWallet: TradeWalletRead;
   run: LiquidityRun;
 }) {
-  const [typed, setForm] = useState<SeedForm>({
-    total: "",
-    collateral: "sDAI",
-    depths: [],
-    prices: [],
-    tradeWallet: false,
-  });
+  const [typed, setForm] = useState<SeedForm>(EMPTY_FORM);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setForm(EMPTY_FORM);
+  }
   const { isRunning, progress } = run;
   // a remove or merge holds the same slot; its steps and actions are the positions popup's
   const isOwn = progress?.kind === undefined || progress.kind === "seed";
