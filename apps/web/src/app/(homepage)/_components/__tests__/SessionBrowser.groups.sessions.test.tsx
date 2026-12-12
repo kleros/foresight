@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
+import { HIDDEN_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 import { PER_PAGE } from "@/features/sessions/utils/listing";
 
 import { shortenAddress } from "@/utils/address";
@@ -66,7 +67,9 @@ function indexerHolds(
   graphqlMock.mockImplementation(async (document) =>
     queryName(document) === "SessionGroups"
       ? { SessionGroup: groups }
-      : { SessionCounter: [{ count: deployed }], Session: ungrouped },
+      : queryName(document) === "LiquidSessions"
+        ? { Session: [] }
+        : { SessionCounter: [{ count: deployed }], Session: ungrouped },
   );
 }
 
@@ -126,6 +129,17 @@ describe("the homepage lists each session group as one card", () => {
     const [document, variables] = sessionsCall();
     expect(print(document).replace(/\s+/g, " ")).toContain("where: {_and: [$where, {group_id: {_is_null: true}}]}");
     expect(variables).toMatchObject({ limit: PER_PAGE - 2 + 1, offset: 0 });
+  });
+
+  it("leaves out the hidden parent markets and nothing else", async () => {
+    indexerHolds([DEVCON], [ALONE]);
+    renderHomepage();
+
+    await screen.findByRole("link", { name: /Devcon 8 events/ }, { timeout: 4_000 });
+    const [, variables] = sessionsCall();
+    expect(variables).toMatchObject({ where: { parentMarket: { _nin: HIDDEN_PARENT_MARKETS } } });
+    expect(HIDDEN_PARENT_MARKETS).toContain("0x8c56c7f9e95162661842c272c7acaf1693062ec3");
+    expect(HIDDEN_PARENT_MARKETS).toContain("0xa2e96fd8de04e54eb7e0a1f9eea2e0006ad28259");
   });
 
   it("reads its members' parent resolutions for a group card, never the card's own id", async () => {

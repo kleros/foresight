@@ -40,7 +40,7 @@ const SESSIONS = graphql(`
   }
 `);
 
-const LIQUID_SESSIONS = graphql(`
+const SESSION_IDS = graphql(`
   query LiquidSessions($where: Session_bool_exp!) {
     Session(where: $where) {
       id
@@ -50,8 +50,14 @@ const LIQUID_SESSIONS = graphql(`
 
 /** Which of these sessions have a pool holding liquidity, by the rule the status filter uses. */
 async function liquidIds(sessionIds: string[]) {
-  const { Session } = await fetchGraphql(LIQUID_SESSIONS, { where: { ...ANY_POOL_LIQUID, id: { _in: sessionIds } } });
+  const { Session } = await fetchGraphql(SESSION_IDS, { where: { ...ANY_POOL_LIQUID, id: { _in: sessionIds } } });
   return new Set(Session.map((session) => session.id));
+}
+
+/** Hidden sessions the indexer holds, so the total leaves out only those it counted. */
+async function hiddenIds() {
+  const { Session } = await fetchGraphql(SESSION_IDS, { where: { parentMarket: { _in: HIDDEN_PARENT_MARKETS } } });
+  return Session.map((session) => session.id);
 }
 
 /** How often, in ms, the listing is read again, so a card's badge follows its pools' liquidity. */
@@ -97,12 +103,14 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
         })),
       ];
       const groupedCount = groups.reduce((sum, group) => sum + group.sessions.length, 0);
+      const hidden = await hiddenIds().catch(() => undefined);
+      const hiddenCount = hidden ? hidden.filter((id) => !grouped.has(id)).length : HIDDEN_PARENT_MARKETS.length;
       const deployed = Number(result.SessionCounter[0]?.count ?? 0);
 
       return {
         sessions: hasNextPage ? sessions : [...sessions, ...legacy],
         hasNextPage,
-        total: deployed - HIDDEN_PARENT_MARKETS.length - groupedCount + groups.length + legacy.length,
+        total: deployed - hiddenCount - groupedCount + groups.length + legacy.length,
       };
     },
     placeholderData: keepPreviousData,

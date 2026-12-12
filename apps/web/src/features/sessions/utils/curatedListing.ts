@@ -8,7 +8,26 @@ import type { SessionSummary } from "../types";
 import type { SessionFilters } from "./listing";
 
 /** Indexed sessions the homepage leaves out, lowercase as the indexer stores them. */
-export const HIDDEN_PARENT_MARKETS: Address[] = [];
+export const HIDDEN_PARENT_MARKETS: Address[] = [
+  "0x8c56c7f9e95162661842c272c7acaf1693062ec3",
+  "0xbaccc4e1819673eb0d24fc08db6d874c91b65a6d",
+  "0xc46396cbd6ff7518eb9acf3e46aa46085ab96a9a",
+  "0x14d223616afb357ded86b76b290f75681354ef10",
+  "0x187dd0d53a8d1408e24d2f6ef6f2e3c106cf7207",
+  "0x34a9221d5762d2989b3897b1fb026e58cab1384e",
+  "0x1d18bc5565cdd3e91e1cfc032a425e0dcc839f50",
+  "0xfecac5e743fff8768a70226c9a62e0057d3ae7dc",
+  "0x261f3736aef85d3644bcb1f2309e5d706bcf5ab5",
+  "0x5bc3e2a586f1dc5372c148d191a94b792553571c",
+  "0x5d18ae05fd459e5044b485e8352bbaa37770d29d",
+  "0x3085fa779b2cf38bce354a2555072740fc906ef6",
+  "0x8aee198e259d39710d5c32ee4aaed3aab515937a",
+  "0x4f083011fea09312251ffd1af409a8ddfefe471c",
+  "0x2cdfa731f07d49c75ed6875d67f718beb87ea32a",
+  "0xaac2218770d499138e8192c6db64ffbd4f6bb27a",
+  "0x22689c485a1e1fdc14df9c78e238448c342030e1",
+  "0xa2e96fd8de04e54eb7e0a1f9eea2e0006ad28259",
+];
 
 /** Indexed sessions first traded on the legacy futarchy-ui, whose trade wallets this app cannot read. */
 const LEGACY_APP_HREFS: Record<string, string> = {
