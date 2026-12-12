@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchSessionResolution } from "@/features/resolution/api/getSessionResolution";
 import { sessionColumns } from "@/features/sessions/utils/__tests__/fixtures";
-import { LISTED_PARENT_MARKETS } from "@/features/sessions/utils/curatedListing";
 import { PER_PAGE } from "@/features/sessions/utils/listing";
 
 import { shortenAddress } from "@/utils/address";
@@ -59,11 +58,15 @@ const queryName = (document: DocumentNode) =>
   document.definitions.find((d): d is OperationDefinitionNode => d.kind === "OperationDefinition")?.name?.value;
 
 /** The indexer as it answers: the groups query, and the sessions query with grouped sessions left out. */
-function indexerHolds(groups: (typeof DEVCON)[], ungrouped: ReturnType<typeof row>[]) {
+function indexerHolds(
+  groups: (typeof DEVCON)[],
+  ungrouped: ReturnType<typeof row>[],
+  deployed = ungrouped.length + groups.reduce((sum, group) => sum + group.sessions.length, 0),
+) {
   graphqlMock.mockImplementation(async (document) =>
     queryName(document) === "SessionGroups"
       ? { SessionGroup: groups }
-      : { SessionCounter: [{ count: ungrouped.length }], Session: ungrouped },
+      : { SessionCounter: [{ count: deployed }], Session: ungrouped },
   );
 }
 
@@ -173,11 +176,8 @@ describe("the homepage lists each session group as one card", () => {
   });
 
   it("counts a group card once in the displayed total, replacing its listed members", async () => {
-    const listed = LISTED_PARENT_MARKETS.map((parentMarket, index) => ({
-      ...row(String(100 + index), `Listed session ${index + 1}`, 3),
-      parentMarket,
-    }));
-    indexerHolds([{ ...DEVCON, sessions: listed.slice(2) }], listed.slice(0, 2));
+    const listed = [0, 1, 2, 3, 4].map((index) => row(String(100 + index), `Listed session ${index + 1}`, 3));
+    indexerHolds([{ ...DEVCON, sessions: listed.slice(2) }], listed.slice(0, 2), listed.length);
     renderHomepage();
 
     await screen.findByRole("link", { name: /Devcon 8 events/ });

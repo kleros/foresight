@@ -1,7 +1,6 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { Address } from "viem";
 
 import { fetchGraphql } from "@/lib/graphql/batcher";
 import { graphql } from "@/lib/graphql/generated";
@@ -9,7 +8,7 @@ import { graphql } from "@/lib/graphql/generated";
 import { IPFS_GATEWAY } from "@/config/ipfs";
 
 import { SESSION_GROUPS } from "./sessionGroupsQuery";
-import { LISTED_PARENT_MARKETS, legacyAppHref, legacySessions } from "../utils/curatedListing";
+import { HIDDEN_PARENT_MARKETS, legacyAppHref, legacySessions } from "../utils/curatedListing";
 import { listingWindow, toGroupSummary } from "../utils/groupListing";
 import { ANY_POOL_LIQUID, boundarySeconds, sessionWhere, type SessionFilters } from "../utils/listing";
 import { toSessionSummary } from "../utils/toSessionSummary";
@@ -61,7 +60,7 @@ const REREAD_MS = 30_000;
 /** A group lists as one card, before the ungrouped sessions, matching the filters where any of its members does. */
 export function useSessions({ page, filters }: { page: number; filters: SessionFilters }) {
   const boundary = boundarySeconds(Date.now());
-  const where = { ...sessionWhere(filters, boundary), parentMarket: { _in: LISTED_PARENT_MARKETS } };
+  const where = { ...sessionWhere(filters, boundary), parentMarket: { _nin: HIDDEN_PARENT_MARKETS } };
 
   return useQuery({
     queryKey: ["sessions", page, where],
@@ -97,14 +96,13 @@ export function useSessions({ page, filters }: { page: number; filters: SessionF
           hasLiquidity: liquid?.has(row.id),
         })),
       ];
-      const groupedListed = groups
-        .flatMap((group) => group.sessions)
-        .filter((session) => LISTED_PARENT_MARKETS.includes(session.parentMarket as Address)).length;
+      const groupedCount = groups.reduce((sum, group) => sum + group.sessions.length, 0);
+      const deployed = Number(result.SessionCounter[0]?.count ?? 0);
 
       return {
         sessions: hasNextPage ? sessions : [...sessions, ...legacy],
         hasNextPage,
-        total: LISTED_PARENT_MARKETS.length - groupedListed + groups.length + legacy.length,
+        total: deployed - HIDDEN_PARENT_MARKETS.length - groupedCount + groups.length + legacy.length,
       };
     },
     placeholderData: keepPreviousData,
