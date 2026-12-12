@@ -27,6 +27,17 @@ export const HIDDEN_PARENT_MARKETS: Address[] = [
   "0xaac2218770d499138e8192c6db64ffbd4f6bb27a",
   "0x22689c485a1e1fdc14df9c78e238448c342030e1",
   "0xa2e96fd8de04e54eb7e0a1f9eea2e0006ad28259",
+  "0x5957d01cf21a8c388ec82968514a005badbbdd8c",
+  "0x6d3649a51ba547c883fe5e843c7ac621179d0c51",
+  "0x4a083c1ec87c4c372bf4f3be259cbcbc92836c24",
+  "0x7737402229ac2de2f211b2067c56c6a5002e21f7",
+  "0xc76d5df417da9878d834057138cb6eeeff8c3989",
+  "0x4ea2a9d4aa984cf1256da6f6c180a6732e01d888",
+  "0x9bf89ef7e21db5be8c1dd00d9b6ada1361b7058b",
+  "0x79feb32fdd8eff0fb8f18c121e462f1d2e4314d2",
+  "0x997be22ac810cea6cfbab65aaefd3b8d5d2bf9c4",
+  "0xa7c0f15c9325d99f9cf1f922a8d04cad0670ee1a",
+  "0x2bb7b842bb6d678730a6d63910cad47f01af98a4",
 ];
 
 /** Indexed sessions first traded on the legacy futarchy-ui, whose trade wallets this app cannot read. */
