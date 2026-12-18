@@ -20,7 +20,11 @@ export async function startHarness(name: string): Promise<{ url: string; close: 
     // next/link reads Next's build flags off process.env, which only Next defines in the browser
     define: { "process.env": "{}" },
     resolve: {
-      alias: { "@": path.join(WEB_ROOT, "src") },
+      // config/ipfs parses env at import, and the harness defines no env
+      alias: [
+        { find: "@/config/ipfs", replacement: path.join(WEB_ROOT, "e2e/harness/ipfs-config.ts") },
+        { find: "@", replacement: path.join(WEB_ROOT, "src") },
+      ],
       mainFields: ["module", "browser", "main"],
     },
     // postcss.config.mjs, which runs Tailwind over src/

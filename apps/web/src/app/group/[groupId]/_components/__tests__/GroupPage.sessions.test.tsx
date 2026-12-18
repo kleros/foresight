@@ -31,6 +31,7 @@ import { settlementOf, type Settlement } from "../settlement";
 import { useSettlement } from "../useSettlement";
 
 vi.mock("@/lib/web3/public-client", () => ({ publicClient: {} }));
+vi.mock("@/hooks/useCheckedImage", () => import("@/testing/checkedImage"));
 vi.mock("@/lib/graphql/batcher", () => ({ fetchGraphql: vi.fn() }));
 vi.mock("wagmi", () => ({ useAccount: vi.fn() }));
 vi.mock("@/config/contracts", async (importOriginal) => ({
@@ -873,6 +874,14 @@ describe("the group page's banner", () => {
     render(<GroupPage groupId="0xdeployer-devcon-8" />);
     expect(screen.getByTestId("group-banner")).toHaveClass("h-45");
     expect(screen.getByTestId("group-banner").style.backgroundImage).toContain("hero.png");
+  });
+
+  it("keeps the gradient when the image check refuses the hero image", () => {
+    const [a, b] = [member("13", 2), member("14", 2)];
+    group("Devcon 8 events", [a, { ...b, detail: { ...b.detail!, heroUri: "https://example.org/unchecked.png" } }]);
+    render(<GroupPage groupId="0xdeployer-devcon-8" />);
+    expect(screen.getByTestId("group-banner")).toHaveClass("h-2");
+    expect(screen.getByTestId("group-banner").style.backgroundImage).toContain("linear-gradient");
   });
 });
 

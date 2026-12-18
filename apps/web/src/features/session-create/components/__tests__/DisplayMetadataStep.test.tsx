@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +13,19 @@ import { DisplayMetadataStep } from "../DisplayMetadataStep";
  * bytes under its slot. These pin that neither half can be dropped alone.
  */
 
-const poster = () => new File(["poster-bytes"], "poster.png", { type: "image/png" });
+/** A PNG signature and IHDR chunk: enough for the image check to read a 2x2 image. */
+const PNG_HEAD = [
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0,
+  0, 0, 0, 0, 0, 0,
+];
+const poster = () => new File([new Uint8Array(PNG_HEAD)], "poster.png", { type: "image/png" });
+/** A PNG whose header claims 9000 x 9000, past the 8192 px a side the image check allows. */
+const hugePoster = () => {
+  const bytes = new Uint8Array(PNG_HEAD);
+  new DataView(bytes.buffer).setUint32(16, 9000);
+  new DataView(bytes.buffer).setUint32(20, 9000);
+  return new File([bytes], "huge.png", { type: "image/png" });
+};
 
 /** The step's file inputs, in screen order: icon, hero, then one per branch. */
 const branchInput = (branch: number) => {
@@ -30,6 +42,8 @@ beforeEach(() => {
   const { resetDraft, draft } = useDraftStore.getState();
   for (const image of draft.outcomes.flatMap((o) => o.images)) setImageFile(imageSlot(image.id), null);
   resetDraft();
+  setImageFile("hero", null);
+  setImageFile("icon", null);
   // jsdom has no object URLs; the thumbnails only need a stable string.
   URL.createObjectURL ??= vi.fn(() => "blob:test");
   URL.revokeObjectURL ??= vi.fn();
@@ -42,6 +56,7 @@ describe("DisplayMetadataStep branch galleries", () => {
     renderStep();
 
     await userEvent.upload(branchInput(1), poster());
+    await waitFor(() => expect(outcomes()[1]?.images).toHaveLength(1));
 
     expect(outcomes()[0]?.images).toEqual([]);
     const [image] = outcomes()[1]?.images ?? [];
@@ -52,6 +67,7 @@ describe("DisplayMetadataStep branch galleries", () => {
   it("removes the entry and the bytes together", async () => {
     renderStep();
     await userEvent.upload(branchInput(0), poster());
+    await waitFor(() => expect(outcomes()[0]?.images).toHaveLength(1));
     const [image] = outcomes()[0]?.images ?? [];
 
     await userEvent.click(screen.getByRole("button", { name: "Remove image 1 of outcome 1" }));
@@ -75,11 +91,60 @@ describe("DisplayMetadataStep branch galleries", () => {
     renderStep();
     await userEvent.upload(branchInput(0), poster());
 
-    expect(screen.getByText("Required. Shown with the image.")).toBeInTheDocument();
+    expect(await screen.findByText("Required. Shown with the image.")).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Title for image 1 of outcome 1" }), "The poster");
 
     expect(screen.queryByText("Required. Shown with the image.")).not.toBeInTheDocument();
+  });
+});
+
+describe("DisplayMetadataStep image check", () => {
+  const ERROR = "huge.png could not be used. Images must be PNG or JPG, at most 8192 px a side.";
+
+  it("states the limits in every uploader", () => {
+    render(
+      <DisplayMetadataStep
+        assessment={draftAssessment()}
+        active={false}
+        restriction={{ maxSize: 2_097_152, allowedMimeTypes: ["image/png", "image/jpeg"] }}
+      />,
+    );
+
+    // icon, hero, and one uploader per branch
+    expect(screen.getAllByText(/PNG or JPG, up to 2\.0 MB, at most 8192 px a side\./)).toHaveLength(4);
+  });
+
+  it("refuses a branch image the check rejects, naming the file and the rule", async () => {
+    renderStep();
+
+    await userEvent.upload(branchInput(0), hugePoster());
+
+    expect(await screen.findByText(ERROR)).toBeInTheDocument();
+    expect(outcomes()[0]?.images).toEqual([]);
+  });
+
+  it("refuses a hero the check rejects, so the draft still has no hero and cannot deploy", async () => {
+    renderStep();
+    const hero = document.querySelectorAll<HTMLInputElement>("input[type='file']")[1]!;
+
+    await userEvent.upload(hero, hugePoster());
+
+    expect(await screen.findByText(ERROR)).toBeInTheDocument();
+    expect(getImageFile("hero")).toBeUndefined();
+    expect(useDraftStore.getState().draft.heroImageName).toBeNull();
+  });
+
+  it("clears the error once a usable file is picked", async () => {
+    renderStep();
+    const hero = document.querySelectorAll<HTMLInputElement>("input[type='file']")[1]!;
+    await userEvent.upload(hero, hugePoster());
+    await screen.findByText(ERROR);
+
+    await userEvent.upload(hero, poster());
+
+    await waitFor(() => expect(getImageFile("hero")?.name).toBe("poster.png"));
+    expect(screen.queryByText(ERROR)).not.toBeInTheDocument();
   });
 });
 

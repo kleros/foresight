@@ -9,7 +9,13 @@ import TrashIcon from "@/assets/svg/trash.svg";
 
 import { isLegibleBranchColor } from "@/utils/branchColor";
 
-import { allowedOf, formatBytes, type UploadRestriction } from "@/lib/atlas/uploads";
+import {
+  allowedOf,
+  imageFileProblem,
+  imageLimitCopy,
+  imageSizeProblem,
+  type UploadRestriction,
+} from "@/lib/atlas/uploads";
 
 import { AdvancedToggle, FieldLabel, hintTooltipClass, InfoTip } from "./fields";
 import { ImageLightbox } from "./ImageLightbox";
@@ -47,10 +53,9 @@ function NamedFileUploader({ label, ...props }: ComponentProps<typeof FileUpload
 }
 
 /** What this step offers, before the role's own allow-list narrows it. */
-const HERO_TYPES = ["image/png", "image/jpeg"];
-const ICON_TYPES = [...HERO_TYPES, "image/svg+xml"];
+const IMAGE_TYPES = ["image/png", "image/jpeg"];
 
-/** Which uploader a size error belongs to: hero, icon, or a branch's outcome id. */
+/** Which uploader an error belongs to: hero, icon, or a branch's outcome id. */
 type UploaderKey = string;
 
 /**
@@ -74,21 +79,27 @@ export function DisplayMetadataStep({
 
   const [tooBig, setTooBig] = useState<Record<UploaderKey, string | null>>({});
 
-  const maxSize = restriction?.maxSize;
-  const limitCopy = maxSize ? `, up to ${formatBytes(maxSize)}` : "";
+  const limits = imageLimitCopy(restriction);
 
   /**
    * Atlas rejects an oversized file itself, at the start of the deploy. Catching
    * it here only moves that failure to the step that can still fix it.
    */
   const withinLimit = (file: File | undefined, uploader: UploaderKey) => {
-    const over = !!file && !!maxSize && file.size > maxSize;
-    setTooBig((current) => ({
-      ...current,
-      [uploader]:
-        over && maxSize ? `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(maxSize)}.` : null,
-    }));
-    return !!file && !over;
+    const problem = file ? imageSizeProblem(file, restriction) : null;
+    setTooBig((current) => ({ ...current, [uploader]: problem }));
+    return !!file && !problem;
+  };
+
+  /** The image check reads the bytes, so it runs after the picker accepts a file; `use` runs only if it passes. */
+  const latestPick = useRef<Record<UploaderKey, File>>({});
+  const accept = (uploader: UploaderKey, file: File, use: () => void) => {
+    latestPick.current[uploader] = file;
+    void imageFileProblem(file, restriction).then((problem) => {
+      if (latestPick.current[uploader] !== file) return;
+      setTooBig((current) => ({ ...current, [uploader]: problem }));
+      if (!problem) use();
+    });
   };
 
   const pick = (slot: "hero" | "icon", field: "heroImageName" | "iconName", file: File) => {
@@ -256,11 +267,11 @@ export function DisplayMetadataStep({
                 <NamedFileUploader
                   label="Creator mark icon"
                   className={UPLOADER}
-                  callback={(file) => pick("icon", "iconName", file)}
-                  acceptedFileTypes={allowedOf(ICON_TYPES, restriction)}
+                  callback={(file) => accept("icon", file, () => pick("icon", "iconName", file))}
+                  acceptedFileTypes={allowedOf(IMAGE_TYPES, restriction)}
                   validationFunction={(file) => withinLimit(file, "icon")}
                   selectedFile={getImageFile("icon")}
-                  msg={tooBig.icon ?? "Add an icon, or leave it and one is generated for you"}
+                  msg={tooBig.icon ?? `Add an icon, or leave it and one is generated for you. ${limits}.`}
                   variant={tooBig.icon ? "error" : undefined}
                 />
               </div>
@@ -270,11 +281,11 @@ export function DisplayMetadataStep({
                 <NamedFileUploader
                   label="Hero image"
                   className={UPLOADER}
-                  callback={(file) => pick("hero", "heroImageName", file)}
-                  acceptedFileTypes={allowedOf(HERO_TYPES, restriction)}
+                  callback={(file) => accept("hero", file, () => pick("hero", "heroImageName", file))}
+                  acceptedFileTypes={allowedOf(IMAGE_TYPES, restriction)}
                   validationFunction={(file) => withinLimit(file, "hero")}
                   selectedFile={getImageFile("hero")}
-                  msg={tooBig.hero ?? `PNG or JPG${limitCopy}.`}
+                  msg={tooBig.hero ?? `${limits}.`}
                   variant={tooBig.hero ? "error" : undefined}
                 />
                 <div className="type-caption text-fs-text-secondary pt-2 text-pretty">
@@ -308,7 +319,7 @@ export function DisplayMetadataStep({
                           onRemove={() => {
                             removeImage(image.id);
                             setImageFile(imageSlot(image.id), null);
-                            // A size error belongs to the uploader, which this reopens.
+                            // An error belongs to the uploader, which this reopens.
                             setTooBig((current) => ({ ...current, [o.id]: null }));
                           }}
                         />
@@ -319,12 +330,12 @@ export function DisplayMetadataStep({
                           className={UPLOADER}
                           // Remounting after each add clears the uploader for the next one.
                           key={o.images.length}
-                          callback={(file) => addGalleryImage(o.id, file)}
-                          acceptedFileTypes={allowedOf(HERO_TYPES, restriction)}
+                          callback={(file) => accept(o.id, file, () => addGalleryImage(o.id, file))}
+                          acceptedFileTypes={allowedOf(IMAGE_TYPES, restriction)}
                           validationFunction={(file) => withinLimit(file, o.id)}
                           msg={
                             tooBig[o.id] ??
-                            `Images for this branch, each with a title. PNG or JPG${limitCopy}, up to ${MAX_IMAGE_BLOCKS}.`
+                            `Images for this branch, each with a title, up to ${MAX_IMAGE_BLOCKS}. ${limits}.`
                           }
                           variant={tooBig[o.id] ? "error" : undefined}
                         />

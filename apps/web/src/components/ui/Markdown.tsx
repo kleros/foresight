@@ -2,23 +2,58 @@ import clsx from "clsx";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 
+import { openExternalUrl } from "@/utils/externalLink";
+import { toGatewayUrl } from "@/utils/imageGuard";
 import { unescapeNewlines } from "@/utils/markdown";
 
-const urlTransform = (url: string): string => {
-  const safe = defaultUrlTransform(url);
-  return /^(https:|mailto:)/i.test(safe) ? safe : "";
+import { MarkdownImage } from "./MarkdownImage";
+
+const MAX_LINK_CHARS = 2048;
+
+const hasCredentials = (url: string) => {
+  try {
+    const { username, password } = new URL(url);
+    return Boolean(username || password);
+  } catch {
+    return true;
+  }
 };
 
+/** Image sources pass through raw: MarkdownImage only ever renders what the image check returns. */
+const urlTransform = (url: string, key: string): string => {
+  if (key === "src") return url;
+  if (url.length > MAX_LINK_CHARS) return "";
+  const gateway = toGatewayUrl(url);
+  if (gateway) return gateway;
+  const safe = defaultUrlTransform(url);
+  if (/^mailto:/i.test(safe)) return safe;
+  return /^https:/i.test(safe) && !hasCredentials(safe) ? safe : "";
+};
+
+const LINK = "text-fs-accent underline";
+
 const components: Components = {
-  a: ({ href, children }) =>
-    href ? (
-      <a href={href} target="_blank" rel="noopener noreferrer" className="text-fs-accent underline">
+  a: ({ href, children }) => {
+    if (!href) return <span>{children}</span>;
+    const link = toGatewayUrl(href) ?? (/^mailto:/i.test(href) ? href : null);
+    if (link) {
+      return (
+        <a href={link} target="_blank" rel="noopener noreferrer" className={LINK}>
+          {children}
+        </a>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => openExternalUrl(href)}
+        className={clsx(LINK, "cursor-pointer focus-visible:outline-fs-accent focus-visible:outline-2")}
+      >
         {children}
-      </a>
-    ) : (
-      <span>{children}</span>
-    ),
-  img: ({ alt }) => (alt ? <span className="text-fs-text-secondary italic">{alt}</span> : null),
+      </button>
+    );
+  },
+  img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />,
 };
 
 const PROSE = [
@@ -34,6 +69,7 @@ const PROSE = [
 ].join(" ");
 
 export function Markdown({ children, className }: { children: string; className?: string }) {
+  if (typeof children !== "string") return null;
   return (
     <div className={clsx(PROSE, className)}>
       <ReactMarkdown remarkPlugins={[remarkBreaks]} urlTransform={urlTransform} components={components}>

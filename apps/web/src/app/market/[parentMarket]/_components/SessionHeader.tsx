@@ -47,6 +47,8 @@ import { DEFAULT_CHAIN } from "@/config/chains";
 import { paths } from "@/config/paths";
 import { explorerAddressUrl } from "@/config/site";
 
+import { useSessionImage } from "@/hooks/useSessionImage";
+
 export function SessionHeader({
   session,
   status,
@@ -80,6 +82,9 @@ export function SessionHeader({
   // a gateway that cannot serve an image leaves the gradient and no icon, not a broken image
   const [heroFailed, setHeroFailed] = useState(false);
   const [iconFailed, setIconFailed] = useState(false);
+  const hero = useSessionImage(session.heroUri);
+  const icon = useSessionImage(session.iconUri);
+  const heroSrc = hero.status === "ready" && !heroFailed ? hero.src : null;
   const [openMetric, setOpenMetric] = useState<MetricKind | null>(null);
   const statButtons: Record<MetricKind, RefObject<HTMLButtonElement>> = {
     volume: useRef<HTMLButtonElement>(null),
@@ -147,29 +152,33 @@ export function SessionHeader({
 
       <div className="border-gradient-purple-blue bg-fs-surface relative">
         <div
+          ref={hero.ref}
           className={clsx("border-fs-border mx-px mt-px h-45 border-b", "rounded-t-[11px] bg-cover bg-center")}
-          style={bannerStyle(heroFailed ? null : session.heroUri)}
+          style={bannerStyle(heroSrc)}
           role="presentation"
         />
-        {session.heroUri && !heroFailed ? (
+        {heroSrc ? (
           // eslint-disable-next-line @next/next/no-img-element -- a hidden probe: a CSS background reports no load failure
-          <img data-testid="hero-probe" src={session.heroUri} alt="" hidden onError={() => setHeroFailed(true)} />
+          <img data-testid="hero-probe" src={heroSrc} alt="" hidden onError={() => setHeroFailed(true)} />
         ) : null}
-        {session.iconUri && !iconFailed ? (
+        {session.iconUri && icon.status !== "failed" && !iconFailed ? (
           <span
+            ref={icon.ref}
             className={clsx(
               "rounded-fs border-fs-surface bg-fs-surface absolute top-40 left-5",
               "inline-flex h-11 w-11 items-center justify-center overflow-hidden border-2",
             )}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- the gateway is env-configured, so no static remotePattern can cover it */}
-            <img
-              data-testid="session-icon"
-              className="h-full w-full object-cover"
-              src={session.iconUri}
-              alt=""
-              onError={() => setIconFailed(true)}
-            />
+            {icon.status === "ready" ? (
+              // eslint-disable-next-line @next/next/no-img-element -- a checked gateway URL or blob: copy, which next/image cannot load
+              <img
+                data-testid="session-icon"
+                className="h-full w-full object-cover"
+                src={icon.src}
+                alt=""
+                onError={() => setIconFailed(true)}
+              />
+            ) : null}
           </span>
         ) : null}
         <div className="flex flex-col gap-2.5 px-6 pt-8 pb-5">
